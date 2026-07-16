@@ -139,9 +139,6 @@ func TestSaveDiagramCreatesBucketDraft(t *testing.T) {
 	if row.CategoryID != nil {
 		t.Fatalf("category_id = %v, want nil (no binding)", row.CategoryID)
 	}
-	if row.BoundDiagramTemplateVersionID != nil {
-		t.Fatalf("bound_diagram_template_version_id = %v, want nil", row.BoundDiagramTemplateVersionID)
-	}
 	if msg, _ := res["message"].(string); msg == "" {
 		t.Fatalf("message empty, want human-readable confirmation")
 	}

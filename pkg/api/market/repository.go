@@ -27,8 +27,4 @@ type Repository interface {
 	// ListPublicSkills returns all visibility=public, status=active skills
 	// matching filter's query/tag(category) facets.
 	ListPublicSkills(ctx context.Context, filter ListAssetsFilter) ([]models.Skill, error)
-
-	// ListPublicDiagramParadigms returns all visibility=public, status=active
-	// diagram templates matching filter's query/engine facets.
-	ListPublicDiagramParadigms(ctx context.Context, filter ListAssetsFilter) ([]models.DiagramTemplate, error)
 }

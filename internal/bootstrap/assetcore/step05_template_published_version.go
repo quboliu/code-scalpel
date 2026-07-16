@@ -21,13 +21,13 @@ func init() {
 }
 
 // stepTemplatePublishedVersion implements ADR 0019 migration step 5:
-// document_templates and diagram_templates get a frozen publish pointer.
+// document_templates get a frozen publish pointer.（diagram_templates 已随 202607160307 收编删除）
 func stepTemplatePublishedVersion(tx *gorm.DB) error {
 	return migrateTemplatePublishedVersion(tx, true)
 }
 
 func migrateTemplatePublishedVersion(tx *gorm.DB, applyFinalDDL bool) error {
-	for _, table := range []string{"document_templates", "diagram_templates"} {
+	for _, table := range []string{"document_templates"} {
 		if err := migrateTemplatePublishedVersionTable(tx, table, applyFinalDDL); err != nil {
 			return err
 		}

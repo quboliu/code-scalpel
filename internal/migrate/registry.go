@@ -45,8 +45,6 @@ func AllMigrations(opts RegistryOptions) []Migration {
 		{ID: "0105_document_published_revision", Run: bootstrap.MigrateDocumentPublishedRevision},
 		{ID: "0106_studio_labels", Run: bootstrap.MigrateStudioLabels},
 		{ID: "0107_diagram_fork", Run: bootstrap.MigrateDiagramFork},
-		{ID: "0108_diagram_paradigm_binding", Run: bootstrap.MigrateDiagramParadigmBinding},
-		{ID: "0109_diagram_paradigm_reference", Run: bootstrap.MigrateDiagramParadigmReference},
 		{ID: "0110_diagram_ir", Run: bootstrap.MigrateDiagramIR},
 		{ID: "0111_document_source_space_item", Run: bootstrap.MigrateDocumentSourceSpaceItem},
 		{ID: "0112_purge_profile_card_documents", Run: bootstrap.PurgeProfileCardDocuments},
@@ -198,9 +196,6 @@ func autoMigrateModels() []interface{} {
 		// Studio workspace tree（ADR-0005 前端创作工作台）：per-user 文件夹树，
 		// 叠加在 documents / diagram_sets 之上。
 		&models.StudioNode{},
-		// task 202606012100-phase-c-aggregation: 图范式 Slice 2（DiagramTemplate + version）
-		&models.DiagramTemplate{},
-		&models.DiagramTemplateVersion{},
 		// task 202607142230-paradigm-bilink-redesign S1：统一范式身份、版本与资产双链。
 		&models.Paradigm{},
 		&models.ParadigmVersion{},

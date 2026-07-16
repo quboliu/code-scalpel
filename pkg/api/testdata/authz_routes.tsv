@@ -61,26 +61,12 @@ POST	/api/v1/cody/conversations/:id/cancel/:session_id	owner
 POST	/api/v1/cody/public/chat	public	访客 Cody，故意匿名；已挂 cody_public 限流器（按 IP）
 GET	/api/v1/cody/public/stream/:session_id	owner	
 GET	/api/v1/cody/stream/:session_id	owner	
-GET	/api/v1/diagram-paradigms	owner	
-POST	/api/v1/diagram-paradigms	owner	
-GET	/api/v1/diagram-paradigms/:id	owner	
-POST	/api/v1/diagram-paradigms/:id/archive	owner	
-POST	/api/v1/diagram-paradigms/:id/default-version	owner	
-POST	/api/v1/diagram-paradigms/:id/fork	owner	
-POST	/api/v1/diagram-paradigms/:id/publish	owner	
-POST	/api/v1/diagram-paradigms/:id/unpublish	owner	
-GET	/api/v1/diagram-paradigms/:id/versions	owner	
-POST	/api/v1/diagram-paradigms/:id/versions	owner	
-POST	/api/v1/diagram-paradigms/distill	owner	
 GET	/api/v1/diagrams	owner	
 POST	/api/v1/diagrams	owner	
 DELETE	/api/v1/diagrams/:id	owner	
 GET	/api/v1/diagrams/:id	owner	
 PATCH	/api/v1/diagrams/:id	owner	
 POST	/api/v1/diagrams/:id/fork	owner	
-GET	/api/v1/diagrams/:id/paradigm	owner	
-PUT	/api/v1/diagrams/:id/paradigm	owner	
-POST	/api/v1/diagrams/:id/paradigm/upgrade	owner	
 POST	/api/v1/diagrams/:id/publish	owner	
 POST	/api/v1/diagrams/:id/reindex	owner	
 GET	/api/v1/diagrams/:id/thumbnail	owner	

@@ -81,10 +81,8 @@ func loadProfileParadigm(ctx context.Context, loader ParadigmLoader, run models.
 func loadDiagramParadigm(ctx context.Context, loader ParadigmLoader, run models.ArtifactRun, engine string) (ArtifactParadigm, error) {
 	ref, err := selectParadigmRef(run.ArtifactMeta, []string{
 		"diagram_paradigm_version_id",
-		"diagram_template_version_id",
 		"paradigm_version_id",
 		"diagram_paradigm_id",
-		"diagram_template_id",
 		"paradigm_id",
 	})
 	if err != nil {

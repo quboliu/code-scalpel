@@ -157,7 +157,6 @@ func newGinDemoTestDB(t *testing.T) *gorm.DB {
 			latest_version_no integer NOT NULL DEFAULT 1,
 			published_version_id uuid,
 			forked_from_id uuid,
-			bound_diagram_template_version_id uuid,
 			bound_paradigm_body_snapshot text,
 			bound_paradigm_snapshot_engine text,
 			bound_paradigm_snapshot_version_no integer,

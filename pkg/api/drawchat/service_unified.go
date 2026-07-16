@@ -82,11 +82,6 @@ func (s *Service) buildDrawSystemPrompt(userID uuid.UUID, req Request) string {
 			systemPrompt += "\n" + spec + "\n"
 		}
 	}
-	if paradigmBody := s.loadParadigmBody(req.Engine, req.ParadigmVersionID, req.DiagramSetID); paradigmBody != "" {
-		systemPrompt += "\n\n---\n按以下图范式作画（画什么/风格/边界）：\n" + paradigmBody +
-			"\n\n**防漂移约束**：以上图范式的④「绑定引擎 + 能力边界/防漂移声明」节所列能力边界为硬约束——" +
-			"如请求超出本引擎能力，请在回复中说明限制而非强行生成错误语法。\n---\n"
-	}
 	if section := strings.TrimSpace(req.paradigmReferenceResult.PromptSection); section != "" {
 		systemPrompt += "\n\n---\n" + section + "\n---\n"
 	}

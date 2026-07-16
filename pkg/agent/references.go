@@ -23,7 +23,6 @@ const (
 	refKindDiagramSet      = composerctx.RefKindDiagramSet
 	refKindDocument        = composerctx.RefKindDocument
 	refKindWritingParadigm = composerctx.RefKindWritingParadigm
-	refKindDiagramParadigm = composerctx.RefKindDiagramParadigm
 	refKindSymbol          = composerctx.RefKindSymbol
 	refKindFile            = composerctx.RefKindFile
 )

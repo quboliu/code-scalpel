@@ -11,7 +11,6 @@ import (
 var ownerConvergenceTables = []string{
 	"diagram_sets",
 	"document_templates",
-	"diagram_templates",
 	"skills",
 }
 

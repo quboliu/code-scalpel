@@ -14,11 +14,10 @@ func TestForkColumnsStepRenamesAndAsserts(t *testing.T) {
 	docForkID := uuid.NewString()
 	docRevID := uuid.NewString()
 	diagramForkID := uuid.NewString()
-	templateForkID := uuid.NewString()
 	ownerID := uuid.NewString()
 	routineForkID := uuid.NewString()
 
-	insertForkColumnRows(t, db, docForkID, docRevID, diagramForkID, templateForkID, ownerID, routineForkID)
+	insertForkColumnRows(t, db, docForkID, docRevID, diagramForkID, ownerID, routineForkID)
 
 	if err := migrateForkColumns(db); err != nil {
 		t.Fatalf("migrateForkColumns: %v", err)
@@ -27,7 +26,6 @@ func TestForkColumnsStepRenamesAndAsserts(t *testing.T) {
 	assertColumn(t, db, "documents", "forked_from_id", true)
 	assertColumn(t, db, "documents", "forked_from_version_id", true)
 	assertColumn(t, db, "diagram_sets", "forked_from_id", true)
-	assertColumn(t, db, "diagram_templates", "forked_from_id", true)
 	assertColumn(t, db, "routines", "owner_id", true)
 	assertColumn(t, db, "routines", "forked_from_id", true)
 	assertColumn(t, db, "skills", "forked_from_id", true)
@@ -36,13 +34,11 @@ func TestForkColumnsStepRenamesAndAsserts(t *testing.T) {
 	assertColumn(t, db, "documents", oldDocumentForkIDCol, false)
 	assertColumn(t, db, "documents", oldDocumentForkVersionIDCol, false)
 	assertColumn(t, db, "diagram_sets", oldDiagramSetForkIDCol, false)
-	assertColumn(t, db, "diagram_templates", oldDiagramTemplateForkIDCol, false)
 	assertColumn(t, db, "routines", oldRoutineForkIDCol, false)
 
 	assertNonNullCount(t, db, "documents", "forked_from_id", 1)
 	assertNonNullCount(t, db, "documents", "forked_from_version_id", 1)
 	assertNonNullCount(t, db, "diagram_sets", "forked_from_id", 1)
-	assertNonNullCount(t, db, "diagram_templates", "forked_from_id", 1)
 	assertNonNullCount(t, db, "routines", "owner_id", 2)
 	assertNonNullCount(t, db, "routines", "forked_from_id", 1)
 
@@ -53,7 +49,7 @@ func TestForkColumnsStepRenamesAndAsserts(t *testing.T) {
 
 func TestForkColumnsStepHandlesAutoMigratedNewColumns(t *testing.T) {
 	db := newForkColumnsTestDB(t, true)
-	insertForkColumnRows(t, db, uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString())
+	insertForkColumnRows(t, db, uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString())
 
 	if err := migrateForkColumns(db); err != nil {
 		t.Fatalf("migrateForkColumns: %v", err)
@@ -61,7 +57,6 @@ func TestForkColumnsStepHandlesAutoMigratedNewColumns(t *testing.T) {
 
 	assertColumn(t, db, "documents", oldDocumentForkIDCol, false)
 	assertColumn(t, db, "diagram_sets", oldDiagramSetForkIDCol, false)
-	assertColumn(t, db, "diagram_templates", oldDiagramTemplateForkIDCol, false)
 	assertColumn(t, db, "routines", oldRoutineForkIDCol, false)
 	assertNonNullCount(t, db, "documents", "forked_from_id", 1)
 	assertNonNullCount(t, db, "routines", "owner_id", 2)
@@ -94,10 +89,6 @@ func newForkColumnsTestDB(t *testing.T, includeNewColumns bool) *gorm.DB {
 			id TEXT PRIMARY KEY,
 			%s TEXT
 		)`, oldDiagramSetForkIDCol),
-		fmt.Sprintf(`CREATE TABLE diagram_templates (
-			id TEXT PRIMARY KEY,
-			%s TEXT
-		)`, oldDiagramTemplateForkIDCol),
 		fmt.Sprintf(`CREATE TABLE routines (
 			id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,
@@ -120,7 +111,6 @@ func newForkColumnsTestDB(t *testing.T, includeNewColumns bool) *gorm.DB {
 			`ALTER TABLE documents ADD COLUMN forked_from_id TEXT`,
 			`ALTER TABLE documents ADD COLUMN forked_from_version_id TEXT`,
 			`ALTER TABLE diagram_sets ADD COLUMN forked_from_id TEXT`,
-			`ALTER TABLE diagram_templates ADD COLUMN forked_from_id TEXT`,
 			`ALTER TABLE routines ADD COLUMN owner_id TEXT`,
 			`ALTER TABLE routines ADD COLUMN forked_from_id TEXT`,
 		} {
@@ -132,7 +122,7 @@ func newForkColumnsTestDB(t *testing.T, includeNewColumns bool) *gorm.DB {
 	return db
 }
 
-func insertForkColumnRows(t *testing.T, db *gorm.DB, docForkID, docRevID, diagramForkID, templateForkID, ownerID, routineForkID string) {
+func insertForkColumnRows(t *testing.T, db *gorm.DB, docForkID, docRevID, diagramForkID, ownerID, routineForkID string) {
 	t.Helper()
 	for _, stmt := range []struct {
 		sql  string
@@ -141,7 +131,6 @@ func insertForkColumnRows(t *testing.T, db *gorm.DB, docForkID, docRevID, diagra
 		{fmt.Sprintf(`INSERT INTO documents (id, %s, %s) VALUES (?, ?, ?)`, oldDocumentForkIDCol, oldDocumentForkVersionIDCol), []any{uuid.NewString(), docForkID, docRevID}},
 		{fmt.Sprintf(`INSERT INTO documents (id, %s, %s) VALUES (?, NULL, NULL)`, oldDocumentForkIDCol, oldDocumentForkVersionIDCol), []any{uuid.NewString()}},
 		{fmt.Sprintf(`INSERT INTO diagram_sets (id, %s) VALUES (?, ?)`, oldDiagramSetForkIDCol), []any{uuid.NewString(), diagramForkID}},
-		{fmt.Sprintf(`INSERT INTO diagram_templates (id, %s) VALUES (?, ?)`, oldDiagramTemplateForkIDCol), []any{uuid.NewString(), templateForkID}},
 		{fmt.Sprintf(`INSERT INTO routines (id, user_id, %s) VALUES (?, ?, ?)`, oldRoutineForkIDCol), []any{uuid.NewString(), ownerID, routineForkID}},
 		{fmt.Sprintf(`INSERT INTO routines (id, user_id, %s) VALUES (?, ?, NULL)`, oldRoutineForkIDCol), []any{uuid.NewString(), uuid.NewString()}},
 		{`INSERT INTO skills (id) VALUES (?)`, []any{uuid.NewString()}},

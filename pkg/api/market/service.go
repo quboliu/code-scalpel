@@ -182,19 +182,6 @@ func listPublicSkillAssets(ctx context.Context, repo Repository, filter ListAsse
 	return assets, nil
 }
 
-// visibility = public 且有 published pointer 的 active 图范式。
-func listPublicDiagramParadigmAssets(ctx context.Context, repo Repository, filter ListAssetsFilter) ([]Asset, error) {
-	rows, err := repo.ListPublicDiagramParadigms(ctx, filter)
-	if err != nil {
-		return nil, err
-	}
-	assets := make([]Asset, 0, len(rows))
-	for i := range rows {
-		assets = append(assets, diagramParadigmToAsset(&rows[i]))
-	}
-	return assets, nil
-}
-
 // diagramThumbnailURL 返回浏览器可加载的相对缩略图路径，仅在缩略图已就绪时给出。
 // 与 diagramset 包的对外契约一致（/diagrams/<id>/thumbnail?v=<ts>）；前端拼 API base。
 func diagramThumbnailURL(row *models.DiagramSet) string {
@@ -275,7 +262,6 @@ func defaultAssetListers() []assetLister {
 		{kind: AssetTypeDoc, list: listPublicDocumentAssets},
 		{kind: AssetTypeCodeset, list: listPublicCodesetAssets},
 		{kind: AssetTypeSkill, list: listPublicSkillAssets},
-		{kind: AssetTypeDiagramParadigm, list: listPublicDiagramParadigmAssets},
 	}
 }
 
@@ -320,21 +306,6 @@ func skillToAsset(row *models.Skill) Asset {
 		Color:       row.Color,
 		Category:    row.Category,
 		Namespace:   row.Namespace,
-		UpdatedAt:   row.UpdatedAt,
-		CreatedAt:   row.CreatedAt,
-	}
-}
-
-func diagramParadigmToAsset(row *models.DiagramTemplate) Asset {
-	ownerID := row.OwnerID.String() // ADR 0019 S1：owner NOT NULL，直接输出（见 diagramToAsset 注释）
-	return Asset{
-		Kind:        AssetTypeDiagramParadigm,
-		ID:          row.ID.String(),
-		Title:       row.Name,
-		Engine:      row.Engine,
-		OwnerID:     ownerID,
-		Description: row.Description,
-		Visibility:  row.Visibility,
 		UpdatedAt:   row.UpdatedAt,
 		CreatedAt:   row.CreatedAt,
 	}

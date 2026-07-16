@@ -53,7 +53,6 @@ func TestProjectReferenceContext_RendersInInputOrderAndReportsProjectedInputs(t 
 		{Kind: RefKindCodeset, ID: projectID, Label: "repo"},
 		{Kind: RefKindDiagramSet, ID: emptyID, Label: "empty"},
 		{Kind: RefKindWritingParadigm, ID: omittedID, Label: "long"},
-		{Kind: RefKindDiagramParadigm, ID: uuid.NewString(), Label: "dropped"},
 	})
 	got := projection.Text
 

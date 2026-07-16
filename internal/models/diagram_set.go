@@ -108,22 +108,6 @@ type DiagramSet struct {
 	// task 202606012000-phase-b-asset-modules（market fork 功能）。
 	ForkedFromID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_forked_from" json:"forked_from_id,omitempty"`
 
-	// BoundDiagramTemplateVersionID 绑定的图范式版本 ID（ADR 0014 §一 §6）。
-	// NULL 表示未绑定；绑定时强校验引擎一致（DiagramSet.Engine == DiagramTemplate.Engine）。
-	// task 202606012100-phase-c-aggregation（Slice 3 绑定 + 消费 + 防漂移）。
-	// Reference（借用）可指向他人的 public 图范式版本（ADR 0013 双轨之一），
-	// 与 owned/system 绑定共用本列；语义差异（跟随上游 vs 自有）由 service 按 owner 推导。
-	BoundDiagramTemplateVersionID *uuid.UUID `gorm:"type:uuid;index:idx_diagram_sets_bound_paradigm_version" json:"bound_diagram_template_version_id,omitempty"`
-
-	// 借用图范式的 body 快照（Reference 兜底，ADR 0013「跟随上游」+ Q3 决策）。
-	// 在 set/upgrade 绑定时同步写入命中版本的 BodyMarkdown / Engine / VersionNo。
-	// 上游 public 范式被撤回（unpublish）或删除后，live 查不到时回落该快照生成，
-	// 不中断创作；同时图详情提示「上游已撤回，停留在 v{n}」。
-	// task 202606021800-market-reference-diagram-paradigm。
-	BoundParadigmBodySnapshot      string `gorm:"type:text" json:"-"`
-	BoundParadigmSnapshotEngine    string `gorm:"type:varchar(32)" json:"-"`
-	BoundParadigmSnapshotVersionNo *int   `gorm:"" json:"bound_paradigm_snapshot_version_no,omitempty"`
-
 	// 非持久化：owner-only 信号，由 service 按「已发布版本内容 vs 当前 source」算出
 	// （不依赖 latest_version_no，因 Update 改主表 source 不 bump 版本号）。
 	// 公共/非 owner 视图恒 false，不泄漏「作者有未发布草稿」。

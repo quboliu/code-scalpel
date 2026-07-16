@@ -31,9 +31,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 //
 // Query params:
 //
-//	type       = all | codeset | diagram | doc | skill | diagram_paradigm  (default: all)
+//	type       = all | codeset | diagram | doc | skill  (default: all)
 //	q          = title substring search
-//	engine     = engine filter (diagram / diagram_paradigm)
+//	engine     = engine filter (diagram)
 //	tag        = facet filter (diagram/doc tag, skill category, codeset language)
 //	sort       = updated_at | created_at | name (default: updated_at)
 //	page       = page number (default: 1)
@@ -41,7 +41,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authMiddleware gin.Handler
 func (h *Handler) ListAssets(c *gin.Context) {
 	assetType, ok := parseAssetType(c.DefaultQuery("type", string(AssetTypeAll)))
 	if !ok {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid type. Use all, codeset, diagram, doc, skill, or diagram_paradigm."})
+		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Invalid type. Use all, codeset, diagram, doc, or skill."})
 		return
 	}
 
@@ -83,8 +83,6 @@ func parseAssetType(raw string) (AssetType, bool) {
 		return AssetTypeDoc, true
 	case AssetTypeSkill:
 		return AssetTypeSkill, true
-	case AssetTypeDiagramParadigm:
-		return AssetTypeDiagramParadigm, true
 	default:
 		return "", false
 	}

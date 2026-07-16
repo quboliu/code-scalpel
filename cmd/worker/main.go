@@ -707,7 +707,12 @@ func (l artifactParadigmLoader) LoadWritingParadigm(ctx context.Context, project
 	return l.loadWritingParadigmTemplate(ctx, ownerID, id)
 }
 
+// LoadDiagramParadigm 按 ref 加载图类工件的范式正文。
+// 202607160307 收编：旧 engine-bound DiagramTemplate 已删，ref 现在指统一范式
+// （paradigms.target_kind=diagram 的 paradigm_id，或 paradigm_versions.id 冻结版本）。
+// 统一范式是指导性参照而非引擎门禁，engine 参数仅保留接口签名（不再做硬匹配）。
 func (l artifactParadigmLoader) LoadDiagramParadigm(ctx context.Context, projectID uuid.UUID, ref string, engine string) (artifact.ArtifactParadigm, error) {
+	_ = engine
 	id, err := uuid.Parse(strings.TrimSpace(ref))
 	if err != nil {
 		return artifact.ArtifactParadigm{}, fmt.Errorf("invalid diagram paradigm id: %w", err)
@@ -716,10 +721,10 @@ func (l artifactParadigmLoader) LoadDiagramParadigm(ctx context.Context, project
 	if err != nil {
 		return artifact.ArtifactParadigm{}, err
 	}
-	if p, ok, err := l.loadDiagramParadigmVersion(ctx, ownerID, id, engine); err != nil || ok {
+	if p, ok, err := l.loadUnifiedParadigmVersion(ctx, ownerID, id); err != nil || ok {
 		return p, err
 	}
-	return l.loadDiagramParadigmTemplate(ctx, ownerID, id, engine)
+	return l.loadUnifiedParadigm(ctx, ownerID, id)
 }
 
 func (l artifactParadigmLoader) projectOwner(ctx context.Context, projectID uuid.UUID) (uuid.UUID, error) {
@@ -803,22 +808,20 @@ func (l artifactParadigmLoader) loadWritingParadigmTemplate(ctx context.Context,
 	}, nil
 }
 
-func (l artifactParadigmLoader) loadDiagramParadigmVersion(ctx context.Context, ownerID uuid.UUID, versionID uuid.UUID, engine string) (artifact.ArtifactParadigm, bool, error) {
+func (l artifactParadigmLoader) loadUnifiedParadigmVersion(ctx context.Context, ownerID uuid.UUID, versionID uuid.UUID) (artifact.ArtifactParadigm, bool, error) {
 	type row struct {
-		ID                 uuid.UUID
-		Name               string
-		BodyMarkdown       string
-		VersionNo          int
-		Engine             string
-		OwnerID            uuid.UUID
-		Visibility         string
-		PublishedVersionID *uuid.UUID
+		ID           uuid.UUID
+		Title        string
+		BodyMarkdown string
+		VersionNo    int
+		OwnerID      uuid.UUID
+		Visibility   string
 	}
 	var r row
-	err := l.db.WithContext(ctx).Table("diagram_template_versions v").
-		Select("v.id, t.name, v.body_markdown, v.version_no, t.engine, t.owner_id, t.visibility, t.published_version_id").
-		Joins("JOIN diagram_templates t ON t.id = v.template_id").
-		Where("v.id = ? AND v.status = ? AND t.status = ?", versionID, models.DiagramTemplateStatusActive, models.DiagramTemplateStatusActive).
+	err := l.db.WithContext(ctx).Table("paradigm_versions v").
+		Select("v.id, p.title, v.body_markdown, v.version_no, p.owner_id, p.visibility").
+		Joins("JOIN paradigms p ON p.id = v.paradigm_id").
+		Where("v.id = ? AND p.target_kind = ?", versionID, models.ParadigmTargetKindDiagram).
 		First(&r).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return artifact.ArtifactParadigm{}, false, nil
@@ -826,60 +829,30 @@ func (l artifactParadigmLoader) loadDiagramParadigmVersion(ctx context.Context, 
 	if err != nil {
 		return artifact.ArtifactParadigm{}, false, err
 	}
-	if !strings.EqualFold(strings.TrimSpace(engine), strings.TrimSpace(r.Engine)) {
-		return artifact.ArtifactParadigm{}, true, fmt.Errorf("diagram paradigm %s engine mismatch: got %s want %s", versionID, r.Engine, engine)
-	}
-	if r.OwnerID != ownerID {
-		if r.Visibility != models.DiagramTemplateVisibilityPublic || r.PublishedVersionID == nil || *r.PublishedVersionID != r.ID {
-			return artifact.ArtifactParadigm{}, true, fmt.Errorf("diagram paradigm %s is not visible to project owner", versionID)
-		}
+	if r.OwnerID != ownerID && r.Visibility != string(models.ParadigmVisibilityPublic) {
+		return artifact.ArtifactParadigm{}, true, fmt.Errorf("diagram paradigm %s is not visible to project owner", versionID)
 	}
 	return artifact.ArtifactParadigm{
 		ID:    r.ID.String(),
-		Title: fmt.Sprintf("%s v%d", r.Name, r.VersionNo),
+		Title: fmt.Sprintf("%s v%d", r.Title, r.VersionNo),
 		Body:  strings.TrimSpace(r.BodyMarkdown),
 	}, true, nil
 }
 
-func (l artifactParadigmLoader) loadDiagramParadigmTemplate(ctx context.Context, ownerID uuid.UUID, templateID uuid.UUID, engine string) (artifact.ArtifactParadigm, error) {
-	var tmpl models.DiagramTemplate
+func (l artifactParadigmLoader) loadUnifiedParadigm(ctx context.Context, ownerID uuid.UUID, paradigmID uuid.UUID) (artifact.ArtifactParadigm, error) {
+	var p models.Paradigm
 	if err := l.db.WithContext(ctx).
-		Where("id = ? AND status = ?", templateID, models.DiagramTemplateStatusActive).
-		First(&tmpl).Error; err != nil {
+		Where("id = ? AND target_kind = ?", paradigmID, models.ParadigmTargetKindDiagram).
+		First(&p).Error; err != nil {
 		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm not found or not visible")
 	}
-	if !strings.EqualFold(strings.TrimSpace(engine), strings.TrimSpace(tmpl.Engine)) {
-		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s engine mismatch: got %s want %s", templateID, tmpl.Engine, engine)
-	}
-	var versionID *uuid.UUID
-	switch {
-	case tmpl.OwnerID == ownerID:
-		versionID = tmpl.DefaultVersionID
-	case tmpl.Visibility == models.DiagramTemplateVisibilityPublic:
-		versionID = tmpl.PublishedVersionID
-	default:
-		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s is not visible to project owner", templateID)
-	}
-	if versionID != nil {
-		p, ok, err := l.loadDiagramParadigmVersion(ctx, ownerID, *versionID, engine)
-		if err != nil || ok {
-			return p, err
-		}
-	}
-	var version models.DiagramTemplateVersion
-	if tmpl.OwnerID != ownerID {
-		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s has no published version", templateID)
-	}
-	if err := l.db.WithContext(ctx).Select("id", "body_markdown", "version_no").
-		Where("template_id = ? AND status = ?", tmpl.ID, models.DiagramTemplateStatusActive).
-		Order("version_no DESC").
-		First(&version).Error; err != nil {
-		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s has no active version: %w", templateID, err)
+	if p.OwnerID != ownerID && p.Visibility != models.ParadigmVisibilityPublic {
+		return artifact.ArtifactParadigm{}, fmt.Errorf("diagram paradigm %s is not visible to project owner", paradigmID)
 	}
 	return artifact.ArtifactParadigm{
-		ID:    version.ID.String(),
-		Title: fmt.Sprintf("%s v%d", tmpl.Name, version.VersionNo),
-		Body:  strings.TrimSpace(version.BodyMarkdown),
+		ID:    p.ID.String(),
+		Title: p.Title,
+		Body:  strings.TrimSpace(p.BodyMarkdown),
 	}, nil
 }
 

@@ -18,7 +18,6 @@ const (
 	oldDocumentForkIDCol        = "forked_from_" + "document_id"
 	oldDocumentForkVersionIDCol = "forked_from_" + "revision_id"
 	oldDiagramSetForkIDCol      = "forked_from_" + "diagram_set_id"
-	oldDiagramTemplateForkIDCol = "forked_from_" + "template_id"
 	oldRoutineForkIDCol         = "forked" + "_from"
 )
 
@@ -35,7 +34,6 @@ func migrateForkColumns(tx *gorm.DB) error {
 		{"documents", oldDocumentForkIDCol, "forked_from_id"},
 		{"documents", oldDocumentForkVersionIDCol, "forked_from_version_id"},
 		{"diagram_sets", oldDiagramSetForkIDCol, "forked_from_id"},
-		{"diagram_templates", oldDiagramTemplateForkIDCol, "forked_from_id"},
 		{"routines", "user_id", "owner_id"},
 		{"routines", oldRoutineForkIDCol, "forked_from_id"},
 	}
@@ -51,7 +49,7 @@ func migrateForkColumns(tx *gorm.DB) error {
 		return err
 	}
 	for _, table := range []string{
-		"documents", "diagram_sets", "diagram_templates", "routines", "skills", "document_templates",
+		"documents", "diagram_sets", "routines", "skills", "document_templates",
 	} {
 		before, err := CountRows(tx, table)
 		if err != nil {

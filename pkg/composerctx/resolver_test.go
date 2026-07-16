@@ -109,17 +109,12 @@ func TestResolverTemplateIDCompatibilityReturnsVersionID(t *testing.T) {
 	userID := uuid.New()
 	docTemplateID := uuid.New()
 	docVersionID := uuid.New()
-	diagramTemplateID := uuid.New()
-	diagramVersionID := uuid.New()
 
 	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", docTemplateID, "Spec", models.DocumentTemplateVisibilityPrivate, userID, docVersionID, nil, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", docVersionID, docTemplateID, "spec body", 3, models.DocumentTemplateStatusActive)
-	mustExec(t, db, "INSERT INTO diagram_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", diagramTemplateID, "Sketch", models.DiagramTemplateVisibilityPrivate, userID, diagramVersionID, nil, models.DiagramTemplateStatusActive)
-	mustExec(t, db, "INSERT INTO diagram_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", diagramVersionID, diagramTemplateID, "diagram body", 4, models.DiagramTemplateStatusActive)
 
 	got := NewResolver(db).Resolve(userID, []Reference{
 		{Kind: RefKindWritingParadigm, ID: docTemplateID.String()},
-		{Kind: RefKindDiagramParadigm, ID: diagramTemplateID.String()},
 	}, nil)
 
 	docBlock := inlineByKind(got, RefKindWritingParadigm)
@@ -131,13 +126,6 @@ func TestResolverTemplateIDCompatibilityReturnsVersionID(t *testing.T) {
 	}
 	if got.PlanEffects.DocumentTemplateVersionID != docVersionID.String() {
 		t.Fatalf("DocumentTemplateVersionID = %q, want %q", got.PlanEffects.DocumentTemplateVersionID, docVersionID)
-	}
-	diagramBlock := inlineByKind(got, RefKindDiagramParadigm)
-	if diagramBlock == nil {
-		t.Fatalf("missing diagram paradigm block")
-	}
-	if diagramBlock.ID != diagramVersionID.String() || diagramBlock.InputID != diagramTemplateID.String() {
-		t.Fatalf("diagram block id/input = %q/%q, want %q/%q", diagramBlock.ID, diagramBlock.InputID, diagramVersionID, diagramTemplateID)
 	}
 }
 
@@ -192,8 +180,6 @@ func setupResolverDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE documents (id text primary key, collection_id text, owner_id text, title text, markdown text)`,
 		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, forked_from_id text, status text)`,
 		`CREATE TABLE document_template_versions (id text primary key, template_id text, body_markdown text, version_no integer, status text)`,
-		`CREATE TABLE diagram_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, forked_from_id text, status text)`,
-		`CREATE TABLE diagram_template_versions (id text primary key, template_id text, body_markdown text, version_no integer, status text)`,
 		`CREATE TABLE skills (id text primary key, slug text, prompt text, visibility text, owner_id text, forked_from_id text, status text)`,
 		`CREATE TABLE project_space_items (id text primary key, project_id text, owner_id text, name text, path text, item_type text, file_kind text, current_revision_id text, deleted_at datetime)`,
 		`CREATE TABLE project_space_revisions (id text primary key, blob_id text, content_text text, deleted_at datetime)`,

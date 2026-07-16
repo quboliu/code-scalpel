@@ -12,8 +12,6 @@ func TestPublishedVersionConstraintsIdempotent(t *testing.T) {
 		`CREATE TABLE diagram_set_versions (id TEXT PRIMARY KEY, diagram_set_id TEXT)`,
 		`CREATE TABLE document_templates (id TEXT PRIMARY KEY, published_version_id TEXT)`,
 		`CREATE TABLE document_template_versions (id TEXT PRIMARY KEY, template_id TEXT)`,
-		`CREATE TABLE diagram_templates (id TEXT PRIMARY KEY, published_version_id TEXT)`,
-		`CREATE TABLE diagram_template_versions (id TEXT PRIMARY KEY, template_id TEXT)`,
 	}
 	for _, stmt := range stmts {
 		if err := db.Exec(stmt).Error; err != nil {

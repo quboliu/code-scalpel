@@ -30,13 +30,8 @@ type Request struct {
 	// 非 UUID / 空 → 不启用统一路径，回落旧单发 Complete（向后兼容老客户端）。
 	ConversationID string `json:"conversation_id,omitempty"`
 
-	// ParadigmVersionID 可选：前端 @图范式 选中后传入的图范式版本 ID（ADR 0014 §三）。
-	// 若非空且引擎一致，则把该版本 BodyMarkdown 注入 systemPrompt（防漂移：引擎不一致则忽略）。
-	// 优先级：显式传入 > DiagramSetID 绑定版本。
-	ParadigmVersionID string `json:"paradigm_version_id,omitempty"`
-
-	// DiagramSetID 可选：当前编辑的图 ID，用于自动读取其绑定的图范式。
-	// 若 ParadigmVersionID 非空则本字段被覆盖（ParadigmVersionID 优先）。
+	// DiagramSetID 可选：当前编辑的图 ID。除加载画布源码外，还用于自动合参
+	// 该图已链接的统一范式（implicitDiagramReference，202607160307 收编后唯一注入源）。
 	DiagramSetID string `json:"diagram_set_id,omitempty"`
 
 	// References 是结构化 @ 引用负载（ADR 0015 §四 / 03 §A.2，冻结契约）。
@@ -97,7 +92,7 @@ type AnnotationRect struct {
 
 // Reference 是一条结构化 @ 引用（03 §A.2 冻结契约，JSON 键不得擅改）。
 // Kind 取值见 03 §A.1 枚举：codeset / diagram_set / document /
-// writing_paradigm / diagram_paradigm。ID 是对应实体的主键。Label 仅供
+// writing_paradigm。ID 是对应实体的主键。Label 仅供
 // 日志与回显，后端不信任（owner 校验 + 真实查询以 ID 为准）。
 type Reference struct {
 	Kind  string `json:"kind"`
@@ -119,7 +114,6 @@ const (
 	RefKindDiagramSet      = "diagram_set"      // DiagramSet（图集），inline 图源码
 	RefKindDocument        = "document"         // Document（文档），inline markdown
 	RefKindWritingParadigm = "writing_paradigm" // DocumentTemplate（写作范式），inline 默认版本 body_markdown
-	RefKindDiagramParadigm = "diagram_paradigm" // DiagramTemplate（图范式），inline 默认版本 body_markdown
 )
 
 // Turn is one historical message; reserved for multi-turn in a future commit.

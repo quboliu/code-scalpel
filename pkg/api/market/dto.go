@@ -1,6 +1,6 @@
 // Package market exposes the community-wide public asset browser (Market).
 // It aggregates published/public assets across all users for all supported
-// asset types: codeset, diagram, document, skill, diagram_paradigm.
+// asset types: codeset, diagram, document, skill.
 package market
 
 import (
@@ -20,9 +20,6 @@ const (
 	AssetTypeDoc AssetType = AssetType(assets.KindDocument)
 	// AssetTypeSkill matches public / system skills.
 	AssetTypeSkill AssetType = AssetType(assets.KindSkill)
-	// AssetTypeDiagramParadigm matches public diagram paradigms.
-	// ADR 0014 §一 Slice 4 Market + fork。
-	AssetTypeDiagramParadigm AssetType = AssetType(assets.KindDiagramParadigm)
 )
 
 // AssetType selects which creative asset type Market should list.
@@ -39,8 +36,6 @@ const (
 	AssetActionInstall AssetAction = assets.ActionInstall
 	// AssetActionRun executes the asset as a runnable unit.
 	AssetActionRun AssetAction = assets.ActionRun
-	// AssetActionBorrow borrows the asset into another authoring context.
-	AssetActionBorrow AssetAction = assets.ActionBorrow
 	// AssetActionReport reports the asset for moderation.
 	AssetActionReport AssetAction = assets.ActionReport
 )
@@ -87,7 +82,7 @@ const (
 type ListAssetsFilter struct {
 	Type     AssetType
 	Query    string
-	Engine   string    // optional engine filter (diagram / diagram_paradigm)
+	Engine   string    // optional engine filter (diagram)
 	Tag      string    // optional tag / category / language facet filter
 	Sort     AssetSort // ordering; defaults to updated_at desc
 	Page     int
@@ -103,7 +98,7 @@ type Asset struct {
 	Kind        AssetType
 	ID          string
 	Title       string
-	Engine      string // diagram / diagram_paradigm
+	Engine      string // diagram
 	OwnerID     string
 	Description string   // 描述（diagram/doc/codeset/skill/paradigm 通用）
 	Summary     string   // 短摘要（diagram 专属，回落 description 首行）

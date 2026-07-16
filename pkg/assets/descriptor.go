@@ -4,11 +4,10 @@ package assets
 type Kind string
 
 const (
-	KindCodeset         Kind = "codeset"
-	KindDiagram         Kind = "diagram"
-	KindDocument        Kind = "doc"
-	KindSkill           Kind = "skill"
-	KindDiagramParadigm Kind = "diagram_paradigm"
+	KindCodeset  Kind = "codeset"
+	KindDiagram  Kind = "diagram"
+	KindDocument Kind = "doc"
+	KindSkill    Kind = "skill"
 )
 
 // Action is an operation a product surface may expose for an asset.
@@ -87,11 +86,6 @@ func DefaultDescriptors() []Descriptor {
 		{
 			Kind:    KindSkill,
 			Actions: []Action{ActionView},
-		},
-		{
-			Kind:         KindDiagramParadigm,
-			Actions:      []Action{ActionView, ActionFork, ActionBorrow, ActionReference},
-			Capabilities: []Capability{CapabilityVersioned, CapabilityReferenceable, CapabilityHasPublishedSnapshot},
 		},
 	}
 }

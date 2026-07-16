@@ -9,9 +9,9 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent"
 	"github.com/quboliu/code-scalpel/backend/pkg/agent/tools/drawtools"
-	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/paradigmreference"
@@ -59,9 +59,6 @@ type paradigmReferenceResolver interface {
 //	    done
 type Service struct {
 	diagramService *diagramset.Service
-	// paradigmService 用于加载绑定/选中的图范式 BodyMarkdown（ADR 0014 §三）。
-	// 可为 nil（nil 时不注入图范式，行为与 S2 相同）。
-	paradigmService *diagramparadigm.Service
 	// db 用于 @ 引用解析（composerctx.NewResolver），与 repo 共享同一句柄但用途不同。
 	// 可为 nil（nil 时 project/file/symbol 引用解析维持 stub）。
 	db *gorm.DB
@@ -113,7 +110,11 @@ func (s *Service) WithParadigmReferenceResolver(resolver paradigmReferenceResolv
 // PrepareParadigmReferences resolves and authorizes references before the
 // handler commits the HTTP response to SSE.
 func (s *Service) PrepareParadigmReferences(ctx context.Context, userID uuid.UUID, req Request) (Request, error) {
-	if len(req.ParadigmReferences) == 0 {
+	refs := append([]paradigmreference.Reference(nil), req.ParadigmReferences...)
+	if ref, ok := s.implicitDiagramReference(ctx, userID, req); ok {
+		refs = append(refs, ref)
+	}
+	if len(refs) == 0 {
 		req.paradigmReferenceResult = paradigmreference.Result{ResolvedReferences: []paradigmreference.ResolvedReference{}}
 		req.paradigmReferencesReady = true
 		return req, nil
@@ -121,7 +122,7 @@ func (s *Service) PrepareParadigmReferences(ctx context.Context, userID uuid.UUI
 	if s.paradigmResolver == nil {
 		return Request{}, fmt.Errorf("paradigm reference resolver is not configured")
 	}
-	result, err := s.paradigmResolver.Resolve(ctx, userID, req.ParadigmReferences)
+	result, err := s.paradigmResolver.Resolve(ctx, userID, refs)
 	if err != nil {
 		return Request{}, err
 	}
@@ -130,63 +131,46 @@ func (s *Service) PrepareParadigmReferences(ctx context.Context, userID uuid.UUI
 	return req, nil
 }
 
-// WithParadigmService 注入图范式服务，以便 Run() 可按引擎加载图范式 BodyMarkdown
-// 并注入 systemPrompt（ADR 0014 §三：图范式叠加在引擎 skill 之后）。
-// 若不注入，则 Run() 不会注入任何图范式（行为与 S2 相同，不回归）。
-func (s *Service) WithParadigmService(ps *diagramparadigm.Service) *Service {
-	s.paradigmService = ps
-	return s
+// implicitDiagramReference 把「当前画布这张图自己被抽取的统一范式」自动带进合参
+// （202607160307 收编：替代旧图范式绑定注入——图挂什么范式，就按什么章法画）。
+// 仅当图属于当前用户时启用（Resolver 对非 owner 的 asset 引用会整体报错，
+// 而自动合参必须 best-effort：预校验失败一律静默跳过，绝不阻断生成主流程）。
+// 显式 refs 已含同一张图时不重复追加；「图没有范式链」在 Resolver 里是空结果非错误。
+func (s *Service) implicitDiagramReference(ctx context.Context, userID uuid.UUID, req Request) (paradigmreference.Reference, bool) {
+	id := strings.TrimSpace(req.DiagramSetID)
+	if id == "" || s.db == nil {
+		return paradigmreference.Reference{}, false
+	}
+	did, err := uuid.Parse(id)
+	if err != nil {
+		return paradigmreference.Reference{}, false
+	}
+	for _, ref := range req.ParadigmReferences {
+		if strings.TrimSpace(ref.Kind) == paradigmreference.ReferenceKindAsset &&
+			ref.AssetKind == models.ParadigmAssetKindDiagram &&
+			strings.EqualFold(strings.TrimSpace(ref.ID), did.String()) {
+			return paradigmreference.Reference{}, false
+		}
+	}
+	var count int64
+	if err := s.db.WithContext(ctx).Table("diagram_sets").
+		Where("id = ? AND owner_id = ?", did, userID).
+		Count(&count).Error; err != nil || count == 0 {
+		if err != nil {
+			slog.Warn("drawchat: implicit diagram paradigm reference ownership check failed", "diagram_set_id", id, "error", err)
+		}
+		return paradigmreference.Reference{}, false
+	}
+	return paradigmreference.Reference{
+		Kind:      paradigmreference.ReferenceKindAsset,
+		AssetKind: models.ParadigmAssetKindDiagram,
+		ID:        did.String(),
+	}, true
 }
 
 func (s *Service) WithRuntimeConfig(store *runtimeconfig.Store) *Service {
 	s.runtimeConfig = store
 	return s
-}
-
-// loadParadigmBody 尝试加载图范式 BodyMarkdown（优先 paradigm_version_id，次选 diagram_set_id 绑定）。
-// 引擎不一致时返回空串（防漂移：不注入）。不抛错（错误只记日志，不影响生成主流程）。
-func (s *Service) loadParadigmBody(engine, paradigmVersionID, diagramSetID string) string {
-	if s.paradigmService == nil {
-		return ""
-	}
-	engine = strings.TrimSpace(engine)
-	if engine == "" {
-		return ""
-	}
-
-	// 优先：显式传入的 paradigm_version_id
-	if paradigmVersionID = strings.TrimSpace(paradigmVersionID); paradigmVersionID != "" {
-		vid, err := uuid.Parse(paradigmVersionID)
-		if err == nil {
-			body, ok, err := s.paradigmService.LoadParadigmVersionBody(vid, engine)
-			if err != nil {
-				slog.Warn("drawchat: load paradigm version body error", "version_id", paradigmVersionID, "error", err)
-			}
-			if ok && body != "" {
-				return body
-			}
-			if !ok && err == nil {
-				// 引擎不一致，记日志警告
-				slog.Warn("drawchat: paradigm_version_id engine mismatch, ignoring", "version_id", paradigmVersionID, "engine", engine)
-			}
-		}
-		return "" // 显式传了但加载失败/不一致 → 不回退到绑定版本
-	}
-
-	// 次选：diagram_set_id 绑定的图范式
-	if diagramSetID = strings.TrimSpace(diagramSetID); diagramSetID != "" {
-		did, err := uuid.Parse(diagramSetID)
-		if err == nil {
-			body, ok, err := s.paradigmService.LoadBoundParadigmBody(did, engine)
-			if err != nil {
-				slog.Warn("drawchat: load bound paradigm body error", "diagram_set_id", diagramSetID, "error", err)
-			}
-			if ok && body != "" {
-				return body
-			}
-		}
-	}
-	return ""
 }
 
 // loadEngineSkillPrompt 优先从 skills 表按引擎名加载引擎 skill 的 prompt 字段。

@@ -13,10 +13,6 @@ func TestDefaultRegistryDescriptors(t *testing.T) {
 		[]Action{ActionView},
 		[]Capability{},
 	)
-	assertDescriptor(t, registry.Describe(KindDiagramParadigm),
-		[]Action{ActionView, ActionFork, ActionBorrow, ActionReference},
-		[]Capability{CapabilityVersioned, CapabilityReferenceable, CapabilityHasPublishedSnapshot},
-	)
 }
 
 func TestRegistryUnknownKindFailsClosed(t *testing.T) {

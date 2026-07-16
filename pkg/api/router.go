@@ -17,7 +17,6 @@ import (
 	artifactapi "github.com/quboliu/code-scalpel/backend/pkg/api/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/auth"
 	codeannotationapi "github.com/quboliu/code-scalpel/backend/pkg/api/codeannotation"
-	diagramparadigmapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramparadigm"
 	"github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	doccollectionapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccollection"
 	doccreationapi "github.com/quboliu/code-scalpel/backend/pkg/api/doccreation"
@@ -213,34 +212,33 @@ type apiInfra struct {
 }
 
 type apiServices struct {
-	authService            *auth.Service
-	projectService         *project.Service
-	jobService             *job.Service
-	observabilityService   *observability.Service
-	graphService           *graph.Service
-	filesService           *files.Service
-	uploadService          *upload.Service
-	diagramSetService      *diagramset.Service
-	memoryStore            *memorycore.Store
-	docCollectionService   *doccollectionapi.Service
-	docCreationService     *doccreationapi.Service
-	diagramParadigmService *diagramparadigmapi.Service
-	paradigmService        *paradigmapi.Service
-	labelService           *labelapi.Service
-	studioService          *studioapi.Service
-	studioNodeService      *studioapi.NodeService
-	studioEditService      *studioapi.EditService
-	generationService      *generation.Service
-	profileService         *profile.Service
-	codeAnnotationService  *codeannotationapi.Service
-	artifactService        *artifactapi.Service
-	scriptService          *scripts.Service
-	hookService            *hooks.Service
-	spaceService           *spaceapi.Service
-	spaceCollabService     *spaceapi.CollabService
-	workspaceService       *workspace.Service
-	marketService          *marketapi.Service
-	drawChatService        *drawchat.Service
+	authService           *auth.Service
+	projectService        *project.Service
+	jobService            *job.Service
+	observabilityService  *observability.Service
+	graphService          *graph.Service
+	filesService          *files.Service
+	uploadService         *upload.Service
+	diagramSetService     *diagramset.Service
+	memoryStore           *memorycore.Store
+	docCollectionService  *doccollectionapi.Service
+	docCreationService    *doccreationapi.Service
+	paradigmService       *paradigmapi.Service
+	labelService          *labelapi.Service
+	studioService         *studioapi.Service
+	studioNodeService     *studioapi.NodeService
+	studioEditService     *studioapi.EditService
+	generationService     *generation.Service
+	profileService        *profile.Service
+	codeAnnotationService *codeannotationapi.Service
+	artifactService       *artifactapi.Service
+	scriptService         *scripts.Service
+	hookService           *hooks.Service
+	spaceService          *spaceapi.Service
+	spaceCollabService    *spaceapi.CollabService
+	workspaceService      *workspace.Service
+	marketService         *marketapi.Service
+	drawChatService       *drawchat.Service
 }
 
 func (r *Router) buildInfra() apiInfra {
@@ -396,8 +394,6 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 		WithParadigmReferenceResolver(paradigmreference.NewResolver(r.db))
 	docCreationService.WithComposerResolver(composerctx.NewResolver(r.db))
 	svc.docCreationService = docCreationService
-	// task 202606012100-phase-c-aggregation: 图范式 Slice 2
-	svc.diagramParadigmService = diagramparadigmapi.NewService(diagramparadigmapi.NewGormRepository(r.db))
 	// task 202607142230-paradigm-bilink-redesign: S1/S5a 统一范式双链与草稿。
 	svc.paradigmService = paradigmapi.NewService(paradigmapi.NewGormRepository(r.db)).
 		WithCompletionProvider(infra.llmProvider, infra.runtimeSnapshot.Generation.Model)
@@ -435,7 +431,6 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 		docCollectionService.WithLLM(infra.llmProvider, docExtractionModel)
 		docCreationService.WithLLM(doccreationapi.NewDocumentCompletionProvider(infra.llmProvider), docExtractionModel)
 		docCreationService.WithDLPScanner(doccreationapi.NewDocumentDLPScanner(dlp.NewService(dlp.WithSemanticReviewer(dlp.NewLLMReviewer(agentLLMAdapter{inner: infra.llmProvider}, docExtractionModel)))))
-		svc.diagramParadigmService.WithLLM(infra.llmProvider, docExtractionModel)
 	}
 	// Studio AI-edit (ADR-0005/0006): single-shot annotation-driven edit against
 	// the runtime LLM (same resolution doc-creation uses) + vision capability
@@ -492,9 +487,8 @@ func (r *Router) buildPlatformServices(svc *apiServices) {
 	// sole execution path (ADR 0016 Step 5, bespoke provider.Complete path retired).
 	// The engine is wired below via WithAgentEngine.
 	svc.drawChatService = drawchat.NewService(svc.diagramSetService).
-		WithDB(r.db). // 挂 DB 以便从 skills 表按引擎加载引擎 skill（ADR 0014 §三）
-		WithRuntimeConfig(r.runtimeConfig).
-		WithParadigmService(svc.diagramParadigmService) // ADR 0014 §三：图范式消费（Slice 3）
+		WithDB(r.db). // 挂 DB：引擎 skill 加载 + 统一范式合参（202607160307 收编后唯一注入源）
+		WithRuntimeConfig(r.runtimeConfig)
 
 	// Workspace (codeset-template bindings)
 	svc.workspaceService = workspace.NewService(workspace.NewGormRepository(r.db))
@@ -532,7 +526,6 @@ func (r *Router) registerCodesetRoutes(rg *gin.RouterGroup, infra apiInfra, svc 
 
 func (r *Router) registerAuthoringRoutes(rg *gin.RouterGroup, infra apiInfra, svc *apiServices) {
 	diagramSetHandler := diagramset.NewHandler(svc.diagramSetService)
-	diagramParadigmHandler := diagramparadigmapi.NewHandler(svc.diagramParadigmService)
 	paradigmHandler := paradigmapi.NewHandler(svc.paradigmService)
 	studioHandler := studioapi.NewHandler(svc.studioService).WithEditService(svc.studioEditService)
 	studioNodeHandler := studioapi.NewNodeHandler(svc.studioNodeService)
@@ -546,9 +539,6 @@ func (r *Router) registerAuthoringRoutes(rg *gin.RouterGroup, infra apiInfra, sv
 	docCreationHandler := doccreationapi.NewHandler(svc.docCreationService)
 
 	diagramSetHandler.RegisterRoutes(rg, infra.authMiddleware, infra.optionalAuthMiddleware)
-	// task 202606012100-phase-c-aggregation: 图范式 Slice 2 路由
-	// TODO(diagram-paradigm S2b/S3): 绑定/消费端点在后续切片补充
-	diagramParadigmHandler.RegisterRoutes(rg, infra.authMiddleware)
 	paradigmHandler.RegisterRoutes(rg, infra.authMiddleware)
 	studioHandler.RegisterRoutes(rg, infra.authMiddleware)
 	studioNodeHandler.RegisterRoutes(rg, infra.authMiddleware)

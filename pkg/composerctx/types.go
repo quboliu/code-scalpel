@@ -7,7 +7,6 @@ const (
 	RefKindDiagramSet      = "diagram_set"
 	RefKindDocument        = "document"
 	RefKindWritingParadigm = "writing_paradigm"
-	RefKindDiagramParadigm = "diagram_paradigm"
 	RefKindSymbol          = "symbol"
 	RefKindFile            = "file"
 )

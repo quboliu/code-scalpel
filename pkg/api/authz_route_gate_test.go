@@ -47,7 +47,8 @@ const manifestPath = "testdata/authz_routes.tsv"
 // 门会**恰好在它最该护住的地方瞎掉，却依然「通过」**。
 //
 // 这个地板确保门一旦变瞎就当场失败，而不是静默放行。
-const routeFloor = 333
+// 202607160307 收编：旧图范式 /diagram-paradigms(11) + /diagrams/:id/paradigm*(3) 共 14 条合法删除，333 → 321。
+const routeFloor = 321
 
 // 路由分类。
 //

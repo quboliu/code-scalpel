@@ -102,25 +102,3 @@ func (r *gormRepository) ListPublicSkills(ctx context.Context, filter ListAssets
 	}
 	return rows, nil
 }
-
-// ListPublicDiagramParadigms 返回 visibility = 'public' 且 status='active' 的图范式。
-// ADR 0014 §一 Slice 4：图范式进 Market。词表已收敛为 private/public 二元，
-// 平台 seed 的图范式统一 migrate 为 public，作为平台账户持有的 public 资产可被社区
-// 浏览/fork，与 listPublicSkills 及 ForkParadigm（允许 fork public）对齐。
-// engine facet 在此应用（图范式 engine-bound 是硬维度）。
-func (r *gormRepository) ListPublicDiagramParadigms(ctx context.Context, filter ListAssetsFilter) ([]models.DiagramTemplate, error) {
-	q := r.db.WithContext(ctx).Model(&models.DiagramTemplate{}).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DiagramTemplateVisibilityPublic}).Public().PublishedOnly().Gorm()).
-		Where("status = ?", models.DiagramTemplateStatusActive)
-	if t := filter.Query; t != "" {
-		q = q.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(t)+"%")
-	}
-	if e := filter.Engine; e != "" {
-		q = q.Where("engine = ?", e)
-	}
-	var rows []models.DiagramTemplate
-	if err := q.Order("updated_at DESC").Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	return rows, nil
-}

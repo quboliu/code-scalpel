@@ -11,7 +11,6 @@ import (
 func TestTemplatePublishedVersionStepBackfillsAndAsserts(t *testing.T) {
 	db := newTemplatePublishedVersionTestDB(t)
 	docPublicID, docBrokenID, docDraftID, docDefaultID := seedTemplatePublishedVersionRows(t, db, "document_templates")
-	diagramPublicID, diagramBrokenID, diagramDraftID, diagramDefaultID := seedTemplatePublishedVersionRows(t, db, "diagram_templates")
 
 	if err := migrateTemplatePublishedVersion(db, false); err != nil {
 		t.Fatalf("migrateTemplatePublishedVersion: %v", err)
@@ -20,9 +19,6 @@ func TestTemplatePublishedVersionStepBackfillsAndAsserts(t *testing.T) {
 	assertTemplatePublishedVersionRow(t, db, "document_templates", docPublicID, templateVisibilityPublic, &docDefaultID)
 	assertTemplatePublishedVersionRow(t, db, "document_templates", docBrokenID, templateVisibilityPrivate, nil)
 	assertTemplatePublishedVersionRow(t, db, "document_templates", docDraftID, templateVisibilityPrivate, nil)
-	assertTemplatePublishedVersionRow(t, db, "diagram_templates", diagramPublicID, templateVisibilityPublic, &diagramDefaultID)
-	assertTemplatePublishedVersionRow(t, db, "diagram_templates", diagramBrokenID, templateVisibilityPrivate, nil)
-	assertTemplatePublishedVersionRow(t, db, "diagram_templates", diagramDraftID, templateVisibilityPrivate, nil)
 
 	if err := migrateTemplatePublishedVersion(db, false); err != nil {
 		t.Fatalf("migrateTemplatePublishedVersion rerun: %v", err)
@@ -32,7 +28,6 @@ func TestTemplatePublishedVersionStepBackfillsAndAsserts(t *testing.T) {
 func TestTemplatePublishedVersionStepTightensPublicRowsWithoutDefault(t *testing.T) {
 	db := newTemplatePublishedVersionTestDB(t)
 	_, _, _, _ = seedTemplatePublishedVersionRows(t, db, "document_templates")
-	_, _, _, _ = seedTemplatePublishedVersionRows(t, db, "diagram_templates")
 
 	if err := migrateTemplatePublishedVersionTable(db, "document_templates", false); err != nil {
 		t.Fatalf("migrateTemplatePublishedVersionTable: %v", err)
@@ -68,11 +63,6 @@ func newTemplatePublishedVersionTestDB(t *testing.T) *gorm.DB {
 	db := newTestDB(t)
 	for _, stmt := range []string{
 		`CREATE TABLE document_templates (
-			id TEXT PRIMARY KEY,
-			visibility TEXT,
-			default_version_id TEXT
-		)`,
-		`CREATE TABLE diagram_templates (
 			id TEXT PRIMARY KEY,
 			visibility TEXT,
 			default_version_id TEXT
