@@ -385,3 +385,52 @@ S5a（后端）：AI 起草端点（手创草稿 + 融合草稿，均不落库�
 ### 4. 验证
 
 后端 gate + 症状级（手创草稿→保存→双链落全部资产、融合草稿→保存 origin=fusion+继承链、拒 system/auto/跨owner）；前端 gate（studio 路径触发 ST smoke）+ 全量 test:st（动 studio 创作动线）+ frontend-verify（圈选画布 + 融合画布截图）。
+
+## 十六、S3 codeset 逆向管道实施映射（2026-07-15 方案，Claude 出）
+
+### 1. 定位与两跳公理
+
+S3 是抽取公理的完整两跳（§4.1），codeset 太大不能像 document/diagram 那样一跳半内联：
+```
+代码事实（图谱 + Space 源文件 + 配置/git）
+  ── 跳①逆向还原 ──▶ 逆向设计态八件套（Space 一等「文」产物，断言挂图谱证据）
+  ── 跳②抽象提取 ──▶ codeset 范式（origin=system，抽掉项目专名，7 分节骨架）+ auto 双链
+```
+这是能力三「架构范式」的核心，填 GOAL.md 杠杆最高的空白。
+
+### 2. 事实来源（确定性输入，复用现有 API，不新造图谱能力）
+
+| 八件套 | 事实来源（现有接口） |
+| --- | --- |
+| 需求与定位 | Space README/文档（`space.GetContent`/`ListTree`）+ 对外接口面 |
+| 架构设计 | `graph.GetProjectInsights` / `GetLayoutCommunities` / `GetPackageStructure` / 依赖边 |
+| 数据设计 | `graph.GetCatalogEntities`（模型/表节点）+ migration/schema 文件 |
+| 接口设计 | 路由/proto/OpenAPI（Space 文件 + 图谱 endpoint 节点） |
+| 测试策略 | Space 测试目录结构（`ListTree`）|
+| 部署运维 | Space Dockerfile/compose/CI 文件 |
+| 工程过程 | Space git 配置/hooks/lint 文件 |
+| UI·UX 设计（前端类头号成员）| Space tailwind/CSS→设计令牌、组件引用、路由树 |
+
+事实攒取失败（图谱不可达/Space 空）→ 该件降级为「证据不足」占位段，不 fail 整个管道；但范式提取需至少 N 件成功（阈值待定，建议 ≥5）。
+
+### 3. 管道设计（新包 `pkg/codesetreverse`）
+
+1. **跳①**：按八件套逐件——攒确定性事实 → LLM 合成还原文档（断言内嵌图谱/文件证据链接）→ 落为 codeset Space 的 Document（`doccreation`/`space.PublishGeneratedMarkdown`，归入 codeset，tag=逆向设计态）。**幂等**：同 codeset 重跑覆盖同名还原文档，不堆积。
+2. **跳②**：读回八件套正文 → LLM 抽掉项目专名提炼 7 分节 codeset 范式 → 复用 `pkg/api/paradigm` 的范式创建（origin=system）+ auto 双链到 codeset。**复用 S5a 修复**：applicability 从末节派生。
+3. **接入 S2a 队列**：扩展 `supportedAssetKind` 收 codeset；dispatcher 按 asset_kind 分流——document/diagram 走 S2a 一跳，codeset 走本两跳管道。复用 queue 的 lease/MaxAttempts/heartbeat/fail-closed。
+4. **触发**：codeset 分析完成事件入队（**不改分析热路径**，只在 run success 点 best-effort 入队）。
+5. **fail-closed**：任一还原文档合成失败不落半成品到 Space；范式提取失败 job failed 可重试；LLM 未配置 job failed 不 panic。
+
+### 4. 成本护栏（用户裁决：测试只用 3 个 codeset）
+
+1. **codeset backfill 默认关**：codeset 逆向是 8+1 次 LLM/资产，远贵于 document/diagram。新增开关 `CS_PARADIGM_CODESET_BACKFILL_DISABLED`（**默认 true**，即默认不自动扫存量 codeset），与 S2a 的 `CS_PARADIGM_BACKFILL_DISABLED` 并列。
+2. **测试**：手动触发 3 个 codeset（或分析完成自然触发前 3 个），验证八件套落 Space + 范式生成 + 灵魂条显示；**不全量跑存量 codeset**。
+3. 八件套内部：数据/接口/部署等偏确定性件可少调甚至不调 LLM（直接从图谱/文件枚举 + 轻量 LLM 叙述），降低单 codeset 成本；需求定位/架构/理念件需 LLM 合成。
+
+### 5. 前端（S3b，多数复用）
+
+S2b 的 `ParadigmSoulStrip` 已挂 codeset 详情——一旦 S3 产出 codeset 范式，灵魂条自动显示，无需新组件。增量仅：Space 里八件套还原文档的分组呈现（若 Space 已按 tag/目录展示则零改动）。S3b 待 S3a 落地后按实际差距评估，可能并入验收无需单独派工。
+
+### 6. 验证
+
+后端 gate + 症状级（3 个真实 codeset：触发→八件套落 Space→codeset 范式生成 origin=system+auto 链→灵魂条显示）；成本护栏实证（codeset backfill 默认不自动跑）。**先核对第 2 节事实来源 API 与第 3 节 Space 落地 API 的真实签名，对不上或不可组合即停手请裁，再实施。**
