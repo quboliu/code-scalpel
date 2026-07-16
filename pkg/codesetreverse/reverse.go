@@ -295,6 +295,11 @@ func (r *Reverse) synthesizeParadigm(ctx context.Context, project Project, docs 
 		return paradigmOutput{}, err
 	}
 	output.Title, output.Summary, output.Applicability, output.BodyMarkdown = strings.TrimSpace(output.Title), strings.TrimSpace(output.Summary), strings.TrimSpace(output.Applicability), strings.TrimSpace(output.BodyMarkdown)
+	// applicability 顶层字段与 body 的「适用边界」末节承载同一信息，模型常只填后者；
+	// 顶层为空时从末节派生，避免冗余 schema 造成必败（与 S5a drafting 同款根治）。
+	if output.Applicability == "" {
+		output.Applicability = sectionBody(output.BodyMarkdown, "适用边界")
+	}
 	if output.Title == "" || output.Summary == "" || output.Applicability == "" || strings.HasPrefix(output.BodyMarkdown, "---") {
 		return paradigmOutput{}, fmt.Errorf("%w: paradigm fields are incomplete", ErrInvalidLLMOutput)
 	}
@@ -323,6 +328,24 @@ func decodeJSONObject(raw string, target any) error {
 		return fmt.Errorf("%w: trailing JSON", ErrInvalidLLMOutput)
 	}
 	return nil
+}
+
+// sectionBody 返回指定二级标题小节的正文（去空白）；未命中返回空串。
+func sectionBody(markdown, title string) string {
+	lines := strings.Split(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n")
+	var body strings.Builder
+	capturing := false
+	for _, line := range lines {
+		if heading, ok := strings.CutPrefix(line, "## "); ok {
+			capturing = strings.TrimSpace(heading) == title
+			continue
+		}
+		if capturing {
+			body.WriteString(line)
+			body.WriteByte('\n')
+		}
+	}
+	return strings.TrimSpace(body.String())
 }
 
 func validateParadigmSections(markdown string) error {

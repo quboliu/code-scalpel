@@ -139,3 +139,16 @@ func completeFactFiles() []SourceFile {
 		{Path: "tests/service_test.go", Content: "tests"}, {Path: "Dockerfile", Content: "deploy"}, {Path: "Makefile", Content: "lint"}, {Path: "web/tailwind.config.js", Content: "tokens"},
 	}
 }
+
+// TestParadigmParseDerivesApplicabilityFromSection 回归钉子：真实 LLM 常只把适用边界写进
+// body 末节、留空顶层 applicability（2026-07-15 apache-couchdb 部署验收实测跳②必败）。
+// 与 S5a drafting 同类根治：从末节派生而非硬报错。
+func TestParadigmParseDerivesApplicabilityFromSection(t *testing.T) {
+	got := sectionBody("## 定位与理念\n以事实为锚。（[证据](/x)）\n\n## 适用边界\n适合中型服务端单体，不适合前端。", "适用边界")
+	if got != "适合中型服务端单体，不适合前端。" {
+		t.Fatalf("sectionBody derived = %q", got)
+	}
+	if sectionBody("## 定位与理念\n无末节", "适用边界") != "" {
+		t.Fatal("missing section should return empty")
+	}
+}
