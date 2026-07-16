@@ -434,3 +434,14 @@ S2b 的 `ParadigmSoulStrip` 已挂 codeset 详情——一旦 S3 产出 codeset 
 ### 6. 验证
 
 后端 gate + 症状级（3 个真实 codeset：触发→八件套落 Space→codeset 范式生成 origin=system+auto 链→灵魂条显示）；成本护栏实证（codeset backfill 默认不自动跑）。**先核对第 2 节事实来源 API 与第 3 节 Space 落地 API 的真实签名，对不上或不可组合即停手请裁，再实施。**
+
+### §16 裁决补录（2026-07-15，codex 现状核对后）
+
+codex 核对通过三点（codeset=Project、owner 可由 project 行受控派生、worker 发布 `analysis.completed` 可订阅入队不改热路径），仅一处请裁——八件套还原文档的落地形态。**裁决如下**：
+
+1. **落地形态 = Space Markdown 文件（选项一），非扩展 Document/tag**。依据资产模型（CONTEXT.md）：「codeset 内容 = Space 文件（ProjectSpaceItem）... 当且仅当需要单独发布 Market / 绑范式 / 单独 fork 时按需提升为 Document」。八件套是本 codeset 的描述性内容，天然属其 Space，不独立需要 Market/fork——Space 文件正是「一等文产物」的正确形态（用户在 Space 可读可改可导出），日后若要发布/绑范式某一件，走既有 lazy-promotion（`CreateFromSpaceFile`）提升。**不扩展 Document/tag 契约，不扩大范围**。
+2. **分组用固定路径约定**（如 Space 下 `逆向设计态/01-需求定位.md … 08-UIUX设计.md`），路径即分组标记，`ProjectSpaceItem` 无需加 tag 列；来源 job / 分节 / reverse_design 标记走 `PublishGeneratedMarkdown` 的 metadata（若支持）或文件 front-matter。同 codeset 重跑幂等覆盖同名路径。
+3. **pipeline-only 持久化入口**：公开 `CreateParadigm` 拒 system/auto 是对的（防伪造）；S3a 在 `pkg/api/paradigm` service 层加**内部方法**（非公开 handler）供管道写 origin=system + auto 链，与 S2a extractor 写范式同款内部路径（参照 S2a 如何写 system 范式）。
+4. owner 派生：project loader 读 project 行取 OwnerID，管道全程用该 owner 做图谱/Space 读取与范式归属。
+
+其余 §16 不变。据此恢复实施。
