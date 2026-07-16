@@ -5,7 +5,7 @@
  *
  * 当前用户图库 scope=mine 列表（不混入公共内置样例），包含：
  * DiagramDetailDrawer + 发布/fork 抽屉 + Phase C1 只读汇聚（codeset Space 图文件）。
- * 范式入口 = 工具栏 ✦ 翻转开关进统一范式空间（旧「图范式」Tab 已随 202607160307 收编删除）。
+ * 范式入口融入工具栏标题位（旧「图范式」Tab 已随 202607160307 收编删除）。
  */
 
 import { useState } from 'react'
@@ -21,7 +21,6 @@ import { DiagramDetailDrawer } from '../components/DiagramDetailDrawer'
 import { useI18n } from '@/lib/i18n'
 import { api, type SpaceFileItem } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { ParadigmSpaceFlip } from '@/components/paradigms'
 import { FilterRail } from '@/components/hf/FilterRail'
 import { useDiagramSetsQuery } from './_components/use-diagram-sets-query'
 import { useDiagramSetsFacets } from './_components/use-diagram-sets-filters'
@@ -68,7 +67,7 @@ export default function DiagramSetsPage() {
             ? String(total)
             : `${sortedItems.length} / ${total}`
     const headerAction = (
-        <div className="flex gap-2"><ParadigmSpaceFlip kind="diagram" active="instances" /><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{selectionMode ? (zh ? '取消' : 'Cancel') : (zh ? '圈选' : 'Select')}</Button><Link href="/studio">
+        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{selectionMode ? (zh ? '取消' : 'Cancel') : (zh ? '圈选' : 'Select')}</Button><Link href="/studio">
             <Button size="sm" className="gap-1.5 rounded-full px-3.5">
                 <Plus className="h-3.5 w-3.5" />
                 {zh ? '新建图' : 'New diagram'}

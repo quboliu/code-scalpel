@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Search } from 'lucide-react'
+import { ParadigmViewTitle } from '@/components/paradigms'
 import { cn } from '@/lib/utils'
 import type { DiagramSetsFiltersState } from './use-diagram-sets-filters'
 
@@ -26,10 +27,12 @@ export function DiagramSetsToolbar({
 
     return (
         <div className="mb-3 flex flex-wrap items-center gap-3">
-            <div className="flex items-baseline gap-2 text-lg">
-                <h1 className="font-semibold leading-7">{zh ? '图谱集' : 'Diagram sets'}</h1>
-                <span className="text-sm font-normal text-gray-400">{countText}</span>
-            </div>
+            <ParadigmViewTitle
+                kind="diagram"
+                active="instances"
+                instanceLabel={zh ? '图谱集' : 'Diagram sets'}
+                instanceCount={countText}
+            />
             <div className="relative min-w-0 flex-1 sm:max-w-xs">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                 <input

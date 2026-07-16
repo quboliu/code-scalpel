@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { ParadigmViewTitle } from '@/components/paradigms'
 import type { SortKey } from './codeset-model'
 import type { CodesetFiltersState } from './use-codeset-filters'
 
@@ -12,13 +13,17 @@ export function CodesetToolbar({ filters, projectsTotal, newProjectButton }: {
 
     return (
         <div className="mb-3 flex flex-wrap items-center gap-3">
-            <div className="flex items-baseline gap-2 text-lg">
-                <h1 className="font-semibold leading-7">{picker('codesets')}</h1>
-                <span className="text-sm font-normal text-gray-400">
-                    {filtered.length}
-                    {projectsTotal !== filtered.length ? <span className="text-gray-300"> / {projectsTotal}</span> : null}
-                </span>
-            </div>
+            <ParadigmViewTitle
+                kind="codeset"
+                active="instances"
+                instanceLabel={picker('codesets')}
+                instanceCount={(
+                    <>
+                        {filtered.length}
+                        {projectsTotal !== filtered.length ? <span className="text-gray-300"> / {projectsTotal}</span> : null}
+                    </>
+                )}
+            />
 
             {hasProjects ? (
                 <>

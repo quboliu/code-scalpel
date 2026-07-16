@@ -218,6 +218,11 @@
       "user": "Handmade",
       "fusion": "Fusion"
     },
+    "instanceLabel": {
+      "codeset": "Codesets",
+      "document": "Articles",
+      "diagram": "Diagram sets"
+    },
     "targetKind": {
       "all": "All types",
       "codeset": "Codeset",
@@ -295,7 +300,6 @@
       "fuseSelected": "⇌ Fuse {count} paradigms"
     },
     "space": {
-      "flipAria": "Switch between instances and paradigms view",
       "title": "{kind} paradigm space",
       "subtitle": "Browse {kind} by paradigm — each paradigm carries the instances shaped by it.",
       "statParadigms": "{count} paradigms",

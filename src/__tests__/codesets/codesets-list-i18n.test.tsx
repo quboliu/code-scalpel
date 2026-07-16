@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import type { AbstractIntlMessages } from 'next-intl'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ProjectsPage from '@/app/(dashboard)/codesets/page'
 import { CODESETS_ANALYSIS_POLL_INTERVAL_MS, shouldPollCodesetsList } from '@/lib/codesets-list-refresh'
 import { I18nProvider } from '@/lib/i18n'
@@ -27,6 +27,9 @@ vi.mock('@/lib/api', () => ({
         projects: {
             listAll: vi.fn(),
         },
+        paradigms: {
+            list: vi.fn(),
+        },
     },
 }))
 
@@ -42,6 +45,10 @@ vi.mock('next/navigation', async () => {
         }),
         useSearchParams: () => new URLSearchParams(),
     }
+})
+
+beforeEach(() => {
+    vi.mocked(api.paradigms.list).mockResolvedValue({ paradigms: [], total: 0 })
 })
 
 afterEach(() => {

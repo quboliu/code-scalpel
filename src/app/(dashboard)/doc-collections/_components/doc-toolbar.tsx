@@ -1,3 +1,4 @@
+import { ParadigmViewTitle } from '@/components/paradigms'
 import type { Locale } from '@/lib/i18n'
 import type { DocSortKey } from './doc-collections-model'
 import type { DocLibraryState } from './use-doc-library'
@@ -7,10 +8,12 @@ export function DocToolbar({ library, locale, isLoading }: { library: DocLibrary
 
     return (
         <div className="mb-3 flex flex-wrap items-center gap-3">
-            <div className="flex items-baseline gap-2 text-lg">
-                <h1 className="font-semibold">{locale === 'zh' ? '文章' : 'Articles'}</h1>
-                <span className="text-sm font-normal text-gray-400">{isLoading ? '…' : feed.length}</span>
-            </div>
+            <ParadigmViewTitle
+                kind="document"
+                active="instances"
+                instanceLabel={locale === 'zh' ? '文章' : 'Articles'}
+                instanceCount={isLoading ? '…' : feed.length}
+            />
             {hasDocuments ? (
                 <>
                     <div className="relative min-w-0 flex-1 sm:max-w-xs">

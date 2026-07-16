@@ -218,6 +218,11 @@
       "user": "手创",
       "fusion": "融合"
     },
+    "instanceLabel": {
+      "codeset": "代码集",
+      "document": "文章",
+      "diagram": "图谱集"
+    },
     "targetKind": {
       "all": "全部类型",
       "codeset": "代码集",
@@ -295,7 +300,6 @@
       "fuseSelected": "⇌ 融合 {count} 个范式"
     },
     "space": {
-      "flipAria": "在实例与范式视图之间切换",
       "title": "{kind}范式空间",
       "subtitle": "以范式为主体浏览{kind}——每个范式挂着按它成形的实例。",
       "statParadigms": "{count} 个范式",

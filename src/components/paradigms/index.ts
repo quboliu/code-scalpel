@@ -8,7 +8,7 @@ export { ParadigmSoulStrip } from './ParadigmSoulStrip'
 export { ParadigmShelfCard, ParadigmShelfCardContent } from './ParadigmShelfCard'
 export type { ParadigmShelfCardItem } from './ParadigmShelfCard'
 export { ParadigmSpaceCard } from './ParadigmSpaceCard'
-export { ParadigmSpaceFlip } from './ParadigmSpaceFlip'
+export { ParadigmViewTitle } from './ParadigmViewTitle'
 export {
     currentParadigmVersionNo,
     instanceListHref,

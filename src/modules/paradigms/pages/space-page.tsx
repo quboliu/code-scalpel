@@ -12,7 +12,7 @@ import {
     ParadigmOriginFilter,
     type ParadigmOriginFilterValue,
     ParadigmSpaceCard,
-    ParadigmSpaceFlip,
+    ParadigmViewTitle,
 } from '@/components/paradigms'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
@@ -84,25 +84,21 @@ export function ParadigmSpacePage({ kind }: Props) {
                             <span className="px-1.5">/</span>
                             <strong className="font-semibold text-gray-700 dark:text-gray-200">{kindLabel}</strong>
                         </div>
-                        <div className="ml-auto">
-                            <ParadigmSpaceFlip kind={kind} active="paradigms" />
-                        </div>
                     </div>
 
-                    <h1 className="mt-5 flex items-baseline gap-2.5 text-[26px] font-semibold leading-8 tracking-tight text-gray-950 dark:text-gray-100">
-                        <ParadigmGlyph className="text-[24px]" />
-                        {t('paradigms.space.title', { kind: kindLabel })}
-                    </h1>
+                    <div className="mt-5">
+                        <ParadigmViewTitle
+                            kind={kind}
+                            active="paradigms"
+                            instanceLabel={t(`paradigms.instanceLabel.${kind}`)}
+                        />
+                    </div>
                     <p className="mt-1.5 max-w-xl text-[13px] leading-5 text-gray-500 dark:text-gray-400">
                         {t('paradigms.space.subtitle', { kind: kindLabel })}
                     </p>
 
                     {!spaceQuery.isLoading && !spaceQuery.isError && items.length > 0 ? (
                         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12px] text-gray-500 dark:text-gray-400">
-                            <span className="font-semibold tabular-nums text-gray-900 dark:text-gray-100">
-                                {t('paradigms.space.statParadigms', { count: spaceQuery.data?.total ?? items.length })}
-                            </span>
-                            <span aria-hidden className="text-gray-300 dark:text-gray-700">·</span>
                             <span className="tabular-nums">{t('paradigms.space.statLinks', { count: stats.linkTotal })}</span>
                             <span aria-hidden className="text-gray-300 dark:text-gray-700">·</span>
                             <span className="inline-flex items-center gap-2.5">
