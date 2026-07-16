@@ -31,7 +31,7 @@ import { SpaceDiagramSection } from './_components/SpaceDiagramSection'
 import { EmptyMine } from './_components/DiagramSetsEmptyState'
 
 export default function DiagramSetsPage() {
-    const { locale } = useI18n()
+    const { locale, t } = useI18n()
     const zh = locale === 'zh'
 
     const [detailId, setDetailId] = useState<string | null>(null)
@@ -67,7 +67,7 @@ export default function DiagramSetsPage() {
             ? String(total)
             : `${sortedItems.length} / ${total}`
     const headerAction = (
-        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{selectionMode ? (zh ? '取消' : 'Cancel') : (zh ? '圈选' : 'Select')}</Button><Link href="/studio">
+        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{t(selectionMode ? 'paradigms.actions.cancel' : 'paradigms.actions.distill')}</Button><Link href="/studio">
             <Button size="sm" className="gap-1.5 rounded-full px-3.5">
                 <Plus className="h-3.5 w-3.5" />
                 {zh ? '新建图' : 'New diagram'}

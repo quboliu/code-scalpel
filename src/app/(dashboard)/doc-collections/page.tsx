@@ -17,7 +17,7 @@ import { useDocLibrary } from './_components/use-doc-library'
 import { Button } from '@/components/ui/button'
 
 export default function DocCollectionsPage() {
-    const { locale } = useI18n()
+    const { locale, t } = useI18n()
     const router = useRouter()
     const [selectionMode, setSelectionMode] = useState(false)
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -100,7 +100,7 @@ export default function DocCollectionsPage() {
                                 ) : null}
 
                                 <div className="min-w-0">
-                                    <div className="flex items-start gap-2"><DocToolbar library={library} locale={locale} isLoading={isLoading} /><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{selectionMode ? (locale === 'zh' ? '取消' : 'Cancel') : (locale === 'zh' ? '圈选' : 'Select')}</Button></div>
+                                    <div className="flex items-start gap-2"><DocToolbar library={library} locale={locale} isLoading={isLoading} /><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{t(selectionMode ? 'paradigms.actions.cancel' : 'paradigms.actions.distill')}</Button></div>
 
                                     <DocFilterChips library={library} locale={locale} />
 

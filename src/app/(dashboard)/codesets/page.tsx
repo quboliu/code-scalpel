@@ -53,7 +53,7 @@ function ProjectsPageContent() {
     const newProjectButton = (
         <div className="ml-auto flex items-center gap-2">
         <Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}>
-            <Sparkles className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.shelf.selectionMode')}
+            <Sparkles className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.actions.distill')}
         </Button>
         <Button
             size="sm"

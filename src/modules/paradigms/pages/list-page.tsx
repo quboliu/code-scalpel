@@ -147,7 +147,7 @@ export default function ParadigmShelfPage() {
                     <ParadigmOriginFilter value={origin} onChange={setOrigin} />
                     <div className="ml-auto flex items-center gap-2">
                         <Button size="sm" variant="outline" className="h-8 rounded-full px-3.5" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}>
-                            <GitCompareArrows className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.shelf.selectionMode')}
+                            <GitCompareArrows className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.actions.fuse')}
                         </Button>
                         {selectionMode ? <Button size="sm" className="h-8 rounded-full px-3.5" disabled={selectedIds.size < 2} onClick={() => router.push(`/paradigms/fuse?ids=${Array.from(selectedIds).map(encodeURIComponent).join(',')}`)}>
                             {t('paradigms.shelf.fuseSelected', { count: selectedIds.size })}

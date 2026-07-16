@@ -4,7 +4,7 @@ export const paradigmsModule = defineModule({
     id: 'paradigms',
     labelKey: 'paradigms.moduleLabel',
     contributions: {
-        // 反摆设：范式不贡献顶层导航，只由灵魂条与 My Assets 货架导入。
+        // 反摆设：范式不贡献顶层导航，只由灵魂条与资产货架导入。
         routes: [
             {
                 path: '/paradigms',
