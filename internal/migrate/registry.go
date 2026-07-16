@@ -109,6 +109,8 @@ func AllMigrations(opts RegistryOptions) []Migration {
 		}},
 		{ID: "0134_paradigm_bilink_tables", Run: runParadigmBilinkMigrate},
 		{ID: "0135_paradigm_extraction_jobs", Run: runParadigmExtractionJobsMigrate},
+		// task 202607160307：旧图范式收编阶段 B——物理删除空表与绑定列（阶段 A 已删代码与路由）。
+		{ID: "0136_drop_diagram_paradigm", Run: bootstrap.DropDiagramParadigmTables},
 	}
 }
 

@@ -45,11 +45,12 @@ func TestParadigmMigrationsRegisteredAfterExistingChain(t *testing.T) {
 	if len(migrations) < 2 {
 		t.Fatalf("AllMigrations returned %d migrations, want at least 2", len(migrations))
 	}
-	if got := migrations[len(migrations)-2].ID; got != "0134_paradigm_bilink_tables" {
-		t.Fatalf("penultimate migration = %q, want 0134_paradigm_bilink_tables", got)
+	// 202607160307 收编阶段 B：0136 drop 追加在链尾。
+	if got := migrations[len(migrations)-2].ID; got != "0135_paradigm_extraction_jobs" {
+		t.Fatalf("penultimate migration = %q, want 0135_paradigm_extraction_jobs", got)
 	}
-	if got := migrations[len(migrations)-1].ID; got != "0135_paradigm_extraction_jobs" {
-		t.Fatalf("last migration = %q, want 0135_paradigm_extraction_jobs", got)
+	if got := migrations[len(migrations)-1].ID; got != "0136_drop_diagram_paradigm" {
+		t.Fatalf("last migration = %q, want 0136_drop_diagram_paradigm", got)
 	}
 }
 
