@@ -190,3 +190,27 @@ S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay
 - 本切片未启动 Docker 或真实 LLM，因此没有声称完成「3 个真实 codeset」的部署症状级验收；fake provider 行为测试覆盖了成功、合成失败不落半成品、重跑同路径覆写、证据不足与用户编辑跳过。
 - `CS_PARADIGM_CODESET_BACKFILL_DISABLED` 的默认语义为 true；只有显式设为 `false` 才开启存量 codeset 扫描。`analysis.completed` 的自然入队不受此成本护栏影响。
 - 首次完整 gate 在所有 S3a 相关包已通过后，`pkg/sandbox.TestSubprocessRunnerForkbombProcessGroupCleanup` 因机器资源限制返回 `resource limit exceeded` 而非预期 timeout；按用户许可隔离重跑同测试 PASS，随后第二次完整 gate exit 0。该 flake 未归因至本切片。
+
+## S3a codeset 逆向管道部署验收（2026-07-16，Claude 亲验，真实 codeset + 真实 LLM）
+
+### 核心成果：管道两跳在真实项目端到端跑通
+
+**apache-couchdb（65 文件真实项目）完整长出灵魂**：
+- 跳①：8 份逆向设计文档落 Space `逆向设计态/`（01-需求定位 … 08-UIUX设计），路径与命名精确；
+- 跳②：系统架构范式生成（origin=system，target_kind=codeset，标题「独立索引服务分层架构设计方法」）+ auto 双链到 codeset；
+- 任务 success。这是能力三「架构范式」空白第一次被真正填上——从代码反推设计文档、再抽成可迁移方法论。
+
+### 验收根治的两个缺陷（均证据驱动、根本解、带回归钉子）
+
+1. **跳② applicability 必败**（8bf344e）：解析器硬要求顶层 applicability 非空，但 codeset 骨架末节即「适用边界」，LLM 只写小节留空顶层——schema 冗余的第三份拷贝（S2a/S5a/S3 各一份）。根治：末节派生（同 S5a）。修复后 couchdb 转绿证实。
+2. **跳② 输入无限长**（e58dcf2）：八件套全文无限拼接超上下文；跳①有 boundedFile 跳②没有。根治：逐份 3000 rune 限长。
+
+### 部署失误自纠
+
+codesetreverse 在 server 与 worker **双装配** dispatcher；首次修复只重建 worker，实际处理者是 server → 修复未生效。纠正后双重建。
+
+### 已知待跟进（诚实登记，未收敛）
+
+apache-doris / prometheus 逆向管道失败：跳①产出 8 文档但整体 failed，全管道插桩（hop-1 八分节 / 证据阈值 / hop-2）**均未触发 TEMP-DEBUG**，公开错误为通用「extraction failed」。排查未收敛——疑似唯一未插桩路径（PersistSystemPipelineParadigm 范式写入）或环境性 LLM 问题。**用户裁决省 token 收口（方案1）**：以 couchdb 充分证明管道正确，doris/prometheus 留作干净待办，不再烧 token 硬追。调试代码仅存工作树、未 commit、已清除，两处真实修复已在 main。
+
+**S3a 结论**：逆向管道核心 CODE-CORRECT 且真实项目端到端证实；3 codeset 测试 1 clean / 2 待跟进（省 token 收口）。
