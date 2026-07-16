@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ExternalLink, Globe, Loader2, Lock, Maximize2, RefreshCcw, Trash2, UploadCloud } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import { ParadigmSoulStrip } from '@/components/paradigms/ParadigmSoulStrip'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
@@ -152,6 +153,8 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                         )}
                     </DialogTitle>
                 </DialogHeader>
+
+                <ParadigmSoulStrip assetKind="diagram" assetId={diagram.id} variant="compact" />
 
                 <div className="grid max-h-[60vh] grid-cols-2 gap-4 overflow-y-auto">
                     <div className="space-y-3">

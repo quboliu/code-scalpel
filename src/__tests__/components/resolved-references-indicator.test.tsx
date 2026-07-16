@@ -4,6 +4,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { ResolvedReferencesIndicator } from '@/components/paradigms/ResolvedReferencesIndicator'
 import type { ResolvedParadigmReference } from '@/lib/api'
 
+const openParadigm = vi.hoisted(() => vi.fn())
+
+vi.mock('@/components/paradigms/ParadigmPeekDrawer', () => ({
+    useParadigmPeek: () => ({ openParadigm }),
+}))
+
 const translations = vi.hoisted<Record<string, string>>(() => ({
     'paradigms.origin.system': '系统',
     'paradigms.origin.user': '手创',
@@ -69,17 +75,18 @@ describe('ResolvedReferencesIndicator', () => {
             ctrlKey: false,
         })
 
-        const firstLink = await screen.findByRole('menuitem', { name: '打开范式 证据先行的工程叙事' })
-        expect(firstLink.getAttribute('href')).toBe('/paradigms/11111111-1111-4111-8111-111111111111')
+        const firstItem = await screen.findByRole('menuitem', { name: '打开范式 证据先行的工程叙事' })
         expect(screen.getByText('手创')).toBeTruthy()
         expect(screen.getByText('当前草稿 · 无冻结版')).toBeTruthy()
         expect(screen.getByText('经由 文档 · 22222222-2222-4222-8222-222222222222')).toBeTruthy()
         expect(screen.getByText('已截断')).toBeTruthy()
 
-        const secondLink = screen.getByRole('menuitem', { name: '打开范式 分层单体架构章法' })
-        expect(secondLink.getAttribute('href')).toBe('/paradigms/33333333-3333-4333-8333-333333333333')
+        screen.getByRole('menuitem', { name: '打开范式 分层单体架构章法' })
         expect(screen.getByText('系统')).toBeTruthy()
         expect(screen.getByText('冻结版 v7')).toBeTruthy()
+
+        fireEvent.click(firstItem)
+        expect(openParadigm).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111')
     })
 
     it('只有 active selected references 时显示 chip label 与解析中占位', async () => {

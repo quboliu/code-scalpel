@@ -1,4 +1,9 @@
 export { ParadigmMarkdown } from './ParadigmMarkdown'
+export {
+    ParadigmPeekDrawer,
+    ParadigmPeekProvider,
+    useParadigmPeek,
+} from './ParadigmPeekDrawer'
 export { ParadigmGlyph } from './ParadigmGlyph'
 export { ParadigmKindBadge, PARADIGM_KIND_ICONS } from './ParadigmKindBadge'
 export { ParadigmOriginBadge } from './ParadigmOriginBadge'

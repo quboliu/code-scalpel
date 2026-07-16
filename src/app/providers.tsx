@@ -9,6 +9,7 @@ import {
 import { useState, type ReactNode } from 'react'
 import { Toaster } from 'sonner'
 import { I18nProvider } from '@/lib/i18n'
+import { ParadigmPeekProvider } from '@/components/paradigms/ParadigmPeekDrawer'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ApiError } from '@/lib/api'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -52,7 +53,7 @@ export function Providers({ children }: { children: ReactNode }) {
         <QueryClientProvider client={queryClient}>
             <I18nProvider>
                 <TooltipProvider>
-                    {children}
+                    <ParadigmPeekProvider>{children}</ParadigmPeekProvider>
                     <Toaster position="bottom-right" richColors />
                 </TooltipProvider>
             </I18nProvider>

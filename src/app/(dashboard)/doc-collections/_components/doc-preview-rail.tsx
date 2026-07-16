@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BookOpen, ChevronLeft, ChevronRight, Image as ImageIcon, Loader2 } from 'lucide-react'
 import { api, type DocumentItem, type DocumentPreviewImage } from '@/lib/api'
+import { ParadigmSoulStrip } from '@/components/paradigms/ParadigmSoulStrip'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Locale } from '@/lib/i18n'
 import { extractFirstParagraph } from '@/lib/tag-color'
@@ -80,6 +81,7 @@ export function DocPreviewRail({
                             <h2 className="text-[16px] font-semibold leading-6 text-gray-950 dark:text-gray-100">
                                 {doc.title || (locale === 'zh' ? '无标题' : 'Untitled')}
                             </h2>
+                            <ParadigmSoulStrip assetKind="document" assetId={doc.id} variant="compact" />
                             {previewQuery.isLoading ? (
                                 <div className="mt-3 space-y-2">
                                     <Skeleton className="h-3 w-full rounded" />

@@ -4,6 +4,7 @@ import { EditorView } from '@codemirror/view'
 import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
+import { ParadigmPeekProvider } from '@/components/paradigms/ParadigmPeekDrawer'
 import { I18nProvider } from '@/lib/i18n'
 import zhMessages from '../../../messages/zh.json'
 
@@ -71,7 +72,9 @@ function renderShell(Shell: React.ComponentType) {
         <NextIntlClientProvider locale="zh" messages={zhMessages as unknown as AbstractIntlMessages}>
             <I18nProvider>
                 <QueryClientProvider client={queryClient}>
-                    <Shell />
+                    <ParadigmPeekProvider>
+                        <Shell />
+                    </ParadigmPeekProvider>
                 </QueryClientProvider>
             </I18nProvider>
         </NextIntlClientProvider>,

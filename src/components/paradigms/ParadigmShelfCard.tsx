@@ -1,12 +1,12 @@
 'use client'
 
-import Link from 'next/link'
 import type { Paradigm } from '@/lib/api'
 import type { Locale } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
 import { ParadigmGlyph } from './ParadigmGlyph'
 import { ParadigmKindBadge } from './ParadigmKindBadge'
 import { ParadigmOriginBadge } from './ParadigmOriginBadge'
+import { useParadigmPeek } from './ParadigmPeekDrawer'
 import { PARADIGM_CARD_CLASS } from './paradigm-ui'
 
 export type ParadigmShelfCardItem = {
@@ -19,7 +19,7 @@ type Props = {
     item: ParadigmShelfCardItem
     locale: Locale
     t: (key: string, vars?: Record<string, string | number>) => string
-    /** Picker 模式用 button 回填；省略时保留原货架 Link 行为。 */
+    /** Picker 模式用 button 回填；省略时打开全局范式速览。 */
     onSelect?: () => void
     /** Picker 动作不是打开详情，需要专用的可访问名称。 */
     selectAriaLabel?: string
@@ -28,6 +28,7 @@ type Props = {
 
 export function ParadigmShelfCard({ item, locale, t, onSelect, selectAriaLabel, selected = false }: Props) {
     const { paradigm } = item
+    const { openParadigm } = useParadigmPeek()
     const ariaLabel = t('paradigms.shelf.open', { title: paradigm.title })
     const content = <ParadigmShelfCardContent item={item} locale={locale} t={t} />
 
@@ -44,9 +45,14 @@ export function ParadigmShelfCard({ item, locale, t, onSelect, selectAriaLabel, 
         )
     }
     return (
-        <Link href={`/paradigms/${paradigm.id}`} aria-label={ariaLabel} className={PARADIGM_CARD_CLASS}>
+        <button
+            type="button"
+            onClick={() => openParadigm(paradigm.id)}
+            aria-label={ariaLabel}
+            className={PARADIGM_CARD_CLASS}
+        >
             {content}
-        </Link>
+        </button>
     )
 }
 

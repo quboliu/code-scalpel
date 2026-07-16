@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { ChevronDown, Loader2 } from 'lucide-react'
 
 import {
@@ -13,6 +12,7 @@ import type { ResolvedParadigmReference } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { ParadigmOriginBadge } from './ParadigmOriginBadge'
+import { useParadigmPeek } from './ParadigmPeekDrawer'
 
 type SelectedReference = {
     kind: string
@@ -48,6 +48,7 @@ export function ResolvedReferencesIndicator({
     className,
 }: ResolvedReferencesIndicatorProps) {
     const { t } = useI18n()
+    const { openParadigm } = useParadigmPeek()
     const selectedParadigmReferences = selectedReferences.filter(
         (reference) => reference.kind === 'paradigm' || reference.kind === 'asset',
     )
@@ -101,8 +102,9 @@ export function ResolvedReferencesIndicator({
                             asChild
                             className="p-0 focus:bg-blue-50"
                         >
-                            <Link
-                                href={`/paradigms/${reference.paradigm_id}`}
+                            <button
+                                type="button"
+                                onClick={() => openParadigm(reference.paradigm_id)}
                                 aria-label={t('paradigms.references.open', { title: reference.title })}
                                 className="block w-full rounded-lg border border-transparent px-2.5 py-2 text-left hover:border-blue-100 hover:bg-blue-50/70 dark:hover:border-blue-900 dark:hover:bg-blue-950/30"
                             >
@@ -135,7 +137,7 @@ export function ResolvedReferencesIndicator({
                                         ) : null}
                                     </span>
                                 ) : null}
-                            </Link>
+                            </button>
                         </DropdownMenuItem>
                     ))
                 )}

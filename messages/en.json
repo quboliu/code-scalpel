@@ -276,18 +276,18 @@
     "soulStrip": {
       "label": "✦ Paradigms",
       "extract": "+ Extract",
-      "extractTooltip": "Extract a handmade paradigm from this asset",
       "extracting": "Extracting paradigms for this asset…",
       "failed": "Paradigm extraction failed",
-      "retry": "Retry",
+      "retry": "Retry"
+    },
+    "peek": {
+      "linkedTitle": "Linked instances",
+      "linkedEmpty": "No linked instances yet",
+      "export": "Export Markdown",
+      "edit": "Edit",
+      "fuse": "Fuse",
       "close": "Close",
-      "sections": "Paradigm sections",
-      "noSections": "No sections yet",
-      "emptyBody": "This paradigm does not have a body yet.",
-      "viewDetail": "View detail page",
-      "createFrom": "Create with this reference",
-      "createFromTooltip": "Available in S4",
-      "fuse": "⇌ Fuse"
+      "loadErrorTitle": "Failed to load paradigm"
     },
     "references": {
       "active": "✦ Referencing: {name} ({count}-paradigm blend)",
@@ -359,7 +359,6 @@
       "backToShelf": "Back to paradigm shelf"
     },
     "detail": {
-      "breadcrumbLabel": "Paradigm location",
       "notFoundTitle": "Paradigm not found",
       "notFoundDescription": "It may have been deleted, or you may not have access.",
       "viewingVersion": "Viewing frozen body v{version}",

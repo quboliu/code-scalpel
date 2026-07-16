@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ParadigmSpaceCard } from '@/components/paradigms/ParadigmSpaceCard'
 import { api, type Paradigm, type ParadigmAssetLink } from '@/lib/api'
 
+const openParadigm = vi.hoisted(() => vi.fn())
+
+vi.mock('@/components/paradigms/ParadigmPeekDrawer', () => ({
+    useParadigmPeek: () => ({ openParadigm }),
+}))
+
 vi.mock('@/lib/i18n', () => ({
     useI18n: () => ({
         locale: 'zh',
@@ -89,11 +95,13 @@ describe('ParadigmSpaceCard', () => {
         expect(instanceLink.getAttribute('href')).toBe(`/codesets/${link.asset_id}`)
     })
 
-    it('头部是范式详情入口', () => {
+    it('头部通过全局速览抽屉打开范式', () => {
         vi.mocked(api.paradigms.listLinks).mockResolvedValue({ links: [], total: 0 })
         renderCard()
 
-        const detailLink = screen.getByRole('link', { name: /分层架构范式/ })
-        expect(detailLink.getAttribute('href')).toBe(`/paradigms/${paradigm.id}`)
+        fireEvent.click(screen.getByRole('button', { name: /分层架构范式/ }))
+
+        expect(openParadigm).toHaveBeenCalledWith(paradigm.id)
+        expect(screen.queryByRole('link', { name: /分层架构范式/ })).toBeNull()
     })
 })

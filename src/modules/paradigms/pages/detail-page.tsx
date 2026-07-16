@@ -28,6 +28,7 @@ import {
 } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
+import { useAuthStore } from '@/stores/useAuthStore'
 
 import { ParadigmEditForm } from '../components/ParadigmEditForm'
 import { ParadigmEditGate } from '../components/ParadigmEditGate'
@@ -40,6 +41,7 @@ export default function ParadigmDetailPage() {
     const paradigmId = params.id
     const queryClient = useQueryClient()
     const { locale, t } = useI18n()
+    const currentUserId = useAuthStore((state) => state.user?.id)
     const instanceId = useId().replace(/:/g, '')
     const headingIdPrefix = `paradigm-${paradigmId}-${instanceId}-`
     const [selectedVersionId, setSelectedVersionId] = useState('current')
@@ -62,6 +64,7 @@ export default function ParadigmDetailPage() {
     })
 
     const paradigm = paradigmQuery.data
+    const isOwner = Boolean(paradigm && currentUserId === paradigm.owner_id)
     const versions = useMemo(() => versionsQuery.data?.versions ?? [], [versionsQuery.data?.versions])
     const currentVersionNo = paradigm ? currentParadigmVersionNo(paradigm, versions) : 1
     const selectedVersion = versions.find((version) => version.id === selectedVersionId)
@@ -135,14 +138,6 @@ export default function ParadigmDetailPage() {
     return (
         <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
             <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-                <nav aria-label={t('paradigms.detail.breadcrumbLabel')} className="flex items-center gap-1.5 text-[12px] text-gray-400">
-                    <Link href="/paradigms" className="hover:text-[var(--cs-accent-text)]">{t('paradigms.shelf.myAssets')}</Link>
-                    <span>/</span>
-                    <Link href="/paradigms" className="hover:text-[var(--cs-accent-text)]">{t('paradigms.moduleLabel')}</Link>
-                    <span>/</span>
-                    <strong className="min-w-0 truncate font-semibold text-gray-700 dark:text-gray-200">{paradigm.title}</strong>
-                </nav>
-
                 <div className="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
                     <article className="min-w-0">
                         <header className="cs-paradigm-hairline rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:bg-gray-950 dark:ring-gray-800">
@@ -242,30 +237,32 @@ export default function ParadigmDetailPage() {
                             t={t}
                         />
 
-                        <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:bg-gray-950 dark:ring-gray-800">
-                            <h2 className="text-[12px] font-semibold uppercase tracking-wide text-gray-400">
-                                {t('paradigms.detail.actionsTitle')}
-                            </h2>
-                            <div className="mt-3 flex flex-wrap gap-2">
-                                {!editing ? <ParadigmEditGate origin={paradigm.origin} onBeginEdit={beginEdit} /> : null}
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => freezeMutation.mutate()}
-                                    isLoading={freezeMutation.isPending}
-                                    disabled={editing}
-                                    className="gap-1.5"
-                                >
-                                    <Snowflake className="h-3.5 w-3.5" />
-                                    {t('paradigms.actions.freeze')}
-                                </Button>
-                                <Button type="button" size="sm" variant="outline" onClick={exportMarkdown} className="gap-1.5">
-                                    <Download className="h-3.5 w-3.5" />
-                                    {t('paradigms.actions.exportMarkdown')}
-                                </Button>
-                            </div>
-                        </section>
+                        {isOwner ? (
+                            <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:bg-gray-950 dark:ring-gray-800">
+                                <h2 className="text-[12px] font-semibold uppercase tracking-wide text-gray-400">
+                                    {t('paradigms.detail.actionsTitle')}
+                                </h2>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    {!editing ? <ParadigmEditGate origin={paradigm.origin} onBeginEdit={beginEdit} /> : null}
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => freezeMutation.mutate()}
+                                        isLoading={freezeMutation.isPending}
+                                        disabled={editing}
+                                        className="gap-1.5"
+                                    >
+                                        <Snowflake className="h-3.5 w-3.5" />
+                                        {t('paradigms.actions.freeze')}
+                                    </Button>
+                                    <Button type="button" size="sm" variant="outline" onClick={exportMarkdown} className="gap-1.5">
+                                        <Download className="h-3.5 w-3.5" />
+                                        {t('paradigms.actions.exportMarkdown')}
+                                    </Button>
+                                </div>
+                            </section>
+                        ) : null}
                     </aside>
                 </div>
             </div>

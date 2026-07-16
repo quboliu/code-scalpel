@@ -10,6 +10,7 @@ import type { Locale } from '@/lib/i18n'
 
 import { fetchLinkedAssets } from './linked-assets'
 import { PARADIGM_KIND_ICONS } from './ParadigmKindBadge'
+import { useParadigmPeek } from './ParadigmPeekDrawer'
 import { ParadigmShelfCardContent, type ParadigmShelfCardItem } from './ParadigmShelfCard'
 import { PARADIGM_CARD_CLASS } from './paradigm-ui'
 
@@ -25,11 +26,12 @@ type Props = {
 
 /**
  * 范式空间卡：范式为主体，展开区内嵌绑定实例直达实例页。
- * 展开区带交互元素，不能像货架卡那样整卡包 Link，
- * 因此头部单独作为详情入口，展开懒加载 links（规避 N+1 全量水合）。
+ * 展开区带交互元素，不能像货架卡那样整卡作为按钮，
+ * 因此头部单独作为速览入口，展开懒加载 links（规避 N+1 全量水合）。
  */
 export function ParadigmSpaceCard({ item, locale, t, onSelect, selectAriaLabel, selected = false }: Props) {
     const { paradigm } = item
+    const { openParadigm } = useParadigmPeek()
     const [expanded, setExpanded] = useState(false)
 
     const linkedAssetsQuery = useQuery({
@@ -54,13 +56,14 @@ export function ParadigmSpaceCard({ item, locale, t, onSelect, selectAriaLabel, 
 
     return (
         <div className={PARADIGM_CARD_CLASS}>
-            <Link
-                href={`/paradigms/${paradigm.id}`}
+            <button
+                type="button"
+                onClick={() => openParadigm(paradigm.id)}
                 aria-label={t('paradigms.shelf.open', { title: paradigm.title })}
-                className="flex min-h-0 flex-1 flex-col focus-visible:outline-none"
+                className="flex min-h-0 flex-1 flex-col text-left focus-visible:outline-none"
             >
                 <ParadigmShelfCardContent item={item} locale={locale} t={t} />
-            </Link>
+            </button>
 
             <button
                 type="button"

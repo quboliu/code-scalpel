@@ -1,36 +1,26 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useId, useMemo, useState, type MouseEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, ExternalLink, GitCompareArrows, X } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 
-import { extractMarkdownHeadings, type MarkdownHeading } from '@/components/doc-collection/markdown-headings'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
     ApiError,
     api,
     type Paradigm,
     type ParadigmAssetKind,
-    type ParadigmFrozenVersion,
 } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { ParadigmGlyph } from './ParadigmGlyph'
-import { ParadigmMarkdown } from './ParadigmMarkdown'
-import { ParadigmOriginBadge } from './ParadigmOriginBadge'
-import {
-    currentParadigmVersionNo,
-    paradigmMarkdownForDisplay,
-} from './paradigm-ui'
+import { useParadigmPeek } from './ParadigmPeekDrawer'
+import { currentParadigmVersionNo } from './paradigm-ui'
 
 type SoulStripVariant = 'full' | 'compact'
 
 type SoulStripParadigm = {
     paradigm: Paradigm
-    versions: ParadigmFrozenVersion[]
     versionNo: number
 }
 
@@ -55,167 +45,11 @@ async function loadSoulStrip(assetKind: ParadigmAssetKind, assetId: string) {
         const versions = versionResponses[index]?.versions ?? []
         return {
             paradigm,
-            versions,
             versionNo: currentParadigmVersionNo(paradigm, versions),
         }
     })
 
     return { ...response, items }
-}
-
-function primarySections(headings: MarkdownHeading[]): MarkdownHeading[] {
-    if (headings.length === 0) return []
-    const sectionDepth = headings.some((heading) => heading.depth === 2)
-        ? 2
-        : Math.min(...headings.map((heading) => heading.depth))
-    return headings.filter((heading) => heading.depth === sectionDepth)
-}
-
-function DisabledPlaceholder({
-    label,
-    tooltip,
-    className,
-}: {
-    label: string
-    tooltip: string
-    className?: string
-}) {
-    return (
-        <Tooltip>
-            <TooltipTrigger asChild>
-                <span className="inline-flex cursor-not-allowed" tabIndex={0}>
-                    <button
-                        type="button"
-                        disabled
-                        className={cn(
-                            'inline-flex h-7 items-center rounded-full border border-dashed border-gray-300 bg-white px-3 text-[12px] font-medium text-gray-500 disabled:cursor-not-allowed',
-                            className,
-                        )}
-                    >
-                        {label}
-                    </button>
-                </span>
-            </TooltipTrigger>
-            <TooltipContent>{tooltip}</TooltipContent>
-        </Tooltip>
-    )
-}
-
-function ParadigmDrawer({
-    item,
-    drawerId,
-    headingIdPrefix,
-    onClose,
-}: {
-    item: SoulStripParadigm
-    drawerId: string
-    headingIdPrefix: string
-    onClose: () => void
-}) {
-    const { t } = useI18n()
-    const markdown = paradigmMarkdownForDisplay(item.paradigm.body_markdown, { dedupeTitle: item.paradigm.title })
-    const sections = useMemo(
-        () => primarySections(extractMarkdownHeadings(markdown, headingIdPrefix)),
-        [headingIdPrefix, markdown],
-    )
-
-    const jumpToSection = (event: MouseEvent<HTMLAnchorElement>, sectionId: string) => {
-        event.preventDefault()
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
-
-    return (
-        <div
-            id={drawerId}
-            role="region"
-            aria-label={`${item.paradigm.title} v${item.versionNo}`}
-            className="cs-paradigm-hairline mt-3 overflow-hidden rounded-2xl bg-white shadow-[0_12px_36px_rgba(17,24,39,0.13)] ring-1 ring-gray-200/80"
-            data-testid="paradigm-soul-drawer"
-        >
-            <div className="flex min-w-0 items-center gap-2 border-b border-gray-100 bg-white px-4 py-3">
-                <ParadigmGlyph className="text-[14px]" />
-                <strong className="min-w-0 truncate text-[13px] font-semibold tracking-[-0.01em] text-gray-950">{item.paradigm.title}</strong>
-                <ParadigmOriginBadge origin={item.paradigm.origin} />
-                <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-gray-500">v{item.versionNo}</span>
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-gray-400 transition hover:bg-white hover:text-gray-700"
-                    aria-label={t('paradigms.soulStrip.close')}
-                >
-                    <span className="hidden sm:inline">{t('paradigms.soulStrip.close')}</span>
-                    <X className="h-3.5 w-3.5" />
-                </button>
-            </div>
-
-            <div className="grid min-h-[230px] md:grid-cols-[190px_minmax(0,1fr)]">
-                <nav
-                    className="flex gap-1 overflow-x-auto border-b border-gray-100 bg-gray-50 p-2 md:block md:border-b-0 md:border-r"
-                    aria-label={t('paradigms.soulStrip.sections')}
-                >
-                    {sections.length > 0 ? (
-                        sections.map((section, index) => (
-                            <a
-                                key={section.id}
-                                href={`#${section.id}`}
-                                onClick={(event) => jumpToSection(event, section.id)}
-                                className={cn(
-                                    'relative block shrink-0 rounded-md px-2.5 py-1.5 text-[12px] text-gray-500 transition hover:bg-white hover:text-gray-900',
-                                    index === 0 && 'cs-paradigm-strip bg-white pl-3.5 font-semibold text-gray-950 shadow-sm',
-                                )}
-                            >
-                                {section.text}
-                            </a>
-                        ))
-                    ) : (
-                        <span className="block px-2.5 py-1.5 text-[12px] text-gray-400">
-                            {t('paradigms.soulStrip.noSections')}
-                        </span>
-                    )}
-                </nav>
-
-                <div className="min-w-0 p-4 md:max-h-[min(62vh,620px)] md:overflow-y-auto">
-                    {markdown.trim() ? (
-                        <ParadigmMarkdown
-                            markdown={item.paradigm.body_markdown}
-                            headingIdPrefix={headingIdPrefix}
-                            compact
-                            className="text-[13px]"
-                            dedupeTitle={item.paradigm.title}
-                        />
-                    ) : (
-                        <p className="text-sm text-gray-500">
-                            {item.paradigm.summary || t('paradigms.soulStrip.emptyBody')}
-                        </p>
-                    )}
-                    <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={`/paradigms/${item.paradigm.id}`}>
-                                {t('paradigms.soulStrip.viewDetail')}
-                                <ExternalLink className="ml-1 h-3.5 w-3.5" />
-                            </Link>
-                        </Button>
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <span className="inline-flex cursor-not-allowed" tabIndex={0}>
-                                    <Button size="sm" disabled>
-                                        {t('paradigms.soulStrip.createFrom')}
-                                    </Button>
-                                </span>
-                            </TooltipTrigger>
-                            <TooltipContent>{t('paradigms.soulStrip.createFromTooltip')}</TooltipContent>
-                        </Tooltip>
-                        <Button asChild size="sm" variant="outline">
-                            <Link href={`/paradigms/fuse?ids=${encodeURIComponent(item.paradigm.id)}`}>
-                                <GitCompareArrows className="mr-1 h-3.5 w-3.5" />
-                                {t('paradigms.soulStrip.fuse')}
-                            </Link>
-                        </Button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    )
 }
 
 export function ParadigmSoulStrip({
@@ -230,11 +64,7 @@ export function ParadigmSoulStrip({
     className?: string
 }) {
     const { t } = useI18n()
-    const reactId = useId()
-    const uniqueId = reactId.replace(/[^A-Za-z0-9_-]/g, '')
-    const drawerId = `paradigm-soul-${uniqueId}-drawer`
-    const headingIdPrefix = `paradigm-soul-${uniqueId}-section-`
-    const [selectedId, setSelectedId] = useState<string | null>(null)
+    const { openParadigm } = useParadigmPeek()
     const compact = variant === 'compact'
 
     const query = useQuery({
@@ -248,12 +78,6 @@ export function ParadigmSoulStrip({
         },
     })
 
-    useEffect(() => {
-        if (selectedId && !query.data?.items.some((item) => item.paradigm.id === selectedId)) {
-            setSelectedId(null)
-        }
-    }, [query.data?.items, selectedId])
-
     if (query.data === null) return null
 
     const extraction = query.data?.extraction
@@ -261,7 +85,6 @@ export function ParadigmSoulStrip({
     const extracting = extraction?.status === 'pending' || extraction?.status === 'processing'
     const loading = !failed && (query.isPending || extracting)
     const errorMessage = extraction?.error || (query.error instanceof Error ? query.error.message : '')
-    const selected = query.data?.items.find((item) => item.paradigm.id === selectedId) ?? null
 
     return (
         <section
@@ -318,20 +141,12 @@ export function ParadigmSoulStrip({
                             {t('paradigms.soulStrip.label')}
                         </span>
                         {query.data?.items.map((item) => {
-                            const active = item.paradigm.id === selectedId
                             return (
                                 <button
                                     key={item.paradigm.id}
                                     type="button"
-                                    onClick={() => setSelectedId(active ? null : item.paradigm.id)}
-                                    className={cn(
-                                        'inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-white px-2.5 text-[12px] font-semibold text-gray-800 shadow-[0_1px_2px_rgb(16,24,40,0.06)] ring-1 transition-all hover:-translate-y-px hover:shadow-[0_3px_10px_rgb(37,99,235,0.16)] hover:ring-[var(--cs-paradigm-from)]/40',
-                                        active
-                                            ? '-translate-y-px shadow-[0_3px_10px_rgb(37,99,235,0.18)] ring-[var(--cs-paradigm-from)]/50'
-                                            : 'ring-gray-200',
-                                    )}
-                                    aria-expanded={active}
-                                    aria-controls={drawerId}
+                                    onClick={() => openParadigm(item.paradigm.id)}
+                                    className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-white px-2.5 text-[12px] font-semibold text-gray-800 shadow-[0_1px_2px_rgb(16,24,40,0.06)] ring-1 ring-gray-200 transition-all hover:-translate-y-px hover:shadow-[0_3px_10px_rgb(37,99,235,0.16)] hover:ring-[var(--cs-paradigm-from)]/40"
                                 >
                                     <span className="cs-paradigm-dot" data-origin={item.paradigm.origin} />
                                     <span className="truncate">{item.paradigm.title}</span>
@@ -347,15 +162,6 @@ export function ParadigmSoulStrip({
                     </>
                 )}
             </div>
-
-            {selected ? (
-                <ParadigmDrawer
-                    item={selected}
-                    drawerId={drawerId}
-                    headingIdPrefix={headingIdPrefix}
-                    onClose={() => setSelectedId(null)}
-                />
-            ) : null}
         </section>
     )
 }

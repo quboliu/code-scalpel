@@ -276,18 +276,18 @@
     "soulStrip": {
       "label": "✦ 范式",
       "extract": "＋提取",
-      "extractTooltip": "从这个资产提取手创范式",
       "extracting": "正在为该资产提炼范式…",
       "failed": "范式提炼失败",
-      "retry": "重试",
+      "retry": "重试"
+    },
+    "peek": {
+      "linkedTitle": "绑定实例",
+      "linkedEmpty": "还没有绑定实例",
+      "export": "导出 Markdown",
+      "edit": "编辑",
+      "fuse": "融合",
       "close": "关闭",
-      "sections": "范式分节",
-      "noSections": "暂无分节",
-      "emptyBody": "这条范式还没有正文。",
-      "viewDetail": "查看详情页",
-      "createFrom": "以此为参照创作",
-      "createFromTooltip": "S4 开放",
-      "fuse": "⇌ 融合"
+      "loadErrorTitle": "范式加载失败"
     },
     "references": {
       "active": "✦ 参照中：{name}（{count} 范式合参）",
@@ -359,7 +359,6 @@
       "backToShelf": "返回范式货架"
     },
     "detail": {
-      "breadcrumbLabel": "范式位置",
       "notFoundTitle": "没有找到这条范式",
       "notFoundDescription": "它可能已被删除，或你没有访问权限。",
       "viewingVersion": "正在查看 v{version} 冻结正文",
