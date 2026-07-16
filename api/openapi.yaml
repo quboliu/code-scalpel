@@ -876,7 +876,6 @@ components:
         source_project_ids:
           type: array
           items: { type: string, format: uuid }
-        document_template_version_id: { type: string, format: uuid }
         apply_mode: { type: string }
         web_policy: { type: string }
         operation_intent: { type: string }
@@ -893,7 +892,6 @@ components:
         source_project_ids:
           type: array
           items: { type: string, format: uuid }
-        document_template_version_id: { type: string, format: uuid }
         apply_mode: { type: string }
         web_policy: { type: string }
         operation_intent: { type: string }

@@ -106,15 +106,6 @@ func (r *Resolver) Resolve(userID uuid.UUID, refs []Reference, command *CommandI
 			}
 			result.appendInline(kind, id, block)
 
-		case RefKindWritingParadigm:
-			block, err := r.lookupWritingParadigm(userID, id)
-			if err != nil {
-				result.drop(ref, reasonFor(err))
-				continue
-			}
-			result.appendInline(kind, id, block)
-			result.PlanEffects.DocumentTemplateVersionID = block.ID.String()
-
 		case RefKindFile:
 			block, err := r.lookupOwnedSpaceMarkdownFile(userID, id)
 			if err != nil {
@@ -209,105 +200,6 @@ func (r *Resolver) lookupOwnedDocument(userID uuid.UUID, rawID string) (inlineRe
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
 	}
 	return inlineRef{ID: doc.ID, Title: doc.Title, Body: doc.Markdown}, nil
-}
-
-func (r *Resolver) lookupWritingParadigm(userID uuid.UUID, rawID string) (inlineRef, error) {
-	id, err := parseUUID(rawID)
-	if err != nil {
-		return inlineRef{}, err
-	}
-	if block, err := r.lookupWritingParadigmVersion(userID, id); err == nil {
-		return block, nil
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return inlineRef{}, err
-	}
-
-	var tmpl models.DocumentTemplate
-	err = r.db.Select("id", "name", "visibility", "owner_id", "default_version_id", "published_version_id", "status").
-		Where("id = ? AND status = ?", id, models.DocumentTemplateStatusActive).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
-		First(&tmpl).Error
-	if err != nil {
-		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
-	}
-	if tmpl.OwnerID == userID {
-		return r.defaultDocumentTemplateVersion(&tmpl)
-	}
-	return r.publishedDocumentTemplateVersion(&tmpl)
-}
-
-func (r *Resolver) lookupWritingParadigmVersion(userID uuid.UUID, id uuid.UUID) (inlineRef, error) {
-	type row struct {
-		ID           uuid.UUID
-		Name         string
-		BodyMarkdown string
-		VersionNo    int
-	}
-	var version row
-	err := r.db.Table("document_template_versions v").
-		Select("v.id AS id, t.name AS name, v.body_markdown AS body_markdown, v.version_no AS version_no").
-		Joins("JOIN document_templates t ON t.id = v.template_id").
-		Where("v.id = ? AND v.status = ?", id, models.DocumentTemplateStatusActive).
-		Where("t.status = ?", models.DocumentTemplateStatusActive).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{Table: "t", PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedPointerEquals("v.id").Gorm()).
-		First(&version).Error
-	if err != nil {
-		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
-	}
-	return inlineRef{
-		ID:    version.ID,
-		Title: fmt.Sprintf("%s v%d", version.Name, version.VersionNo),
-		Body:  version.BodyMarkdown,
-	}, nil
-}
-
-func (r *Resolver) publishedDocumentTemplateVersion(tmpl *models.DocumentTemplate) (inlineRef, error) {
-	if tmpl.PublishedVersionID == nil {
-		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, gorm.ErrRecordNotFound)
-	}
-	var version models.DocumentTemplateVersion
-	err := r.db.Select("id", "body_markdown", "version_no").
-		Where("id = ? AND template_id = ? AND status = ?", *tmpl.PublishedVersionID, tmpl.ID, models.DocumentTemplateStatusActive).
-		First(&version).Error
-	if err != nil {
-		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
-	}
-	return inlineRef{
-		ID:    version.ID,
-		Title: fmt.Sprintf("%s v%d", tmpl.Name, version.VersionNo),
-		Body:  version.BodyMarkdown,
-	}, nil
-}
-
-func (r *Resolver) defaultDocumentTemplateVersion(tmpl *models.DocumentTemplate) (inlineRef, error) {
-	var version models.DocumentTemplateVersion
-	if tmpl.DefaultVersionID != nil {
-		err := r.db.Select("id", "body_markdown", "version_no").
-			Where("id = ? AND template_id = ? AND status = ?", *tmpl.DefaultVersionID, tmpl.ID, models.DocumentTemplateStatusActive).
-			First(&version).Error
-		if err == nil {
-			return inlineRef{
-				ID:    version.ID,
-				Title: fmt.Sprintf("%s v%d", tmpl.Name, version.VersionNo),
-				Body:  version.BodyMarkdown,
-			}, nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
-		}
-	}
-	err := r.db.Select("id", "body_markdown", "version_no").
-		Where("template_id = ? AND status = ?", tmpl.ID, models.DocumentTemplateStatusActive).
-		Order("version_no DESC").
-		First(&version).Error
-	if err != nil {
-		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
-	}
-	return inlineRef{
-		ID:    version.ID,
-		Title: fmt.Sprintf("%s v%d", tmpl.Name, version.VersionNo),
-		Body:  version.BodyMarkdown,
-	}, nil
 }
 
 func (r *Resolver) lookupOwnedSpaceMarkdownFile(userID uuid.UUID, rawID string) (inlineRef, error) {

@@ -111,6 +111,8 @@ func AllMigrations(opts RegistryOptions) []Migration {
 		{ID: "0135_paradigm_extraction_jobs", Run: runParadigmExtractionJobsMigrate},
 		// task 202607160307：旧图范式收编阶段 B——物理删除空表与绑定列（阶段 A 已删代码与路由）。
 		{ID: "0136_drop_diagram_paradigm", Run: bootstrap.DropDiagramParadigmTables},
+		// task 202607160953：写作范式收编阶段 A·汲取迁移——两份平台章法转统一范式 + distiller skill 退役。
+		{ID: "0137_migrate_writing_paradigms", Run: bootstrap.MigrateWritingParadigms},
 	}
 }
 
@@ -159,8 +161,6 @@ func autoMigrateModels() []interface{} {
 		&models.Message{},
 		&models.DocumentCollection{},
 		&models.Document{},
-		&models.DocumentTemplate{},
-		&models.DocumentTemplateVersion{},
 		&models.DocumentRevision{},
 		&models.DocumentChangeProposal{},
 		&models.DocumentCollaborator{},

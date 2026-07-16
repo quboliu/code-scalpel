@@ -692,25 +692,6 @@ type artifactParadigmLoader struct {
 	db *gorm.DB
 }
 
-func (l artifactParadigmLoader) LoadWritingParadigm(ctx context.Context, projectID uuid.UUID, ref string) (artifact.ArtifactParadigm, error) {
-	id, err := uuid.Parse(strings.TrimSpace(ref))
-	if err != nil {
-		return artifact.ArtifactParadigm{}, fmt.Errorf("invalid writing paradigm id: %w", err)
-	}
-	ownerID, err := l.projectOwner(ctx, projectID)
-	if err != nil {
-		return artifact.ArtifactParadigm{}, err
-	}
-	if p, ok, err := l.loadWritingParadigmVersion(ctx, ownerID, id); err != nil || ok {
-		return p, err
-	}
-	return l.loadWritingParadigmTemplate(ctx, ownerID, id)
-}
-
-// LoadDiagramParadigm 按 ref 加载图类工件的范式正文。
-// 202607160307 收编：旧 engine-bound DiagramTemplate 已删，ref 现在指统一范式
-// （paradigms.target_kind=diagram 的 paradigm_id，或 paradigm_versions.id 冻结版本）。
-// 统一范式是指导性参照而非引擎门禁，engine 参数仅保留接口签名（不再做硬匹配）。
 func (l artifactParadigmLoader) LoadDiagramParadigm(ctx context.Context, projectID uuid.UUID, ref string, engine string) (artifact.ArtifactParadigm, error) {
 	_ = engine
 	id, err := uuid.Parse(strings.TrimSpace(ref))
@@ -733,79 +714,6 @@ func (l artifactParadigmLoader) projectOwner(ctx context.Context, projectID uuid
 		return uuid.Nil, fmt.Errorf("load project owner for paradigm visibility: %w", err)
 	}
 	return project.OwnerID, nil
-}
-
-func (l artifactParadigmLoader) loadWritingParadigmVersion(ctx context.Context, ownerID uuid.UUID, versionID uuid.UUID) (artifact.ArtifactParadigm, bool, error) {
-	type row struct {
-		ID                 uuid.UUID
-		Name               string
-		BodyMarkdown       string
-		VersionNo          int
-		OwnerID            uuid.UUID
-		Visibility         string
-		PublishedVersionID *uuid.UUID
-	}
-	var r row
-	err := l.db.WithContext(ctx).Table("document_template_versions v").
-		Select("v.id, t.name, v.body_markdown, v.version_no, t.owner_id, t.visibility, t.published_version_id").
-		Joins("JOIN document_templates t ON t.id = v.template_id").
-		Where("v.id = ? AND v.status = ? AND t.status = ?", versionID, models.DocumentTemplateStatusActive, models.DocumentTemplateStatusActive).
-		First(&r).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return artifact.ArtifactParadigm{}, false, nil
-	}
-	if err != nil {
-		return artifact.ArtifactParadigm{}, false, err
-	}
-	if r.OwnerID != ownerID {
-		if r.Visibility != models.DocumentTemplateVisibilityPublic || r.PublishedVersionID == nil || *r.PublishedVersionID != r.ID {
-			return artifact.ArtifactParadigm{}, true, fmt.Errorf("writing paradigm %s is not visible to project owner", versionID)
-		}
-	}
-	return artifact.ArtifactParadigm{
-		ID:    r.ID.String(),
-		Title: fmt.Sprintf("%s v%d", r.Name, r.VersionNo),
-		Body:  strings.TrimSpace(r.BodyMarkdown),
-	}, true, nil
-}
-
-func (l artifactParadigmLoader) loadWritingParadigmTemplate(ctx context.Context, ownerID uuid.UUID, templateID uuid.UUID) (artifact.ArtifactParadigm, error) {
-	var tmpl models.DocumentTemplate
-	if err := l.db.WithContext(ctx).
-		Where("id = ? AND status = ?", templateID, models.DocumentTemplateStatusActive).
-		First(&tmpl).Error; err != nil {
-		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm not found or not visible")
-	}
-	var versionID *uuid.UUID
-	switch {
-	case tmpl.OwnerID == ownerID:
-		versionID = tmpl.DefaultVersionID
-	case tmpl.Visibility == models.DocumentTemplateVisibilityPublic:
-		versionID = tmpl.PublishedVersionID
-	default:
-		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm %s is not visible to project owner", templateID)
-	}
-	if versionID != nil {
-		p, ok, err := l.loadWritingParadigmVersion(ctx, ownerID, *versionID)
-		if err != nil || ok {
-			return p, err
-		}
-	}
-	var version models.DocumentTemplateVersion
-	if tmpl.OwnerID != ownerID {
-		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm %s has no published version", templateID)
-	}
-	if err := l.db.WithContext(ctx).Select("id", "body_markdown", "version_no").
-		Where("template_id = ? AND status = ?", tmpl.ID, models.DocumentTemplateStatusActive).
-		Order("version_no DESC").
-		First(&version).Error; err != nil {
-		return artifact.ArtifactParadigm{}, fmt.Errorf("writing paradigm %s has no active version: %w", templateID, err)
-	}
-	return artifact.ArtifactParadigm{
-		ID:    version.ID.String(),
-		Title: fmt.Sprintf("%s v%d", tmpl.Name, version.VersionNo),
-		Body:  strings.TrimSpace(version.BodyMarkdown),
-	}, nil
 }
 
 func (l artifactParadigmLoader) loadUnifiedParadigmVersion(ctx context.Context, ownerID uuid.UUID, versionID uuid.UUID) (artifact.ArtifactParadigm, bool, error) {

@@ -220,7 +220,6 @@ func TestPendingProposalApplicationBuildsRevisionSeed(t *testing.T) {
 
 func TestAppliedProposalRevisionDraftBuildsRevisionInputAndDocumentUpdates(t *testing.T) {
 	revisionID := uuid.New()
-	templateVersionID := uuid.New()
 	createdBy := uuid.New()
 	proposal := models.DocumentChangeProposal{
 		ID:              uuid.New(),
@@ -243,9 +242,8 @@ func TestAppliedProposalRevisionDraftBuildsRevisionInputAndDocumentUpdates(t *te
 
 	currentDraft := application.revisionDraft(createdBy).currentRevisionDraft(
 		proposalRevisionContext{
-			sourceProjectIDs:          []string{"project-a"},
-			documentTemplateVersionID: &templateVersionID,
-			diagramUsages:             `[{"diagram_set_id":"diagram-a"}]`,
+			sourceProjectIDs: []string{"project-a"},
+			diagramUsages:    `[{"diagram_set_id":"diagram-a"}]`,
 		},
 		confirmedProposalRevisionMode(),
 	)
@@ -266,9 +264,6 @@ func TestAppliedProposalRevisionDraftBuildsRevisionInputAndDocumentUpdates(t *te
 	}
 	if revisionInput.SourceProjectIDs != `["project-a"]` {
 		t.Fatalf("revision source project ids = %q, want project context", revisionInput.SourceProjectIDs)
-	}
-	if revisionInput.DocumentTemplateVersionID == nil || *revisionInput.DocumentTemplateVersionID != templateVersionID {
-		t.Fatalf("revision template version = %v, want %s", revisionInput.DocumentTemplateVersionID, templateVersionID)
 	}
 	if revisionInput.DiagramUsages != `[{"diagram_set_id":"diagram-a"}]` {
 		t.Fatalf("revision diagram usages = %q, want diagram context", revisionInput.DiagramUsages)
@@ -470,8 +465,6 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 	planID := uuid.New()
 	proposalID := uuid.New()
 	sessionID := uuid.New()
-	templateID := uuid.New()
-	templateVersionID := uuid.New()
 	diagramSetID := uuid.New()
 
 	project := models.Project{
@@ -486,25 +479,6 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 		OwnerID: userID,
 		Name:    "创作草稿",
 		Slug:    CreationDraftsCollectionSlug,
-	}
-	template := models.DocumentTemplate{
-		ID:                 templateID,
-		Slug:               "tech-design",
-		Name:               "技术设计",
-		Tags:               "[]",
-		Visibility:         models.DocumentTemplateVisibilityPublic,
-		PublishedVersionID: &templateVersionID,
-		Status:             models.DocumentTemplateStatusActive,
-	}
-	templateVersion := models.DocumentTemplateVersion{
-		ID:              templateVersionID,
-		TemplateID:      templateID,
-		VersionNo:       1,
-		BodyMarkdown:    "# {{ title }}",
-		VariablesSchema: "{}",
-		DiagramSlots:    "[]",
-		SampleContext:   "{}",
-		Status:          models.DocumentTemplateStatusActive,
 	}
 	diagramSet := models.DiagramSet{
 		ID:              diagramSetID,
@@ -544,17 +518,16 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 		CreatedBy:        userID,
 	}
 	plan := models.DocCreationPlan{
-		ID:                        planID,
-		UserID:                    userID,
-		TargetDocumentID:          &docID,
-		Status:                    models.DocCreationPlanStatusConfirmed,
-		Goal:                      "生成设计",
-		OutputLanguage:            "zh",
-		SourceProjectIDs:          mustMarshalStrings([]string{projectID.String()}),
-		DocumentTemplateVersionID: &templateVersionID,
-		ApplyMode:                 models.DocumentApplyModeConfirm,
-		WebPolicy:                 models.DocCreationWebPolicyOff,
-		OperationIntent:           "create",
+		ID:               planID,
+		UserID:           userID,
+		TargetDocumentID: &docID,
+		Status:           models.DocCreationPlanStatusConfirmed,
+		Goal:             "生成设计",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: mustMarshalStrings([]string{projectID.String()}),
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "create",
 		PlanJSON: mustMarshalMap(map[string]any{
 			"diagram_set_ids": []string{diagramSetID.String()},
 		}),
@@ -574,7 +547,7 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 		CreatedBy:       userID,
 	}
 
-	for _, record := range []any{&project, &collection, &template, &templateVersion, &diagramSet, &doc, &baseRevision, &plan, &proposal} {
+	for _, record := range []any{&project, &collection, &diagramSet, &doc, &baseRevision, &plan, &proposal} {
 		if err := db.Create(record).Error; err != nil {
 			t.Fatalf("create fixture %T: %v", record, err)
 		}
@@ -591,9 +564,6 @@ func TestApplyProposalFallsBackToPlanSourceProjectIDs(t *testing.T) {
 	got := storedStringArray(revision.SourceProjectIDs)
 	if len(got) != 1 || got[0] != projectID.String() {
 		t.Fatalf("revision source_project_ids = %v, want [%s]", got, projectID)
-	}
-	if revision.DocumentTemplateVersionID == nil || *revision.DocumentTemplateVersionID != templateVersionID {
-		t.Fatalf("revision document_template_version_id = %v, want %s", revision.DocumentTemplateVersionID, templateVersionID)
 	}
 	if revision.SessionID == nil || *revision.SessionID != sessionID {
 		t.Fatalf("revision session_id = %v, want %s", revision.SessionID, sessionID)
@@ -620,10 +590,6 @@ func TestApplyProposalPrefersPatchContextOverPlanContext(t *testing.T) {
 	baseRevisionID := uuid.New()
 	planID := uuid.New()
 	proposalID := uuid.New()
-	planTemplateID := uuid.New()
-	planTemplateVersionID := uuid.New()
-	patchTemplateID := uuid.New()
-	patchTemplateVersionID := uuid.New()
 	planDiagramSetID := uuid.New()
 	patchDiagramSetID := uuid.New()
 
@@ -646,44 +612,6 @@ func TestApplyProposalPrefersPatchContextOverPlanContext(t *testing.T) {
 		OwnerID: userID,
 		Name:    "创作草稿",
 		Slug:    CreationDraftsCollectionSlug,
-	}
-	planTemplate := models.DocumentTemplate{
-		ID:                 planTemplateID,
-		Slug:               "plan-template",
-		Name:               "Plan 模板",
-		Tags:               "[]",
-		Visibility:         models.DocumentTemplateVisibilityPublic,
-		PublishedVersionID: &planTemplateVersionID,
-		Status:             models.DocumentTemplateStatusActive,
-	}
-	planTemplateVersion := models.DocumentTemplateVersion{
-		ID:              planTemplateVersionID,
-		TemplateID:      planTemplateID,
-		VersionNo:       1,
-		BodyMarkdown:    "# Plan",
-		VariablesSchema: "{}",
-		DiagramSlots:    "[]",
-		SampleContext:   "{}",
-		Status:          models.DocumentTemplateStatusActive,
-	}
-	patchTemplate := models.DocumentTemplate{
-		ID:                 patchTemplateID,
-		Slug:               "patch-template",
-		Name:               "Patch 模板",
-		Tags:               "[]",
-		Visibility:         models.DocumentTemplateVisibilityPublic,
-		PublishedVersionID: &patchTemplateVersionID,
-		Status:             models.DocumentTemplateStatusActive,
-	}
-	patchTemplateVersion := models.DocumentTemplateVersion{
-		ID:              patchTemplateVersionID,
-		TemplateID:      patchTemplateID,
-		VersionNo:       2,
-		BodyMarkdown:    "# Patch",
-		VariablesSchema: "{}",
-		DiagramSlots:    "[]",
-		SampleContext:   "{}",
-		Status:          models.DocumentTemplateStatusActive,
 	}
 	planDiagramSet := models.DiagramSet{
 		ID:              planDiagramSetID,
@@ -735,25 +663,23 @@ func TestApplyProposalPrefersPatchContextOverPlanContext(t *testing.T) {
 		CreatedBy:        userID,
 	}
 	plan := models.DocCreationPlan{
-		ID:                        planID,
-		UserID:                    userID,
-		TargetDocumentID:          &docID,
-		Status:                    models.DocCreationPlanStatusConfirmed,
-		Goal:                      "生成设计",
-		OutputLanguage:            "zh",
-		SourceProjectIDs:          mustMarshalStrings([]string{planProjectID.String()}),
-		DocumentTemplateVersionID: &planTemplateVersionID,
-		ApplyMode:                 models.DocumentApplyModeConfirm,
-		WebPolicy:                 models.DocCreationWebPolicyOff,
-		OperationIntent:           "create",
+		ID:               planID,
+		UserID:           userID,
+		TargetDocumentID: &docID,
+		Status:           models.DocCreationPlanStatusConfirmed,
+		Goal:             "生成设计",
+		OutputLanguage:   "zh",
+		SourceProjectIDs: mustMarshalStrings([]string{planProjectID.String()}),
+		ApplyMode:        models.DocumentApplyModeConfirm,
+		WebPolicy:        models.DocCreationWebPolicyOff,
+		OperationIntent:  "create",
 		PlanJSON: mustMarshalMap(map[string]any{
 			"diagram_set_ids": []string{planDiagramSetID.String()},
 		}),
 	}
 	patchJSON := mustMarshalMap(map[string]any{
-		"source_project_ids":           []string{patchProjectID.String()},
-		"document_template_version_id": patchTemplateVersionID.String(),
-		"diagram_set_ids":              []string{patchDiagramSetID.String()},
+		"source_project_ids": []string{patchProjectID.String()},
+		"diagram_set_ids":    []string{patchDiagramSetID.String()},
 		"markdown_patch": markdownPatchDocument{
 			Format: markdownPatchFormatV1,
 			Operations: []markdownPatchOperation{{
@@ -779,7 +705,6 @@ func TestApplyProposalPrefersPatchContextOverPlanContext(t *testing.T) {
 
 	for _, record := range []any{
 		&planProject, &patchProject, &collection,
-		&planTemplate, &planTemplateVersion, &patchTemplate, &patchTemplateVersion,
 		&planDiagramSet, &patchDiagramSet,
 		&doc, &baseRevision, &plan, &proposal,
 	} {
@@ -796,9 +721,6 @@ func TestApplyProposalPrefersPatchContextOverPlanContext(t *testing.T) {
 	got := storedStringArray(revision.SourceProjectIDs)
 	if len(got) != 1 || got[0] != patchProjectID.String() {
 		t.Fatalf("revision source_project_ids = %v, want patch project %s", got, patchProjectID)
-	}
-	if revision.DocumentTemplateVersionID == nil || *revision.DocumentTemplateVersionID != patchTemplateVersionID {
-		t.Fatalf("revision document_template_version_id = %v, want patch template %s", revision.DocumentTemplateVersionID, patchTemplateVersionID)
 	}
 	var diagramUsages []map[string]any
 	if err := json.Unmarshal([]byte(revision.DiagramUsages), &diagramUsages); err != nil {

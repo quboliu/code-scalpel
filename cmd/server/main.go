@@ -108,10 +108,6 @@ func run() int {
 		slog.Warn("Failed to seed system skills", "error", err)
 	}
 
-	if err := bootstrap.EnsureSystemDocumentTemplates(db); err != nil {
-		slog.Warn("Failed to seed system document templates", "error", err)
-	}
-
 	// templates → diagram-sets fusion (task 202605182307): every DiagramSet
 	// must have a v1 in diagram_set_versions so the UI version timeline works.
 	if err := bootstrap.EnsureBuiltinDiagramSetVersions(db); err != nil {

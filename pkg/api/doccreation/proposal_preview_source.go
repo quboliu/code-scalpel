@@ -16,7 +16,7 @@ type proposalPreviewSource struct {
 
 func proposalPreviewSourceForBuild(input proposalBuildInput, operation string) proposalPreviewSource {
 	source := proposalPreviewSource{
-		markdown:    renderProposalPreview(input.plan, input.doc, operation, input.template, input.diagramRefs),
+		markdown:    renderProposalPreview(input.plan, input.doc, operation, input.diagramRefs),
 		generatedBy: "doc_creation_rule_based",
 	}
 	if input.agentResult == nil || input.agentResult.SessionID == uuid.Nil {

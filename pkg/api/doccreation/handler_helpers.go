@@ -43,12 +43,6 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Preset not found"})
 	case errors.Is(err, ErrProposalNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Proposal not found"})
-	case errors.Is(err, ErrTemplateNotFound):
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document template version not found"})
-	case errors.Is(err, ErrDocumentTemplateNotFound):
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Document template not found"})
-	case errors.Is(err, ErrDocumentTemplatePublishMissing):
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Document template has no version to publish", Details: err.Error()})
 	case errors.Is(err, ErrProjectNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Source project not found"})
 	case errors.Is(err, ErrDiagramSetNotFound):
@@ -73,12 +67,10 @@ func writeServiceError(c *gin.Context, err error, fallback string) {
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "Diagram block not found"})
 	case errors.Is(err, ErrWebSnapshotNotFound):
 		c.JSON(http.StatusNotFound, ErrorResponse{Error: "Web snapshot not found"})
-	case errors.Is(err, ErrParadigmDistillLLMUnavailable):
-		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Paradigm distiller LLM is unavailable", Details: err.Error()})
-	case errors.Is(err, ErrParadigmDistillLLMFailed):
-		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Paradigm distiller LLM failed", Details: err.Error()})
-	case errors.Is(err, ErrParadigmDistillInvalidOutput):
-		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Paradigm distiller returned invalid output", Details: err.Error()})
+	case errors.Is(err, ErrDocLLMUnavailable):
+		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "Doc LLM is unavailable", Details: err.Error()})
+	case errors.Is(err, ErrDocLLMFailed):
+		c.JSON(http.StatusBadGateway, ErrorResponse{Error: "Doc LLM failed", Details: err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: fallback, Details: err.Error()})
 	}

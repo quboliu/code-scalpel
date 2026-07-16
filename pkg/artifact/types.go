@@ -230,7 +230,6 @@ type ArtifactParadigm struct {
 }
 
 type ParadigmLoader interface {
-	LoadWritingParadigm(ctx context.Context, projectID uuid.UUID, ref string) (ArtifactParadigm, error)
 	LoadDiagramParadigm(ctx context.Context, projectID uuid.UUID, ref string, engine string) (ArtifactParadigm, error)
 }
 

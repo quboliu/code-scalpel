@@ -26,17 +26,11 @@ func (s *Service) preparePlanProposalDraftWithRepo(repo Repository, userID uuid.
 		return planProposalDraft{}, err
 	}
 
-	template, err := s.resolvePlanWritingParadigmWithRepo(repo, userID, plan, targetDocument.doc)
-	if err != nil {
-		return planProposalDraft{}, err
-	}
-
 	proposal, err := buildDocumentChangeProposal(proposalBuildInput{
 		userID:                   userID,
 		plan:                     plan,
 		doc:                      targetDocument.doc,
 		currentRevision:          targetDocument.currentRevision,
-		template:                 template,
 		sourceProjectIDs:         generationContext.sourceProjectIDs,
 		diagramRefs:              generationContext.diagramRefs,
 		agentResult:              agentResult,

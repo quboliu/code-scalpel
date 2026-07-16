@@ -574,33 +574,3 @@ func (r *gormRepository) ListSkillsByTargetTypeAndStatus(ctx context.Context, ta
 	}
 	return skills, nil
 }
-
-// --- Templates ---
-
-func (r *gormRepository) FindActiveTemplateVersion(ctx context.Context, versionID uuid.UUID) (*models.DocumentTemplateVersion, error) {
-	var version models.DocumentTemplateVersion
-	if err := r.db.WithContext(ctx).First(&version, "id = ? AND status = ?", versionID, models.DocumentTemplateStatusActive).Error; err != nil {
-		return nil, err
-	}
-	return &version, nil
-}
-
-func (r *gormRepository) FindVisibleTemplate(ctx context.Context, templateID, userID uuid.UUID) (*models.DocumentTemplate, error) {
-	var template models.DocumentTemplate
-	err := r.db.WithContext(ctx).Where("id = ? AND status <> ?", templateID, models.DocumentTemplateStatusArchived).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.DocumentTemplateVisibilityPublic}).Visible(userID).PublishedOnly().Gorm()).
-		First(&template).Error
-	if err != nil {
-		return nil, err
-	}
-	return &template, nil
-}
-
-func (r *gormRepository) FindTemplateVersionByTemplate(ctx context.Context, templateID, versionID uuid.UUID) (*models.DocumentTemplateVersion, error) {
-	var version models.DocumentTemplateVersion
-	err := r.db.WithContext(ctx).First(&version, "id = ? AND template_id = ? AND status = ?", versionID, templateID, models.DocumentTemplateStatusActive).Error
-	if err != nil {
-		return nil, err
-	}
-	return &version, nil
-}

@@ -8,7 +8,7 @@ import (
 )
 
 func TestEnrichProposalPreviewAddsDiagramBlocksAndCitationFootnotes(t *testing.T) {
-	evidenceRefs := generationEvidenceRefs([]string{"project-1"}, nil, nil)
+	evidenceRefs := generationEvidenceRefs([]string{"project-1"}, nil)
 	got := enrichProposalPreview(proposalPreviewEnrichmentInput{
 		operation: models.DocumentProposalOpReplaceDocument,
 		preview:   "# Draft\n\n正文",
@@ -35,7 +35,7 @@ func TestEnrichProposalPreviewSkipsReplaceRange(t *testing.T) {
 		operation:    models.DocumentProposalOpReplaceRange,
 		preview:      preview,
 		diagramRefs:  []diagramReference{{ID: "diagram-1", Source: "flowchart TD\nA-->B"}},
-		evidenceRefs: generationEvidenceRefs([]string{"project-1"}, nil, []string{"diagram-1"}),
+		evidenceRefs: generationEvidenceRefs([]string{"project-1"}, []string{"diagram-1"}),
 	})
 
 	if got != preview {

@@ -7,10 +7,10 @@ import (
 )
 
 func sourceEvidenceRefs(sourceProjectIDs []string) string {
-	return generationEvidenceRefs(sourceProjectIDs, nil, nil)
+	return generationEvidenceRefs(sourceProjectIDs, nil)
 }
 
-func generationEvidenceRefs(sourceProjectIDs []string, template *templateVersionRecord, diagramSetIDs []string) string {
+func generationEvidenceRefs(sourceProjectIDs []string, diagramSetIDs []string) string {
 	sourceProjectIDs = cleanStringArray(sourceProjectIDs)
 	diagramSetIDs = cleanStringArray(diagramSetIDs)
 	refs := make([]map[string]string, 0, len(sourceProjectIDs)+len(diagramSetIDs)+1)
@@ -25,22 +25,6 @@ func generationEvidenceRefs(sourceProjectIDs []string, template *templateVersion
 			"title":       "项目来源 " + projectID,
 			"summary":     "用户在 Workbench Doc 创作计划中选择的项目来源。",
 			"reference":   "source_project_ids",
-		})
-	}
-	if template != nil {
-		citationID := nextEvidenceCitationID(len(refs))
-		refs = append(refs, map[string]string{
-			"id":                  template.ID.String(),
-			"type":                "document_template",
-			"template_id":         template.TemplateID.String(),
-			"template_version_id": template.ID.String(),
-			"template_slug":       template.TemplateSlug,
-			"template_name":       template.TemplateName,
-			"citation_id":         citationID,
-			"label":               evidenceTemplateLabel(template),
-			"title":               evidenceTemplateLabel(template) + " v" + fmt.Sprintf("%d", template.VersionNo),
-			"summary":             "生成时锁定使用的文档模板版本。",
-			"reference":           "document_template_version_id",
 		})
 	}
 	for _, diagramSetID := range diagramSetIDs {
@@ -174,19 +158,6 @@ func evidenceFallbackLabel(ref map[string]string) string {
 	default:
 		return ref["type"] + " " + shortEvidenceID(evidenceFallbackID(ref, 0))
 	}
-}
-
-func evidenceTemplateLabel(template *templateVersionRecord) string {
-	if template == nil {
-		return "文档模板"
-	}
-	if name := strings.TrimSpace(template.TemplateName); name != "" {
-		return name
-	}
-	if slug := strings.TrimSpace(template.TemplateSlug); slug != "" {
-		return slug
-	}
-	return "文档模板 " + shortEvidenceID(template.ID.String())
 }
 
 func proposalNamespaceChain(diagramSetIDs []string) []string {

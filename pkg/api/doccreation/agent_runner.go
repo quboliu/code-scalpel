@@ -29,7 +29,6 @@ type DocAgentRequest struct {
 	CurrentRevision          *models.DocumentRevision
 	OperationType            string
 	SourceProjectIDs         []string
-	Template                 *templateVersionRecord
 	DiagramSetIDs            []string
 	ParadigmReferenceContext paradigmreference.Result
 }

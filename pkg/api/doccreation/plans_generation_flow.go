@@ -20,20 +20,18 @@ type generatePlanWithRepoInput struct {
 }
 
 type planGenerationSnapshot struct {
-	id                           uuid.UUID
-	userID                       uuid.UUID
-	targetDocumentID             uuid.UUID
-	hasTargetDocument            bool
-	status                       string
-	goal                         string
-	outputLanguage               string
-	sourceProjectIDs             string
-	documentTemplateVersionID    uuid.UUID
-	hasDocumentTemplateVersionID bool
-	applyMode                    string
-	webPolicy                    string
-	operationIntent              string
-	planJSON                     string
+	id                uuid.UUID
+	userID            uuid.UUID
+	targetDocumentID  uuid.UUID
+	hasTargetDocument bool
+	status            string
+	goal              string
+	outputLanguage    string
+	sourceProjectIDs  string
+	applyMode         string
+	webPolicy         string
+	operationIntent   string
+	planJSON          string
 }
 
 func snapshotPlanForGeneration(plan *models.DocCreationPlan) planGenerationSnapshot {
@@ -55,10 +53,6 @@ func snapshotPlanForGeneration(plan *models.DocCreationPlan) planGenerationSnaps
 	if plan.TargetDocumentID != nil {
 		snapshot.targetDocumentID = *plan.TargetDocumentID
 		snapshot.hasTargetDocument = true
-	}
-	if plan.DocumentTemplateVersionID != nil {
-		snapshot.documentTemplateVersionID = *plan.DocumentTemplateVersionID
-		snapshot.hasDocumentTemplateVersionID = true
 	}
 	return snapshot
 }

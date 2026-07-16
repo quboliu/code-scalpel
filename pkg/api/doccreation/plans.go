@@ -45,25 +45,11 @@ func (s *Service) CreatePlan(userID uuid.UUID, req CreatePlanRequest) (*models.D
 		return nil, err
 	}
 
-	templateVersionID, err := parseOptionalUUID(req.DocumentTemplateVersionID)
-	if err != nil {
-		return nil, ErrInvalidRequest
-	}
-	if templateVersionID != nil {
-		if err := s.validateTemplateVersion(userID, *templateVersionID); err != nil {
-			return nil, err
-		}
-	}
-
 	planJSON, err := normalizeJSON(req.PlanJSON, "{}")
 	if err != nil {
 		return nil, ErrInvalidRequest
 	}
 	if _, err := s.validateDiagramSetIDsWithRepo(s.repo, userID, diagramSetIDsFromPlanJSON(planJSON)); err != nil {
-		return nil, err
-	}
-	planJSON, err = s.planJSONWithTemplateRecommendation(userID, goal, templateVersionID, planJSON)
-	if err != nil {
 		return nil, err
 	}
 	planJSON, err = planJSONWithSelectionAnchor(planJSON, req.SelectionAnchor)
@@ -89,17 +75,16 @@ func (s *Service) CreatePlan(userID uuid.UUID, req CreatePlanRequest) (*models.D
 	}
 
 	plan := models.DocCreationPlan{
-		UserID:                    userID,
-		TargetDocumentID:          targetDocumentID,
-		Status:                    models.DocCreationPlanStatusDraft,
-		Goal:                      goal,
-		OutputLanguage:            normalizeOutputLanguage(req.OutputLanguage),
-		SourceProjectIDs:          mustMarshalStrings(sourceProjectIDs),
-		DocumentTemplateVersionID: templateVersionID,
-		ApplyMode:                 normalizeApplyMode(req.ApplyMode),
-		WebPolicy:                 normalizeWebPolicy(req.WebPolicy),
-		OperationIntent:           normalizeOperationIntent(req.OperationIntent),
-		PlanJSON:                  planJSON,
+		UserID:           userID,
+		TargetDocumentID: targetDocumentID,
+		Status:           models.DocCreationPlanStatusDraft,
+		Goal:             goal,
+		OutputLanguage:   normalizeOutputLanguage(req.OutputLanguage),
+		SourceProjectIDs: mustMarshalStrings(sourceProjectIDs),
+		ApplyMode:        normalizeApplyMode(req.ApplyMode),
+		WebPolicy:        normalizeWebPolicy(req.WebPolicy),
+		OperationIntent:  normalizeOperationIntent(req.OperationIntent),
+		PlanJSON:         planJSON,
 	}
 	if err := s.repo.CreatePlan(context.Background(), &plan); err != nil {
 		return nil, err
@@ -182,18 +167,6 @@ func (s *Service) UpdatePlan(userID, planID uuid.UUID, req UpdatePlanRequest) (*
 		}
 		updates["source_project_ids"] = mustMarshalStrings(sourceProjectIDs)
 	}
-	if req.DocumentTemplateVersionID != nil {
-		templateVersionID, err := parseOptionalUUID(req.DocumentTemplateVersionID)
-		if err != nil {
-			return nil, ErrInvalidRequest
-		}
-		if templateVersionID != nil {
-			if err := s.validateTemplateVersion(userID, *templateVersionID); err != nil {
-				return nil, err
-			}
-		}
-		updates["document_template_version_id"] = templateVersionID
-	}
 	if req.ApplyMode != nil {
 		updates["apply_mode"] = normalizeApplyMode(*req.ApplyMode)
 	}
@@ -245,16 +218,6 @@ func (s *Service) UpdatePlan(userID, planID uuid.UUID, req UpdatePlanRequest) (*
 			return nil, err
 		}
 		*plan = *reloaded
-	}
-	refreshedPlanJSON, err := s.planJSONWithTemplateRecommendation(userID, plan.Goal, plan.DocumentTemplateVersionID, plan.PlanJSON)
-	if err != nil {
-		return nil, err
-	}
-	if refreshedPlanJSON != plan.PlanJSON {
-		if err := s.repo.UpdatePlanFields(context.Background(), plan.ID, map[string]any{"plan_json": refreshedPlanJSON}); err != nil {
-			return nil, err
-		}
-		plan.PlanJSON = refreshedPlanJSON
 	}
 	return plan, nil
 }

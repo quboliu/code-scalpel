@@ -16,11 +16,6 @@ func mergePlanEffectsIntoPlanReq(req *CreatePlanRequest, effects composerctx.Pla
 		req.SourceProjectIDs = projectSet.slice()
 	}
 
-	if effects.DocumentTemplateVersionID != "" {
-		templateVersionID := effects.DocumentTemplateVersionID
-		req.DocumentTemplateVersionID = &templateVersionID
-	}
-
 	if len(effects.DiagramSetIDs) > 0 {
 		diagramSet := newOrderedStringSet(diagramSetIDsFromPlanJSON(string(plansafeRaw(req.PlanJSON))))
 		for _, id := range effects.DiagramSetIDs {

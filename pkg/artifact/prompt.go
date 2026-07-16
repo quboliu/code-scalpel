@@ -48,36 +48,14 @@ type paradigmRef struct {
 	Key string
 }
 
-func loadProfileParadigm(ctx context.Context, loader ParadigmLoader, run models.ArtifactRun) (ArtifactParadigm, error) {
-	ref, err := selectParadigmRef(run.ArtifactMeta, []string{
-		"writing_paradigm_version_id",
-		"document_template_version_id",
-		"template_version_id",
-		"writing_paradigm_id",
-		"document_template_id",
-		"template_id",
-		"paradigm_version_id",
-		"paradigm_id",
-	})
-	if err != nil {
-		return ArtifactParadigm{}, err
-	}
-	if ref.ID == "" {
-		return ArtifactParadigm{Title: "内置默认项目画像范式", Body: defaultProfileParadigm, Default: true}, nil
-	}
-	if loader == nil {
-		return ArtifactParadigm{}, fmt.Errorf("profile paradigm %s is specified by %s but paradigm loader is not configured", ref.ID, ref.Key)
-	}
-	p, err := loader.LoadWritingParadigm(ctx, run.ProjectID, ref.ID)
-	if err != nil {
-		return ArtifactParadigm{}, fmt.Errorf("load profile paradigm %s from %s: %w", ref.ID, ref.Key, err)
-	}
-	if strings.TrimSpace(p.Body) == "" {
-		return ArtifactParadigm{}, fmt.Errorf("profile paradigm %s from %s has empty body", ref.ID, ref.Key)
-	}
-	return p, nil
+// loadProfileParadigm：202607160953 收编后，旧写作范式的显式 ref 键已随
+// DocumentTemplate 系统删除；profile 生成一律使用内置默认范式——与收编前的
+// 现实行为一致（生产 artifact_meta 恒为 "{}"，从未携带范式键）。存量 rerun
+// 若 meta 残留旧键同样落内置默认（旧表已 DROP，原路径本会报错，此为升级）。
+// 未来显式指定统一范式（target_kind=document）属新功能，另行立项。
+func loadProfileParadigm(_ context.Context, _ ParadigmLoader, _ models.ArtifactRun) (ArtifactParadigm, error) {
+	return ArtifactParadigm{Title: "内置默认项目画像范式", Body: defaultProfileParadigm, Default: true}, nil
 }
-
 func loadDiagramParadigm(ctx context.Context, loader ParadigmLoader, run models.ArtifactRun, engine string) (ArtifactParadigm, error) {
 	ref, err := selectParadigmRef(run.ArtifactMeta, []string{
 		"diagram_paradigm_version_id",

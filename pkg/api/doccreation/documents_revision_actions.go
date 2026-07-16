@@ -26,14 +26,13 @@ func (s *Service) RestoreDraftToRevision(userID, documentID, revisionID uuid.UUI
 		doc = targetDoc
 		revisionBody := documentRevisionBodyWithContent(revision.MarkdownSnapshot, revision.ContentSnapshot)
 		revisionDraft := currentRevisionDraftFromBody(revisionBody, models.DocumentRevision{
-			DocumentID:                doc.ID,
-			ProposalID:                nil,
-			DocumentTemplateVersionID: revision.DocumentTemplateVersionID,
-			SourceProjectIDs:          revision.SourceProjectIDs,
-			DiagramUsages:             revision.DiagramUsages,
-			ChangeKind:                models.DocumentRevisionChangeRestore,
-			Summary:                   "恢复到历史版本",
-			CreatedBy:                 userID,
+			DocumentID:       doc.ID,
+			ProposalID:       nil,
+			SourceProjectIDs: revision.SourceProjectIDs,
+			DiagramUsages:    revision.DiagramUsages,
+			ChangeKind:       models.DocumentRevisionChangeRestore,
+			Summary:          "恢复到历史版本",
+			CreatedBy:        userID,
 		}, nil)
 		restoredRevision, err = s.createCurrentRevisionWithRepo(tx, doc, revisionDraft)
 		if err != nil {
@@ -100,14 +99,13 @@ func (s *Service) ForkDraftFromRevision(userID, documentID, revisionID uuid.UUID
 
 		revisionBody := documentRevisionBodyWithContent(sourceRevision.MarkdownSnapshot, sourceRevision.ContentSnapshot)
 		revisionDraft := currentRevisionDraftFromBody(revisionBody, models.DocumentRevision{
-			DocumentID:                doc.ID,
-			ProposalID:                nil,
-			DocumentTemplateVersionID: sourceRevision.DocumentTemplateVersionID,
-			SourceProjectIDs:          sourceRevision.SourceProjectIDs,
-			DiagramUsages:             sourceRevision.DiagramUsages,
-			ChangeKind:                models.DocumentRevisionChangeInitial,
-			Summary:                   "从历史版本创建草稿",
-			CreatedBy:                 userID,
+			DocumentID:       doc.ID,
+			ProposalID:       nil,
+			SourceProjectIDs: sourceRevision.SourceProjectIDs,
+			DiagramUsages:    sourceRevision.DiagramUsages,
+			ChangeKind:       models.DocumentRevisionChangeInitial,
+			Summary:          "从历史版本创建草稿",
+			CreatedBy:        userID,
 		}, nil)
 		initialRevision, err := s.createCurrentRevisionWithRepo(tx, &doc, revisionDraft)
 		if err != nil {

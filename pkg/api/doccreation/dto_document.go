@@ -74,22 +74,21 @@ type ListSourceDocumentsResponse struct {
 }
 
 type DocumentRevisionResponse struct {
-	ID                        string          `json:"id"`
-	DocumentID                string          `json:"document_id"`
-	ParentRevisionID          *string         `json:"parent_revision_id,omitempty"`
-	MarkdownSnapshot          string          `json:"markdown_snapshot"`
-	ContentSnapshot           json.RawMessage `json:"content_snapshot"`
-	PatchJSON                 json.RawMessage `json:"patch_json"`
-	SessionID                 *string         `json:"session_id,omitempty"`
-	ProposalID                *string         `json:"proposal_id,omitempty"`
-	DocumentTemplateVersionID *string         `json:"document_template_version_id,omitempty"`
-	SourceProjectIDs          json.RawMessage `json:"source_project_ids"`
-	DiagramUsages             json.RawMessage `json:"diagram_usages"`
-	ChangeKind                string          `json:"change_kind"`
-	ApplyMode                 string          `json:"apply_mode"`
-	Summary                   string          `json:"summary,omitempty"`
-	CreatedBy                 string          `json:"created_by"`
-	CreatedAt                 string          `json:"created_at"`
+	ID               string          `json:"id"`
+	DocumentID       string          `json:"document_id"`
+	ParentRevisionID *string         `json:"parent_revision_id,omitempty"`
+	MarkdownSnapshot string          `json:"markdown_snapshot"`
+	ContentSnapshot  json.RawMessage `json:"content_snapshot"`
+	PatchJSON        json.RawMessage `json:"patch_json"`
+	SessionID        *string         `json:"session_id,omitempty"`
+	ProposalID       *string         `json:"proposal_id,omitempty"`
+	SourceProjectIDs json.RawMessage `json:"source_project_ids"`
+	DiagramUsages    json.RawMessage `json:"diagram_usages"`
+	ChangeKind       string          `json:"change_kind"`
+	ApplyMode        string          `json:"apply_mode"`
+	Summary          string          `json:"summary,omitempty"`
+	CreatedBy        string          `json:"created_by"`
+	CreatedAt        string          `json:"created_at"`
 }
 
 type ListRevisionsResponse struct {
@@ -145,21 +144,20 @@ func toRevisionResponse(r *models.DocumentRevision) DocumentRevisionResponse {
 		return DocumentRevisionResponse{}
 	}
 	return DocumentRevisionResponse{
-		ID:                        r.ID.String(),
-		DocumentID:                r.DocumentID.String(),
-		ParentRevisionID:          uuidString(r.ParentRevisionID),
-		MarkdownSnapshot:          r.MarkdownSnapshot,
-		ContentSnapshot:           rawOrDefault(r.ContentSnapshot, "{}"),
-		PatchJSON:                 rawOrDefault(r.PatchJSON, "{}"),
-		SessionID:                 uuidString(r.SessionID),
-		ProposalID:                uuidString(r.ProposalID),
-		DocumentTemplateVersionID: uuidString(r.DocumentTemplateVersionID),
-		SourceProjectIDs:          rawOrDefault(r.SourceProjectIDs, "[]"),
-		DiagramUsages:             rawOrDefault(r.DiagramUsages, "[]"),
-		ChangeKind:                r.ChangeKind,
-		ApplyMode:                 r.ApplyMode,
-		Summary:                   r.Summary,
-		CreatedBy:                 r.CreatedBy.String(),
-		CreatedAt:                 formatTime(r.CreatedAt),
+		ID:               r.ID.String(),
+		DocumentID:       r.DocumentID.String(),
+		ParentRevisionID: uuidString(r.ParentRevisionID),
+		MarkdownSnapshot: r.MarkdownSnapshot,
+		ContentSnapshot:  rawOrDefault(r.ContentSnapshot, "{}"),
+		PatchJSON:        rawOrDefault(r.PatchJSON, "{}"),
+		SessionID:        uuidString(r.SessionID),
+		ProposalID:       uuidString(r.ProposalID),
+		SourceProjectIDs: rawOrDefault(r.SourceProjectIDs, "[]"),
+		DiagramUsages:    rawOrDefault(r.DiagramUsages, "[]"),
+		ChangeKind:       r.ChangeKind,
+		ApplyMode:        r.ApplyMode,
+		Summary:          r.Summary,
+		CreatedBy:        r.CreatedBy.String(),
+		CreatedAt:        formatTime(r.CreatedAt),
 	}
 }

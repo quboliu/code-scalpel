@@ -22,7 +22,6 @@ type proposalPatchMetadata struct {
 	sourceProjectIDs   []string
 	diagramSetIDs      []string
 	diagramUsages      []map[string]any
-	template           *templateVersionRecord
 	previewSource      proposalPreviewSource
 	resolvedReferences []paradigmreference.ResolvedReference
 }
@@ -74,17 +73,5 @@ func (m proposalPatchMetadata) patchFields(markdownPatch markdownPatchDocument) 
 	if len(m.resolvedReferences) > 0 {
 		patch["resolved_references"] = m.resolvedReferences
 	}
-	addProposalPatchTemplateMetadata(patch, m.template)
 	return patch
-}
-
-func addProposalPatchTemplateMetadata(patch map[string]any, template *templateVersionRecord) {
-	if template == nil {
-		return
-	}
-	patch["document_template_version_id"] = template.ID.String()
-	patch["document_template_id"] = template.TemplateID.String()
-	patch["document_template_slug"] = template.TemplateSlug
-	patch["document_template_name"] = template.TemplateName
-	patch["document_template_version_no"] = template.VersionNo
 }

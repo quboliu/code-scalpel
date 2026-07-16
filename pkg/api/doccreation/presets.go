@@ -52,7 +52,6 @@ func (s *Service) CreatePreset(userID uuid.UUID, req CreatePresetRequest) (*mode
 		preset.Goal = plan.Goal
 		preset.OutputLanguage = plan.OutputLanguage
 		preset.SourceProjectIDs = plan.SourceProjectIDs
-		preset.DocumentTemplateVersionID = plan.DocumentTemplateVersionID
 		preset.ApplyMode = plan.ApplyMode
 		preset.WebPolicy = plan.WebPolicy
 		preset.OperationIntent = plan.OperationIntent
@@ -66,15 +65,6 @@ func (s *Service) CreatePreset(userID uuid.UUID, req CreatePresetRequest) (*mode
 		if err != nil {
 			return nil, err
 		}
-		templateVersionID, err := parseOptionalUUID(req.DocumentTemplateVersionID)
-		if err != nil {
-			return nil, ErrInvalidRequest
-		}
-		if templateVersionID != nil {
-			if err := s.validateTemplateVersion(userID, *templateVersionID); err != nil {
-				return nil, err
-			}
-		}
 		planJSON, err := normalizeJSON(req.PlanJSON, "{}")
 		if err != nil {
 			return nil, ErrInvalidRequest
@@ -85,7 +75,6 @@ func (s *Service) CreatePreset(userID uuid.UUID, req CreatePresetRequest) (*mode
 		preset.Goal = goal
 		preset.OutputLanguage = normalizeOutputLanguage(req.OutputLanguage)
 		preset.SourceProjectIDs = mustMarshalStrings(sourceProjectIDs)
-		preset.DocumentTemplateVersionID = templateVersionID
 		preset.ApplyMode = normalizeApplyMode(req.ApplyMode)
 		preset.WebPolicy = normalizeWebPolicy(req.WebPolicy)
 		preset.OperationIntent = normalizeOperationIntent(req.OperationIntent)
@@ -103,15 +92,14 @@ func (s *Service) UsePreset(userID, presetID uuid.UUID, req UsePresetRequest) (*
 		return nil, nil, err
 	}
 	plan, err := s.CreatePlan(userID, CreatePlanRequest{
-		Goal:                      preset.Goal,
-		TargetDocumentID:          req.TargetDocumentID,
-		OutputLanguage:            preset.OutputLanguage,
-		SourceProjectIDs:          storedStringArray(preset.SourceProjectIDs),
-		DocumentTemplateVersionID: uuidString(preset.DocumentTemplateVersionID),
-		ApplyMode:                 preset.ApplyMode,
-		WebPolicy:                 preset.WebPolicy,
-		OperationIntent:           preset.OperationIntent,
-		PlanJSON:                  json.RawMessage(preset.PlanJSON),
+		Goal:             preset.Goal,
+		TargetDocumentID: req.TargetDocumentID,
+		OutputLanguage:   preset.OutputLanguage,
+		SourceProjectIDs: storedStringArray(preset.SourceProjectIDs),
+		ApplyMode:        preset.ApplyMode,
+		WebPolicy:        preset.WebPolicy,
+		OperationIntent:  preset.OperationIntent,
+		PlanJSON:         json.RawMessage(preset.PlanJSON),
 	})
 	if err != nil {
 		return nil, nil, err

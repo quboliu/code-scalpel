@@ -175,23 +175,6 @@ func diagramSetIDsFromPatch(raw string) []string {
 	return cleanStringArray(payload.DiagramSetIDs)
 }
 
-func templateVersionIDFromPatch(raw string) (*uuid.UUID, error) {
-	var payload struct {
-		DocumentTemplateVersionID string `json:"document_template_version_id"`
-	}
-	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
-		return nil, nil
-	}
-	if strings.TrimSpace(payload.DocumentTemplateVersionID) == "" {
-		return nil, nil
-	}
-	templateVersionID, err := uuid.Parse(strings.TrimSpace(payload.DocumentTemplateVersionID))
-	if err != nil {
-		return nil, ErrInvalidRequest
-	}
-	return &templateVersionID, nil
-}
-
 func cleanStringArray(values []string) []string {
 	if len(values) == 0 {
 		return []string{}

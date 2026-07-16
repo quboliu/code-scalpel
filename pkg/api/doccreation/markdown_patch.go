@@ -115,7 +115,6 @@ func buildMarkdownPatchForProposal(
 	doc *models.Document,
 	operation string,
 	preview string,
-	template *templateVersionRecord,
 	diagramRefs []diagramReference,
 ) (markdownPatchDocument, string, error) {
 	baseMarkdown := ""
@@ -142,7 +141,7 @@ func buildMarkdownPatchForProposal(
 	case models.DocumentProposalOpReplaceSection:
 		sectionMarkdown := extractMarkdownSectionByHeading(preview, goal)
 		if sectionMarkdown == "" {
-			sectionMarkdown = renderProposalSectionMarkdown(plan, template, diagramRefs)
+			sectionMarkdown = renderProposalSectionMarkdown(plan, diagramRefs)
 		}
 		op = markdownPatchOperation{
 			Op:       models.DocumentProposalOpReplaceSection,

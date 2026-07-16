@@ -89,7 +89,7 @@ func TestRenderReferenceContext_RendersAgentAdapterShapes(t *testing.T) {
 				Title:   "空图",
 			},
 			{
-				Kind:       refKindWritingParadigm,
+				Kind:       refKindDocument,
 				ID:         omittedID,
 				InputID:    omittedID,
 				Title:      "长范式",
@@ -103,13 +103,13 @@ func TestRenderReferenceContext_RendersAgentAdapterShapes(t *testing.T) {
 		{Kind: refKindDocument, ID: docID},
 		{Kind: refKindCodeset, ID: projectID},
 		{Kind: refKindDiagramSet, ID: emptyID},
-		{Kind: refKindWritingParadigm, ID: omittedID},
+		{Kind: refKindDocument, ID: omittedID},
 	})
 
 	docIdx := strings.Index(got, "## [document] 设计说明")
 	handleIdx := strings.Index(got, "project_id="+projectID)
 	emptyIdx := strings.Index(got, "[diagram_set] 空图 —— （正文为空）")
-	omittedIdx := strings.Index(got, "[writing_paradigm] 长范式 —— （已达本轮引用注入总额上限，正文省略）")
+	omittedIdx := strings.Index(got, "[document] 长范式 —— （已达本轮引用注入总额上限，正文省略）")
 	if docIdx < 0 || handleIdx < 0 || emptyIdx < 0 || omittedIdx < 0 {
 		t.Fatalf("Adapter 渲染缺少预期片段，got %q", got)
 	}

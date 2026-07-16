@@ -62,41 +62,9 @@ func TestSourceEvidenceRefs(t *testing.T) {
 	}
 }
 
-func TestGenerationEvidenceRefsIncludesTemplates(t *testing.T) {
-	projectID := uuid.NewString()
-	diagramSetID := uuid.NewString()
-	template := &templateVersionRecord{
-		ID:           uuid.New(),
-		TemplateID:   uuid.New(),
-		TemplateSlug: "prd",
-		TemplateName: "PRD",
-	}
-
-	raw := generationEvidenceRefs([]string{projectID}, template, []string{diagramSetID})
-
-	var refs []map[string]string
-	if err := json.Unmarshal([]byte(raw), &refs); err != nil {
-		t.Fatalf("generationEvidenceRefs returned invalid JSON: %v", err)
-	}
-	if len(refs) != 3 {
-		t.Fatalf("got %v want three refs", refs)
-	}
-	if refs[1]["type"] != "document_template" || refs[1]["template_version_id"] != template.ID.String() {
-		t.Fatalf("unexpected template ref: %v", refs)
-	}
-	if refs[2]["type"] != "diagram_set" || refs[2]["diagram_set_id"] != diagramSetID {
-		t.Fatalf("unexpected diagram ref: %v", refs)
-	}
-	for index, ref := range refs {
-		if ref["citation_id"] == "" || ref["title"] == "" || ref["reference"] == "" {
-			t.Fatalf("ref %d missing citation card fields: %v", index, ref)
-		}
-	}
-}
-
 func TestEnsureCitationFootnotesInMarkdown(t *testing.T) {
 	projectID := uuid.NewString()
-	raw := generationEvidenceRefs([]string{projectID}, nil, nil)
+	raw := generationEvidenceRefs([]string{projectID}, nil)
 
 	got := ensureCitationFootnotesInMarkdown("# 标题\n\n正文", raw)
 

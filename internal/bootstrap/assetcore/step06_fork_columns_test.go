@@ -29,7 +29,6 @@ func TestForkColumnsStepRenamesAndAsserts(t *testing.T) {
 	assertColumn(t, db, "routines", "owner_id", true)
 	assertColumn(t, db, "routines", "forked_from_id", true)
 	assertColumn(t, db, "skills", "forked_from_id", true)
-	assertColumn(t, db, "document_templates", "forked_from_id", true)
 
 	assertColumn(t, db, "documents", oldDocumentForkIDCol, false)
 	assertColumn(t, db, "documents", oldDocumentForkVersionIDCol, false)
@@ -97,9 +96,6 @@ func newForkColumnsTestDB(t *testing.T, includeNewColumns bool) *gorm.DB {
 		`CREATE TABLE skills (
 			id TEXT PRIMARY KEY
 		)`,
-		`CREATE TABLE document_templates (
-			id TEXT PRIMARY KEY
-		)`,
 	}
 	for _, stmt := range stmts {
 		if err := db.Exec(stmt).Error; err != nil {
@@ -134,7 +130,6 @@ func insertForkColumnRows(t *testing.T, db *gorm.DB, docForkID, docRevID, diagra
 		{fmt.Sprintf(`INSERT INTO routines (id, user_id, %s) VALUES (?, ?, ?)`, oldRoutineForkIDCol), []any{uuid.NewString(), ownerID, routineForkID}},
 		{fmt.Sprintf(`INSERT INTO routines (id, user_id, %s) VALUES (?, ?, NULL)`, oldRoutineForkIDCol), []any{uuid.NewString(), uuid.NewString()}},
 		{`INSERT INTO skills (id) VALUES (?)`, []any{uuid.NewString()}},
-		{`INSERT INTO document_templates (id) VALUES (?)`, []any{uuid.NewString()}},
 	} {
 		if err := db.Exec(stmt.sql, stmt.args...).Error; err != nil {
 			t.Fatalf("insert fork column row: %v", err)

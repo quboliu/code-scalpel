@@ -15,7 +15,6 @@ type docAgentRequestContext struct {
 	currentRevision          *models.DocumentRevision
 	sourceProjectIDs         []string
 	diagramSetIDs            []string
-	template                 *templateVersionRecord
 	paradigmReferenceContext paradigmreference.Result
 }
 
@@ -51,18 +50,12 @@ func (s *Service) prepareDocAgentRequestContextWithRepo(repo Repository, userID,
 		return docAgentRequestContext{}, err
 	}
 
-	template, err := s.resolvePlanWritingParadigmWithRepo(repo, userID, plan, targetDocument.doc)
-	if err != nil {
-		return docAgentRequestContext{}, err
-	}
-
 	return docAgentRequestContext{
 		plan:                     plan,
 		doc:                      targetDocument.doc,
 		currentRevision:          targetDocument.currentRevision,
 		sourceProjectIDs:         generationContext.sourceProjectIDs,
 		diagramSetIDs:            diagramReferenceIDs(generationContext.diagramRefs),
-		template:                 template,
 		paradigmReferenceContext: generationContext.paradigmReferences,
 	}, nil
 }
@@ -75,7 +68,6 @@ func docAgentRequestFromContext(userID uuid.UUID, requestContext docAgentRequest
 		CurrentRevision:          requestContext.currentRevision,
 		OperationType:            operationTypeForIntent(requestContext.plan.OperationIntent),
 		SourceProjectIDs:         requestContext.sourceProjectIDs,
-		Template:                 requestContext.template,
 		DiagramSetIDs:            requestContext.diagramSetIDs,
 		ParadigmReferenceContext: requestContext.paradigmReferenceContext,
 	}

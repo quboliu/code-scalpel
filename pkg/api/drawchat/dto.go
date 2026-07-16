@@ -91,8 +91,8 @@ type AnnotationRect struct {
 }
 
 // Reference 是一条结构化 @ 引用（03 §A.2 冻结契约，JSON 键不得擅改）。
-// Kind 取值见 03 §A.1 枚举：codeset / diagram_set / document /
-// writing_paradigm。ID 是对应实体的主键。Label 仅供
+// Kind 取值见 03 §A.1 枚举：codeset / diagram_set / document。
+// ID 是对应实体的主键。Label 仅供
 // 日志与回显，后端不信任（owner 校验 + 真实查询以 ID 为准）。
 type Reference struct {
 	Kind  string `json:"kind"`
@@ -110,10 +110,9 @@ type CommandInvocation struct {
 
 // Reference kind 枚举（03 §A.1，前后端必须一致）。
 const (
-	RefKindCodeset         = "codeset"          // Project（codeset），不 inline，只注 project id 句柄
-	RefKindDiagramSet      = "diagram_set"      // DiagramSet（图集），inline 图源码
-	RefKindDocument        = "document"         // Document（文档），inline markdown
-	RefKindWritingParadigm = "writing_paradigm" // DocumentTemplate（写作范式），inline 默认版本 body_markdown
+	RefKindCodeset    = "codeset"     // Project（codeset），不 inline，只注 project id 句柄
+	RefKindDiagramSet = "diagram_set" // DiagramSet（图集），inline 图源码
+	RefKindDocument   = "document"    // Document（文档），inline markdown
 )
 
 // Turn is one historical message; reserved for multi-turn in a future commit.

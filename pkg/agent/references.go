@@ -19,12 +19,11 @@ type CommandInvocation = composerctx.CommandInvocation
 // Reference kind 枚举（03 §A.1，前后端必须一致）。pkg/agent 仅保留别名，
 // 解析语义由 Composer Context Resolution Module 拥有。
 const (
-	refKindCodeset         = composerctx.RefKindCodeset
-	refKindDiagramSet      = composerctx.RefKindDiagramSet
-	refKindDocument        = composerctx.RefKindDocument
-	refKindWritingParadigm = composerctx.RefKindWritingParadigm
-	refKindSymbol          = composerctx.RefKindSymbol
-	refKindFile            = composerctx.RefKindFile
+	refKindCodeset    = composerctx.RefKindCodeset
+	refKindDiagramSet = composerctx.RefKindDiagramSet
+	refKindDocument   = composerctx.RefKindDocument
+	refKindSymbol     = composerctx.RefKindSymbol
+	refKindFile       = composerctx.RefKindFile
 )
 
 // composeAskQuery 把 @ 引用注入上下文 + / 命令 skill prompt 拌进本轮 user query

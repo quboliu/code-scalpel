@@ -77,7 +77,6 @@ GET	/api/v1/diagrams/:id/versions/:versionId	owner
 POST	/api/v1/diagrams/search	owner	
 POST	/api/v1/doc-creation/comments/:id/replies	owner	
 POST	/api/v1/doc-creation/comments/:id/resolve	owner	
-POST	/api/v1/doc-creation/distill	owner	
 GET	/api/v1/doc-creation/documents	owner	
 POST	/api/v1/doc-creation/documents	owner	
 GET	/api/v1/doc-creation/documents/:id	owner	
@@ -100,17 +99,6 @@ GET	/api/v1/doc-creation/drafts/:id/proposals	owner
 POST	/api/v1/doc-creation/drafts/:id/publish	owner	
 POST	/api/v1/doc-creation/drafts/:id/recover	owner	
 GET	/api/v1/doc-creation/drafts/:id/revisions	owner	
-POST	/api/v1/doc-creation/drafts/:id/templates	owner	
-POST	/api/v1/doc-creation/paradigm-turn	owner	
-GET	/api/v1/doc-creation/paradigms	owner	
-POST	/api/v1/doc-creation/paradigms	owner	
-GET	/api/v1/doc-creation/paradigms/:id	owner	
-POST	/api/v1/doc-creation/paradigms/:id/archive	owner	
-POST	/api/v1/doc-creation/paradigms/:id/default-version	owner	
-GET	/api/v1/doc-creation/paradigms/:id/documents	owner	
-POST	/api/v1/doc-creation/paradigms/:id/publish	owner	
-POST	/api/v1/doc-creation/paradigms/:id/unpublish	owner	
-POST	/api/v1/doc-creation/paradigms/:id/versions	owner	
 POST	/api/v1/doc-creation/plans	owner	
 GET	/api/v1/doc-creation/plans/:id	owner	
 PATCH	/api/v1/doc-creation/plans/:id	owner	
@@ -126,8 +114,6 @@ POST	/api/v1/doc-creation/proposals/:id/apply	owner
 POST	/api/v1/doc-creation/proposals/:id/diagrams	owner	
 POST	/api/v1/doc-creation/proposals/:id/reject	owner	
 GET	/api/v1/doc-creation/proposals/:id/trace	owner	
-GET	/api/v1/doc-creation/source-documents	owner	
-GET	/api/v1/doc-creation/templates	owner	
 GET	/api/v1/doc-creation/web-snapshots/:id	owner	
 GET	/api/v1/document-collections	owner	
 POST	/api/v1/document-collections	owner	
@@ -151,9 +137,6 @@ POST	/api/v1/documents/:id/fork	owner
 POST	/api/v1/documents/:id/pin	owner	
 GET	/api/v1/documents/:id/preview	owner	
 POST	/api/v1/documents/:id/publish	owner	
-GET	/api/v1/documents/:id/template	owner	
-PUT	/api/v1/documents/:id/template	owner	
-POST	/api/v1/documents/:id/template/upgrade	owner	
 POST	/api/v1/documents/:id/unpublish	owner	
 POST	/api/v1/draw-agent/chat	owner	
 GET	/api/v1/draw-agent/conversations	owner	

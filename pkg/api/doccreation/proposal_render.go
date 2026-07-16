@@ -9,21 +9,17 @@ import (
 
 const docCreationRuleStub = "这是 Doc Creation MVP 生成的可审查草稿占位。后续 agent 接入后，这里会替换为带来源证据、推理过程与结构化 patch 的正式内容。"
 
-func renderProposalSectionMarkdown(plan *models.DocCreationPlan, template *templateVersionRecord, diagramRefs []diagramReference) string {
+func renderProposalSectionMarkdown(plan *models.DocCreationPlan, diagramRefs []diagramReference) string {
 	goal := strings.TrimSpace(plan.Goal)
 	if goal == "" {
 		goal = "修改建议"
 	}
-	title := titleFromGoal(goal)
-	sourceScope := renderSourceScope(plan, template, diagramRefs)
+	sourceScope := renderSourceScope(plan, diagramRefs)
 	sectionBody := docCreationRuleStub
-	if templateBody := renderTemplateMarkdown(template, title, goal, len(storedStringArray(plan.SourceProjectIDs)), len(diagramRefs)); templateBody != "" {
-		sectionBody = templateBody
-	}
 	return "## " + goal + "\n\n" + sectionBody + renderDiagramBlocksMarkdown(diagramRefs) + sourceScope
 }
 
-func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, operation string, template *templateVersionRecord, diagramRefs []diagramReference) string {
+func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, operation string, diagramRefs []diagramReference) string {
 	goal := strings.TrimSpace(plan.Goal)
 	if goal == "" {
 		goal = "未命名创作目标"
@@ -32,31 +28,26 @@ func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, o
 	if title == "" {
 		title = titleFromGoal(goal)
 	}
-	sourceScope := renderSourceScope(plan, template, diagramRefs)
+	sourceScope := renderSourceScope(plan, diagramRefs)
 
-	templateBody := renderTemplateMarkdown(template, title, goal, len(storedStringArray(plan.SourceProjectIDs)), len(diagramRefs))
 	switch operation {
 	case models.DocumentProposalOpAppendSection:
 		base := strings.TrimSpace(doc.Markdown)
 		if base == "" {
 			base = "# " + title
 		}
-		return base + "\n\n" + renderProposalSectionMarkdown(plan, template, diagramRefs)
+		return base + "\n\n" + renderProposalSectionMarkdown(plan, diagramRefs)
 	case models.DocumentProposalOpReplaceSection:
 		base := strings.TrimSpace(doc.Markdown)
 		if base == "" {
 			base = "# " + title
 		}
-		sectionMarkdown := renderProposalSectionMarkdown(plan, template, diagramRefs)
+		sectionMarkdown := renderProposalSectionMarkdown(plan, diagramRefs)
 		if replaced, ok := replaceMarkdownSection(base, goal, sectionMarkdown); ok {
 			return replaced
 		}
 		return base + "\n\n" + sectionMarkdown
 	default:
-		if templateBody != "" {
-			return templateBody + renderDiagramBlocksMarkdown(diagramRefs) + "\n\n" +
-				"## 生成上下文\n\n- 创作目标：" + goal + sourceScope
-		}
 		return "# " + title + "\n\n" +
 			"## 创作目标\n\n" + goal + "\n\n" +
 			"## 草稿正文\n\n" + docCreationRuleStub + "\n\n" +
@@ -66,42 +57,11 @@ func renderProposalPreview(plan *models.DocCreationPlan, doc *models.Document, o
 	}
 }
 
-func renderTemplateMarkdown(template *templateVersionRecord, title, goal string, sourceProjectCount, diagramTemplateCount int) string {
-	if template == nil {
-		return ""
-	}
-	body := strings.TrimSpace(template.BodyMarkdown)
-	if body == "" {
-		return ""
-	}
-	replacements := map[string]string{
-		"title":                  title,
-		"goal":                   goal,
-		"source_project_count":   fmt.Sprintf("%d", sourceProjectCount),
-		"diagram_template_count": fmt.Sprintf("%d", diagramTemplateCount),
-	}
-	for key, value := range replacements {
-		body = strings.ReplaceAll(body, "{{"+key+"}}", value)
-		body = strings.ReplaceAll(body, "{{ "+key+" }}", value)
-	}
-	if !strings.HasPrefix(body, "#") {
-		body = "# " + title + "\n\n" + body
-	}
-	return body
-}
-
-func renderSourceScope(plan *models.DocCreationPlan, template *templateVersionRecord, diagramRefs []diagramReference) string {
+func renderSourceScope(plan *models.DocCreationPlan, diagramRefs []diagramReference) string {
 	lines := []string{}
 	sourceProjectIDs := storedStringArray(plan.SourceProjectIDs)
 	if len(sourceProjectIDs) > 0 {
 		lines = append(lines, fmt.Sprintf("- 已选择 %d 个项目作为生成来源。", len(sourceProjectIDs)))
-	}
-	if template != nil {
-		templateName := strings.TrimSpace(template.TemplateName)
-		if templateName == "" {
-			templateName = template.TemplateSlug
-		}
-		lines = append(lines, fmt.Sprintf("- 文档模板：%s v%d。", templateName, template.VersionNo))
 	}
 	if len(diagramRefs) > 0 {
 		lines = append(lines, fmt.Sprintf("- 已选择 %d 个图表模板作为图表格式参考。", len(diagramRefs)))

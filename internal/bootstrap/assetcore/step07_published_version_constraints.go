@@ -28,12 +28,6 @@ var publishedVersionRefs = []publishedVersionRef{
 		IndexName:      "idx_diagram_sets_published_version",
 		ConstraintName: "fk_diagram_sets_published_version",
 	},
-	{
-		Table:          "document_templates",
-		VersionTable:   "document_template_versions",
-		IndexName:      "idx_document_templates_published_version",
-		ConstraintName: "fk_document_templates_published_version",
-	},
 }
 
 func stepPublishedVersionConstraints(tx *gorm.DB) error {

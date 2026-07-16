@@ -3,12 +3,11 @@ package composerctx
 import "github.com/google/uuid"
 
 const (
-	RefKindCodeset         = "codeset"
-	RefKindDiagramSet      = "diagram_set"
-	RefKindDocument        = "document"
-	RefKindWritingParadigm = "writing_paradigm"
-	RefKindSymbol          = "symbol"
-	RefKindFile            = "file"
+	RefKindCodeset    = "codeset"
+	RefKindDiagramSet = "diagram_set"
+	RefKindDocument   = "document"
+	RefKindSymbol     = "symbol"
+	RefKindFile       = "file"
 )
 
 const (
@@ -73,9 +72,8 @@ type HandleReference struct {
 }
 
 type PlanEffects struct {
-	SourceProjectIDs          []string
-	DiagramSetIDs             []string
-	DocumentTemplateVersionID string
+	SourceProjectIDs []string
+	DiagramSetIDs    []string
 }
 
 type CommandResult struct {

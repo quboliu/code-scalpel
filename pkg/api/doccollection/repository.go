@@ -189,14 +189,5 @@ type Repository interface {
 
 	// --- Templates ---
 
-	// FindActiveTemplateVersion loads an active template version by ID.
-	FindActiveTemplateVersion(ctx context.Context, versionID uuid.UUID) (*models.DocumentTemplateVersion, error)
-
-	// FindVisibleTemplate loads templateID if it is visible to userID
-	// (owned or public) and not archived.
-	FindVisibleTemplate(ctx context.Context, templateID, userID uuid.UUID) (*models.DocumentTemplate, error)
-
-	// FindTemplateVersionByTemplate loads an active version scoped to a
 	// specific template.
-	FindTemplateVersionByTemplate(ctx context.Context, templateID, versionID uuid.UUID) (*models.DocumentTemplateVersion, error)
 }

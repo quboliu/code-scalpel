@@ -38,7 +38,7 @@ func TestProjectReferenceContext_RendersInInputOrderAndReportsProjectedInputs(t 
 				Title:   "空图",
 			},
 			{
-				Kind:       RefKindWritingParadigm,
+				Kind:       RefKindDocument,
 				ID:         omittedID,
 				InputID:    omittedID,
 				Title:      "长范式",
@@ -52,14 +52,14 @@ func TestProjectReferenceContext_RendersInInputOrderAndReportsProjectedInputs(t 
 		{Kind: RefKindDocument, ID: docID, Label: "doc"},
 		{Kind: RefKindCodeset, ID: projectID, Label: "repo"},
 		{Kind: RefKindDiagramSet, ID: emptyID, Label: "empty"},
-		{Kind: RefKindWritingParadigm, ID: omittedID, Label: "long"},
+		{Kind: RefKindDocument, ID: omittedID, Label: "long"},
 	})
 	got := projection.Text
 
 	docIdx := strings.Index(got, "## [document] 设计说明")
 	handleIdx := strings.Index(got, "project_id="+projectID)
 	emptyIdx := strings.Index(got, "[diagram_set] 空图 —— （正文为空）")
-	omittedIdx := strings.Index(got, "[writing_paradigm] 长范式 —— （已达本轮引用注入总额上限，正文省略）")
+	omittedIdx := strings.Index(got, "[document] 长范式 —— （已达本轮引用注入总额上限，正文省略）")
 	if docIdx < 0 || handleIdx < 0 || emptyIdx < 0 || omittedIdx < 0 {
 		t.Fatalf("projection missing expected fragments: %q", got)
 	}

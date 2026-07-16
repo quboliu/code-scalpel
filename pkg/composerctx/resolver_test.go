@@ -18,8 +18,6 @@ func TestResolverResolveStructuredResult(t *testing.T) {
 	diagramID := uuid.New()
 	collectionID := uuid.New()
 	documentID := uuid.New()
-	templateID := uuid.New()
-	versionID := uuid.New()
 	fileID := uuid.New()
 	revisionID := uuid.New()
 	skillID := uuid.New()
@@ -28,8 +26,6 @@ func TestResolverResolveStructuredResult(t *testing.T) {
 	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility) VALUES (?, ?, ?, ?, ?, ?)", diagramID, "Flow", "graph TD;A-->B", userID, models.DiagramSourceUser, models.VisibilityPrivate)
 	mustExec(t, db, "INSERT INTO document_collections (id, owner_id) VALUES (?, ?)", collectionID, userID)
 	mustExec(t, db, "INSERT INTO documents (id, collection_id, owner_id, title, markdown) VALUES (?, ?, ?, ?, ?)", documentID, collectionID, userID, "Brief", "# Brief")
-	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", templateID, "PRD", models.DocumentTemplateVisibilityPrivate, userID, versionID, nil, models.DocumentTemplateStatusActive)
-	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", versionID, templateID, "Write sharply.", 2, models.DocumentTemplateStatusActive)
 	mustExec(t, db, "INSERT INTO project_space_revisions (id, content_text) VALUES (?, ?)", revisionID, "space markdown")
 	mustExec(t, db, "INSERT INTO project_space_items (id, project_id, owner_id, name, path, item_type, file_kind, current_revision_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", fileID, projectID, userID, "README.md", "/README.md", models.SpaceItemTypeFile, models.SpaceFileKindMarkdown, revisionID)
 	mustExec(t, db, "INSERT INTO skills (id, slug, prompt, visibility, owner_id, status) VALUES (?, ?, ?, ?, ?, ?)", skillID, "distill", "Distill the useful parts.", models.SkillVisibilityPublic, nil, models.SkillStatusActive)
@@ -38,7 +34,6 @@ func TestResolverResolveStructuredResult(t *testing.T) {
 		{Kind: RefKindCodeset, ID: projectID.String(), Label: "repo"},
 		{Kind: RefKindDiagramSet, ID: diagramID.String(), Label: "flow"},
 		{Kind: RefKindDocument, ID: documentID.String(), Label: "brief"},
-		{Kind: RefKindWritingParadigm, ID: versionID.String(), Label: "prd"},
 		{Kind: RefKindFile, ID: fileID.String(), Label: "readme"},
 	}, &CommandInvocation{SkillSlug: "distill"})
 
@@ -54,15 +49,11 @@ func TestResolverResolveStructuredResult(t *testing.T) {
 	if !contains(got.PlanEffects.DiagramSetIDs, diagramID.String()) {
 		t.Fatalf("DiagramSetIDs = %#v, want %s", got.PlanEffects.DiagramSetIDs, diagramID)
 	}
-	if got.PlanEffects.DocumentTemplateVersionID != versionID.String() {
-		t.Fatalf("DocumentTemplateVersionID = %q, want %q", got.PlanEffects.DocumentTemplateVersionID, versionID.String())
-	}
 	if got.Command == nil || got.Command.Prompt != "Distill the useful parts." {
 		t.Fatalf("command = %#v", got.Command)
 	}
 	assertInlineBody(t, got, RefKindDiagramSet, "graph TD;A-->B")
 	assertInlineBody(t, got, RefKindDocument, "# Brief")
-	assertInlineBody(t, got, RefKindWritingParadigm, "Write sharply.")
 	assertInlineBody(t, got, RefKindFile, "space markdown")
 	if len(got.DroppedReferences) != 0 {
 		t.Fatalf("DroppedReferences = %#v, want empty", got.DroppedReferences)
@@ -75,58 +66,21 @@ func TestResolverVisibilityAndPlatformExceptions(t *testing.T) {
 	otherUserID := uuid.New()
 	builtinDiagramID := uuid.New()
 	otherDiagramID := uuid.New()
-	systemTemplateID := uuid.New()
-	systemVersionID := uuid.New()
-	otherTemplateID := uuid.New()
-	otherVersionID := uuid.New()
 
 	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility) VALUES (?, ?, ?, ?, ?, ?)", builtinDiagramID, "Builtin Flow", "flowchart LR", nil, models.DiagramSourceBuiltin, models.VisibilityPublic)
 	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility) VALUES (?, ?, ?, ?, ?, ?)", otherDiagramID, "Other Flow", "secret", otherUserID, models.DiagramSourceUser, models.VisibilityPrivate)
-	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", systemTemplateID, "System PRD", models.DocumentTemplateVisibilityPublic, nil, systemVersionID, systemVersionID, models.DocumentTemplateStatusActive)
-	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", systemVersionID, systemTemplateID, "system body", 1, models.DocumentTemplateStatusActive)
-	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", otherTemplateID, "Other PRD", models.DocumentTemplateVisibilityPrivate, otherUserID, otherVersionID, nil, models.DocumentTemplateStatusActive)
-	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", otherVersionID, otherTemplateID, "private body", 1, models.DocumentTemplateStatusActive)
 
 	got := NewResolver(db).Resolve(userID, []Reference{
 		{Kind: RefKindDiagramSet, ID: builtinDiagramID.String()},
 		{Kind: RefKindDiagramSet, ID: otherDiagramID.String()},
-		{Kind: RefKindWritingParadigm, ID: systemVersionID.String()},
-		{Kind: RefKindWritingParadigm, ID: otherVersionID.String()},
 		{Kind: RefKindSymbol, ID: uuid.NewString()},
 		{Kind: RefKindDocument, ID: "not-a-uuid"},
 	}, nil)
 
 	assertInlineBody(t, got, RefKindDiagramSet, "flowchart LR")
-	assertInlineBody(t, got, RefKindWritingParadigm, "system body")
 	assertDropReason(t, got, RefKindDiagramSet, otherDiagramID.String(), DropReasonNotFoundOrNotVisible)
-	assertDropReason(t, got, RefKindWritingParadigm, otherVersionID.String(), DropReasonNotFoundOrNotVisible)
 	assertDropReason(t, got, RefKindSymbol, "", DropReasonUnsupportedKind)
 	assertDropReason(t, got, RefKindDocument, "not-a-uuid", DropReasonInvalidID)
-}
-
-func TestResolverTemplateIDCompatibilityReturnsVersionID(t *testing.T) {
-	db := setupResolverDB(t)
-	userID := uuid.New()
-	docTemplateID := uuid.New()
-	docVersionID := uuid.New()
-
-	mustExec(t, db, "INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)", docTemplateID, "Spec", models.DocumentTemplateVisibilityPrivate, userID, docVersionID, nil, models.DocumentTemplateStatusActive)
-	mustExec(t, db, "INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)", docVersionID, docTemplateID, "spec body", 3, models.DocumentTemplateStatusActive)
-
-	got := NewResolver(db).Resolve(userID, []Reference{
-		{Kind: RefKindWritingParadigm, ID: docTemplateID.String()},
-	}, nil)
-
-	docBlock := inlineByKind(got, RefKindWritingParadigm)
-	if docBlock == nil {
-		t.Fatalf("missing writing paradigm block")
-	}
-	if docBlock.ID != docVersionID.String() || docBlock.InputID != docTemplateID.String() {
-		t.Fatalf("writing block id/input = %q/%q, want %q/%q", docBlock.ID, docBlock.InputID, docVersionID, docTemplateID)
-	}
-	if got.PlanEffects.DocumentTemplateVersionID != docVersionID.String() {
-		t.Fatalf("DocumentTemplateVersionID = %q, want %q", got.PlanEffects.DocumentTemplateVersionID, docVersionID)
-	}
 }
 
 func TestResolverBudgetMetadata(t *testing.T) {

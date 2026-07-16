@@ -17,17 +17,13 @@ type Reference struct {
 }
 
 // Reference kind 枚举（03 §A.1，与 drawchat 同字符串）。doc 表面只用前三种
-// （codeset / diagram_set / writing_paradigm），不含 diagram_paradigm / document。
-//
-// writing_paradigm 的 canonical id 是 document_template_versions.id；旧
-// document_templates.id 只作为兼容输入，由共享 Module 解析成实际版本 id。
+// （codeset / diagram_set），不含 document。
 const (
-	RefKindCodeset         = composerctx.RefKindCodeset
-	RefKindDiagramSet      = composerctx.RefKindDiagramSet
-	RefKindWritingParadigm = composerctx.RefKindWritingParadigm
+	RefKindCodeset    = composerctx.RefKindCodeset
+	RefKindDiagramSet = composerctx.RefKindDiagramSet
 )
 
-// ComposerResolver resolves @codeset / @diagram_set / @writing_paradigm
+// ComposerResolver resolves @codeset / @diagram_set
 // references and slash-commands into plan effects. It is implemented by
 // *composerctx.Resolver; kept as a package-local interface (instead of a
 // direct *gorm.DB dependency) so Service does not need direct database
@@ -66,7 +62,7 @@ func supportedDocComposerReferences(refs []Reference) []composerctx.Reference {
 			continue
 		}
 		switch kind {
-		case RefKindCodeset, RefKindDiagramSet, RefKindWritingParadigm:
+		case RefKindCodeset, RefKindDiagramSet:
 			out = append(out, toComposerReference(Reference{Kind: kind, ID: id, Label: ref.Label}))
 		default:
 			slog.Warn("doccreation: drop unsupported reference kind",
@@ -94,8 +90,6 @@ func docComposerDroppedError(drops []composerctx.DroppedReference) error {
 			return ErrProjectNotFound
 		case RefKindDiagramSet:
 			return ErrDiagramSetNotFound
-		case RefKindWritingParadigm:
-			return ErrTemplateNotFound
 		}
 	}
 	return nil

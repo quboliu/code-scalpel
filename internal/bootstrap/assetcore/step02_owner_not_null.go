@@ -10,7 +10,6 @@ import (
 // ADR 0019 第四章迁移步骤 2：owner_id IS NULL → 平台账户 id，随后加 NOT NULL 约束。
 var ownerConvergenceTables = []string{
 	"diagram_sets",
-	"document_templates",
 	"skills",
 }
 

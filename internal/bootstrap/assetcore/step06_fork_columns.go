@@ -45,11 +45,8 @@ func migrateForkColumns(tx *gorm.DB) error {
 	if err := addColumnIfMissing(tx, "skills", "forked_from_id", "uuid"); err != nil {
 		return err
 	}
-	if err := addColumnIfMissing(tx, "document_templates", "forked_from_id", "uuid"); err != nil {
-		return err
-	}
 	for _, table := range []string{
-		"documents", "diagram_sets", "routines", "skills", "document_templates",
+		"documents", "diagram_sets", "routines", "skills",
 	} {
 		before, err := CountRows(tx, table)
 		if err != nil {

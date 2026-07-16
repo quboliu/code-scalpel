@@ -11,16 +11,7 @@ import (
 func TestBuildProposalPatchEnvelopeReadyIncludesMetadata(t *testing.T) {
 	planID := uuid.New()
 	sessionID := uuid.New()
-	templateID := uuid.New()
-	templateVersionID := uuid.New()
 	diagramSetID := uuid.NewString()
-	template := &templateVersionRecord{
-		ID:           templateVersionID,
-		TemplateID:   templateID,
-		TemplateSlug: "engineering-note",
-		TemplateName: "工程说明",
-		VersionNo:    3,
-	}
 
 	envelope, err := buildProposalPatchEnvelope(proposalPatchEnvelopeInput{
 		metadata: proposalPatchMetadata{
@@ -29,7 +20,6 @@ func TestBuildProposalPatchEnvelopeReadyIncludesMetadata(t *testing.T) {
 			sourceProjectIDs: []string{"project-1"},
 			diagramSetIDs:    []string{diagramSetID},
 			diagramUsages:    []map[string]any{{"diagram_set_id": diagramSetID}},
-			template:         template,
 			previewSource: proposalPreviewSource{
 				generatedBy: "doc_creation_agent",
 				sessionID:   &sessionID,
@@ -57,13 +47,6 @@ func TestBuildProposalPatchEnvelopeReadyIncludesMetadata(t *testing.T) {
 	}
 	if envelope.patch["agent_session_id"] != sessionID.String() {
 		t.Fatalf("agent_session_id = %v, want %s", envelope.patch["agent_session_id"], sessionID)
-	}
-	if envelope.patch["document_template_version_id"] != templateVersionID.String() ||
-		envelope.patch["document_template_id"] != templateID.String() ||
-		envelope.patch["document_template_slug"] != "engineering-note" ||
-		envelope.patch["document_template_name"] != "工程说明" ||
-		envelope.patch["document_template_version_no"] != 3 {
-		t.Fatalf("template metadata = %+v, want template version %s", envelope.patch, templateVersionID)
 	}
 }
 

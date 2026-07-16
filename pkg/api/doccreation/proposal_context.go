@@ -11,14 +11,12 @@ import (
 )
 
 type proposalRevisionContext struct {
-	sourceProjectIDs          []string
-	documentTemplateVersionID *uuid.UUID
-	diagramUsages             string
+	sourceProjectIDs []string
+	diagramUsages    string
 }
 
 func (c proposalRevisionContext) withRevisionMetadata(revision models.DocumentRevision) models.DocumentRevision {
 	revision.SourceProjectIDs = mustMarshalStrings(c.sourceProjectIDs)
-	revision.DocumentTemplateVersionID = c.documentTemplateVersionID
 	if c.diagramUsages == "" {
 		revision.DiagramUsages = "[]"
 	} else {
@@ -37,14 +35,13 @@ func (s *Service) proposalRevisionContextForProposalWithRepo(repo Repository, us
 	}
 
 	sourceProjectIDs := sourceProjectIDsFromPatch(proposal.PatchJSON)
-	templateVersionID, err := templateVersionIDFromPatch(proposal.PatchJSON)
-	if err != nil {
-		return context, err
-	}
 	diagramSetIDs := diagramSetIDsFromPatch(proposal.PatchJSON)
 
-	var plan *models.DocCreationPlan
-	if proposal.PlanID != nil && (len(sourceProjectIDs) == 0 || templateVersionID == nil || len(diagramSetIDs) == 0) {
+	var (
+		plan *models.DocCreationPlan
+		err  error
+	)
+	if proposal.PlanID != nil && (len(sourceProjectIDs) == 0 || len(diagramSetIDs) == 0) {
 		plan, err = s.proposalContextPlanWithRepo(repo, userID, *proposal.PlanID)
 		if err != nil {
 			return context, err
@@ -53,9 +50,6 @@ func (s *Service) proposalRevisionContextForProposalWithRepo(repo Repository, us
 	if plan != nil {
 		if len(sourceProjectIDs) == 0 {
 			sourceProjectIDs = storedStringArray(plan.SourceProjectIDs)
-		}
-		if templateVersionID == nil {
-			templateVersionID = plan.DocumentTemplateVersionID
 		}
 		if len(diagramSetIDs) == 0 {
 			diagramSetIDs = diagramSetIDsFromPlanJSON(plan.PlanJSON)
@@ -67,14 +61,6 @@ func (s *Service) proposalRevisionContextForProposalWithRepo(repo Repository, us
 		if err != nil {
 			return context, err
 		}
-	}
-	if templateVersionID != nil {
-		found, err := s.findTemplateVersionWithRepo(repo, userID, *templateVersionID)
-		if err != nil {
-			return context, err
-		}
-		id := found.ID
-		context.documentTemplateVersionID = &id
 	}
 	if len(diagramSetIDs) > 0 {
 		diagramRefs, err := s.findDiagramReferencesWithRepo(repo, userID, diagramSetIDs)

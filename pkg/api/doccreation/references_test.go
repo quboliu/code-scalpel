@@ -23,13 +23,10 @@ func TestApplyComposerContextToPlanReq(t *testing.T) {
 	p1 := uuid.New()
 	p2 := uuid.New()
 	d1 := uuid.New()
-	templateID := uuid.New()
-	versionID := uuid.New()
 
 	insertDocComposerProject(t, db, p1, userID, "显式项目")
 	insertDocComposerProject(t, db, p2, userID, "引用项目")
 	insertDocComposerDiagramSet(t, db, d1, userID, "图集", "graph TD;A-->B")
-	insertDocComposerTemplate(t, db, templateID, userID, versionID, "写作范式", "body")
 
 	req := CreatePlanRequest{
 		SourceProjectIDs: []string{p1.String()},
@@ -38,8 +35,7 @@ func TestApplyComposerContextToPlanReq(t *testing.T) {
 			{Kind: RefKindCodeset, ID: p1.String()},
 			{Kind: RefKindCodeset, ID: p2.String()},
 			{Kind: RefKindDiagramSet, ID: d1.String()},
-			{Kind: RefKindWritingParadigm, ID: templateID.String()}, // template id 兼容输入
-			{Kind: "diagram_paradigm", ID: uuid.NewString()},        // doc 表面不支持，丢弃
+			{Kind: "diagram_paradigm", ID: uuid.NewString()}, // 已收编 kind，统一按 unsupported 丢弃
 		},
 	}
 
@@ -52,9 +48,6 @@ func TestApplyComposerContextToPlanReq(t *testing.T) {
 	}
 	if !reflect.DeepEqual(req.SourceProjectIDs, []string{p1.String(), p2.String()}) {
 		t.Fatalf("source_project_ids = %v, want [%s %s]", req.SourceProjectIDs, p1, p2)
-	}
-	if req.DocumentTemplateVersionID == nil || *req.DocumentTemplateVersionID != versionID.String() {
-		t.Fatalf("document_template_version_id = %v, want %s", req.DocumentTemplateVersionID, versionID)
 	}
 	got := diagramSetIDsFromPlanJSON(string(req.PlanJSON))
 	if !reflect.DeepEqual(got, []string{d1.String()}) {
@@ -179,16 +172,6 @@ func insertDocComposerDiagramSet(t *testing.T, db *gorm.DB, id, userID uuid.UUID
 	mustExecDocComposer(t, db,
 		"INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility) VALUES (?, ?, ?, ?, ?, ?)",
 		id, name, source, userID, models.DiagramSourceUser, models.VisibilityPrivate)
-}
-
-func insertDocComposerTemplate(t *testing.T, db *gorm.DB, templateID, userID, versionID uuid.UUID, name, body string) {
-	t.Helper()
-	mustExecDocComposer(t, db,
-		"INSERT INTO document_templates (id, name, visibility, owner_id, default_version_id, published_version_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		templateID, name, models.DocumentTemplateVisibilityPrivate, userID, versionID, nil, models.DocumentTemplateStatusActive)
-	mustExecDocComposer(t, db,
-		"INSERT INTO document_template_versions (id, template_id, body_markdown, version_no, status) VALUES (?, ?, ?, ?, ?)",
-		versionID, templateID, body, 1, models.DocumentTemplateStatusActive)
 }
 
 func mustExecDocComposer(t *testing.T, db *gorm.DB, query string, args ...any) {

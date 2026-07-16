@@ -12,7 +12,6 @@ type proposalBuildInput struct {
 	plan                     *models.DocCreationPlan
 	doc                      *models.Document
 	currentRevision          *models.DocumentRevision
-	template                 *templateVersionRecord
 	sourceProjectIDs         []string
 	diagramRefs              []diagramReference
 	agentResult              *DocAgentResult

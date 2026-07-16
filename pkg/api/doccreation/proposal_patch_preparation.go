@@ -17,7 +17,7 @@ func prepareProposalPatch(input proposalBuildInput) proposalPatchPreparation {
 	diagramSetIDs := diagramReferenceIDs(input.diagramRefs)
 	diagramUsages := diagramUsagesForDiagramReferences(input.diagramRefs)
 	previewSource := proposalPreviewSourceForBuild(input, operation)
-	evidenceRefs := generationEvidenceRefs(input.sourceProjectIDs, input.template, diagramSetIDs)
+	evidenceRefs := generationEvidenceRefs(input.sourceProjectIDs, diagramSetIDs)
 
 	preview := enrichProposalPreview(proposalPreviewEnrichmentInput{
 		operation:    operation,
@@ -25,7 +25,7 @@ func prepareProposalPatch(input proposalBuildInput) proposalPatchPreparation {
 		diagramRefs:  input.diagramRefs,
 		evidenceRefs: evidenceRefs,
 	})
-	markdownPatch, patchedPreview, patchErr := buildMarkdownPatchForProposal(input.plan, input.doc, operation, preview, input.template, input.diagramRefs)
+	markdownPatch, patchedPreview, patchErr := buildMarkdownPatchForProposal(input.plan, input.doc, operation, preview, input.diagramRefs)
 
 	return proposalPatchPreparation{
 		operation:      operation,
@@ -48,7 +48,6 @@ func (p proposalPatchPreparation) envelopeInput(input proposalBuildInput) propos
 			sourceProjectIDs:   input.sourceProjectIDs,
 			diagramSetIDs:      p.diagramSetIDs,
 			diagramUsages:      p.diagramUsages,
-			template:           input.template,
 			previewSource:      p.previewSource,
 			resolvedReferences: input.paradigmReferenceContext.ResolvedReferences,
 		},

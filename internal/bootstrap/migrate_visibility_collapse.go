@@ -12,7 +12,7 @@ import (
 // mutate 防御已改判 owner==nil（Slice 2a）。
 //
 // 收敛动作（幂等）：
-//   - skills / document_templates：visibility='system' → 'public'。（diagram_templates 已随 202607160307 收编删除）
+//   - skills：visibility='system' → 'public'。（diagram_templates/document_templates 已随 202607160307/202607160953 收编删除）
 //   - document_templates：废弃的死档 'project' → 'private'（端到端零消费，兜底转换）。
 //
 // 数据可丢（seed 预载），但本迁移保证存量行也被转换，避免 read scope（已改 filter public）
@@ -20,8 +20,6 @@ import (
 func MigrateVisibilityCollapse(db *gorm.DB) error {
 	stmts := []string{
 		`UPDATE skills SET visibility = 'public' WHERE visibility = 'system'`,
-		`UPDATE document_templates SET visibility = 'public' WHERE visibility = 'system'`,
-		`UPDATE document_templates SET visibility = 'private' WHERE visibility = 'project'`,
 	}
 	for _, stmt := range stmts {
 		if err := db.Exec(stmt).Error; err != nil {

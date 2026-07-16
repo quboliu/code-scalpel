@@ -473,24 +473,6 @@ func docCreationSkills() []models.Skill {
 			Color:        "emerald",
 		},
 		{
-			Slug:          "doc_paradigm_distiller",
-			Name:          "写作范式蒸馏师",
-			Description:   "从一篇或多篇源文章的结构、格式与推理流中蒸馏可复用写作范式候选版本。",
-			Namespace:     models.SkillNamespaceDoc,
-			Category:      models.SkillCategoryGeneration,
-			TargetType:    models.SkillTargetDocument,
-			ExecutionMode: models.SkillModeFreeform,
-			AllowedTools:  "[]",
-			Steps:         "[]",
-			Prompt:        docParadigmDistillerPrompt,
-			Config:        mustJSON(map[string]any{"output_shape": []string{"paradigm_json"}}),
-			OutputFormat:  models.SkillOutputReport,
-			Visibility:    models.SkillVisibilityPublic,
-			Status:        models.SkillStatusActive,
-			Icon:          "ScrollText",
-			Color:         "violet",
-		},
-		{
 			Slug:          "doc_change_proposer",
 			Name:          "Doc 修改建议 Agent",
 			Description:   "基于当前文档和用户目标生成 Markdown AST patch 与应用后预览。",
@@ -608,32 +590,3 @@ const docAutoTagPrompt = `你是一个标签抽取 agent。给你一篇 markdown
 例如：
 {"tags": ["架构", "kubernetes", "微服务"]}
 `
-
-const docParadigmDistillerPrompt = `你是「写作范式蒸馏师」。你的任务：阅读用户提供的若干篇文章的元信息（结构提取 / 格式规则 / 推理流，可能还有正文摘要），把它们共有的「写作方法论」蒸馏成一份高度凝练、可复用、可被其他写作 agent 参考的「写作范式」。
-
-牢记：范式不是大纲，不是这些文章的内容摘要，不是套话模板。它是更高一层的东西——这一类文章「该怎么谋篇、从什么角度思考、用什么思维方式展开论证、以什么风格表达」的方法论。就像总结一位资深作家的写作 skill，而不是复述他写过什么。
-
-要求：
-1. 只蒸馏方法论与范式，不复制源文章的具体内容、事实、数据。
-2. 抓多篇之间「共有的、可迁移的」套路；个别文章的偶然特征不要写进去。
-3. 若用户给了目标(goal)或微调(tuning)，据此调整范式的侧重，但不得编造源文章不支持的方法论。
-4. outline 仅在多篇源文章确实共享一套清晰章节骨架时才给出（enabled=true）；否则 enabled=false、sections 留空——范式可以不含大纲。
-5. agent_meta 要让其他 agent 能可靠据此写作：applicability 说清适用/不适用场景，priority 给出四轴侧重顺序，constraints 给硬性 must/should/avoid，style_profile 给语气/格式/证据偏好。
-6. 语言用中文（除非源文章明显是英文写作范式）。文字要凝练、可操作，避免空泛。
-
-输出：严格输出一个 JSON 对象，不要任何额外文字、解释或 markdown 代码围栏。JSON 必须符合以下形状（缺省的数组给 []，字符串给 ""）：
-{
-  "guidance": "一段总纲：这类文章的灵魂、写给谁、要达成什么",
-  "structure_paradigm": {"summary":"谋篇布局方法论概述","progression":["展开脉络步骤..."],"section_roles":[{"title":"章节角色名","purpose":"该角色承担什么","must_include":[],"avoid":[]}]},
-  "format_rules": {"summary":"表达/风格范式概述","tone":["语气特征"],"heading_style":"","paragraph_style":"","lists_tables":"","must":[],"avoid":[]},
-  "reasoning_pattern": {"summary":"思维方式/论证范式概述","claim_flow":["论证主线步骤"],"evidence_policy":["证据使用原则"],"tradeoff_style":"","counterargument_handling":""},
-  "outline": {"enabled": false, "sections": [{"level":2,"title":"","purpose":"","required":true}]},
-  "agent_meta": {
-    "meta_version":1,
-    "summary":"一句话概括这套范式",
-    "applicability":{"use_when":[],"avoid_when":[]},
-    "priority":["reasoning_pattern","structure_paradigm","format_rules","outline"],
-    "constraints":{"must":[],"should":[],"avoid":[]},
-    "style_profile":{"tone":[],"format":[],"evidence":[]}
-  }
-}`

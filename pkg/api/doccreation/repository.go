@@ -8,9 +8,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 )
 
-// BoundParadigmDocumentRow is a raw projection row from
-// Repository.ListDocumentsBoundToVersions, before the service adapts it into
-// the BoundParadigmDocumentResponse DTO.
 type BoundParadigmDocumentRow struct {
 	ID                     uuid.UUID
 	Title                  string
@@ -165,96 +162,6 @@ type Repository interface {
 
 	// DeletePresetByID deletes the preset with the given ID.
 	DeletePresetByID(ctx context.Context, presetID uuid.UUID) error
-
-	// --- Writing paradigms (document templates) ---
-
-	// CountVisibleTemplates counts non-archived templates visible to
-	// userID (owned or published-public).
-	CountVisibleTemplates(ctx context.Context, userID uuid.UUID) (int64, error)
-
-	// ListVisibleTemplates lists non-archived templates visible to userID,
-	// ordered by visibility/category/name.
-	ListVisibleTemplates(ctx context.Context, userID uuid.UUID) ([]models.DocumentTemplate, error)
-
-	// FindVisibleTemplate loads a non-archived template visible to userID.
-	FindVisibleTemplate(ctx context.Context, templateID, userID uuid.UUID) (*models.DocumentTemplate, error)
-
-	// FindTemplateForMutation loads an active template visible to userID,
-	// without the owner/mutate check (callers apply assets.CanMutate
-	// themselves so system-owned templates stay read-only).
-	FindTemplateForMutation(ctx context.Context, templateID, userID uuid.UUID) (*models.DocumentTemplate, error)
-
-	// ListTemplateVersionsByTemplate lists every version of templateID,
-	// newest version_no first.
-	ListTemplateVersionsByTemplate(ctx context.Context, templateID uuid.UUID) ([]models.DocumentTemplateVersion, error)
-
-	// CountActiveTemplateVersionsByTemplate counts templateID's active
-	// versions (used for the paradigm list item's versions_count).
-	CountActiveTemplateVersionsByTemplate(ctx context.Context, templateID uuid.UUID) (int64, error)
-
-	// FindActiveTemplateVersionByID loads a specific active version
-	// scoped to templateID (used for both default_version_id and
-	// published_version_id lookups).
-	FindActiveTemplateVersionByID(ctx context.Context, versionID, templateID uuid.UUID) (*models.DocumentTemplateVersion, error)
-
-	// CountActiveTemplateVersion counts active versions matching versionID
-	// scoped to templateID (0 or 1; used to validate a caller-supplied
-	// default-version candidate without loading the full row).
-	CountActiveTemplateVersion(ctx context.Context, versionID, templateID uuid.UUID) (int64, error)
-
-	// FindLatestActiveTemplateVersion loads templateID's active version
-	// with the highest version_no (fallback when default_version_id is
-	// unset or stale).
-	FindLatestActiveTemplateVersion(ctx context.Context, templateID uuid.UUID) (*models.DocumentTemplateVersion, error)
-
-	// MaxTemplateVersionNo returns the highest version_no recorded for
-	// templateID (0 when it has no versions yet).
-	MaxTemplateVersionNo(ctx context.Context, templateID uuid.UUID) (int, error)
-
-	// CreateTemplate persists a new document template.
-	CreateTemplate(ctx context.Context, template *models.DocumentTemplate) error
-
-	// CreateTemplateVersion persists a new document template version.
-	CreateTemplateVersion(ctx context.Context, version *models.DocumentTemplateVersion) error
-
-	// UpdateTemplateFields applies a partial column update to the
-	// template with the given ID.
-	UpdateTemplateFields(ctx context.Context, templateID uuid.UUID, updates map[string]any) error
-
-	// CountTemplatesBySlug counts templates with the given slug, across
-	// all owners (used by the global unique-slug resolver).
-	CountTemplatesBySlug(ctx context.Context, slug string) (int64, error)
-
-	// CountDocumentsBoundToVersions counts userID's own documents whose
-	// bound_template_version_id is one of versionIDs.
-	CountDocumentsBoundToVersions(ctx context.Context, versionIDs []uuid.UUID, userID uuid.UUID) (int64, error)
-
-	// ListDocumentsBoundToVersions lists userID's own documents whose
-	// bound_template_version_id is one of versionIDs.
-	ListDocumentsBoundToVersions(ctx context.Context, versionIDs []uuid.UUID, userID uuid.UUID) ([]BoundParadigmDocumentRow, error)
-
-	// CountBoundParadigmDocuments counts userID's own documents bound to
-	// any version of templateID.
-	CountBoundParadigmDocuments(ctx context.Context, templateID, userID uuid.UUID) (int64, error)
-
-	// FindTemplateVersionRecord loads a flattened
-	// template+version projection visible to userID. Returns a zero-value
-	// record with a nil.UUID ID (not an error) when nothing matches, so
-	// callers can distinguish "no row" from a real DB error.
-	FindTemplateVersionRecord(ctx context.Context, versionID, userID uuid.UUID) (*templateVersionRecord, error)
-
-	// ListActiveTemplateVersionRecords lists active template versions
-	// visible to userID, optionally filtered by a case-insensitive name
-	// substring match.
-	ListActiveTemplateVersionRecords(ctx context.Context, userID uuid.UUID, query string) ([]templateVersionRecord, error)
-
-	// PublishTemplate snapshots templateID's default version and points
-	// published_version_id at it, scoped to userID (assets.PublishPointer).
-	PublishTemplate(ctx context.Context, userID, templateID uuid.UUID) error
-
-	// UnpublishTemplate clears templateID's published_version_id, scoped
-	// to userID (assets.UnpublishPointer).
-	UnpublishTemplate(ctx context.Context, userID, templateID uuid.UUID) error
 
 	// --- Comments ---
 
