@@ -12,3 +12,8 @@
 | 8 | worker profile 线收敛：loadProfileParadigm 恒用内置默认（与生产 meta 恒 "{}" 的现实行为一致）；LoadWritingParadigm 三函数删除 | 消费路径对等 | 成功 |
 | 9 | `go vet ./...` + `go test ./...` 两轮 sweep | 测试面按新契约更新（resolver/projection/references/generation/evidence/preview/apply/patch_envelope/context/step05 重写为 no-op 钉子/step06/doccollection 绑定生命周期删除） | doccreation 等全绿；第二轮 sweep 见 04 |
 | 10 | `make gate` + 部署 + psql 迁移对账 | S1 验证 | 见 04 |
+| 11 | 验收走查首轮红 → psql+源码取证 → 可见性对等补丁（读 owned OR public/写不动/双向钉子）→ gate → 部署 → 复验绿 | 「融合」可感性兜底 | 成功（独立 commit） |
+| 12 | codex 派活（S2 机械面任务书 + 红线名单 + 完成判据）+ 主 agent 五项独立核查 | 分工把关 | codex 自查与核查全部对上；101,957 tokens |
+| 13 | 阶段 B：0138 注册+链尾钉子 → gate（GATE_EXIT 显式）→ commit+push+deploy → psql 终验 | 物理删除 | 表 0/列 0/ledger 1/迁移产物 2 ✓ |
+| 14 | 全量 `npm run test:st` | P 级终验 | 36 passed / 0 failed（4.0m），flaky 重试过 |
+| 15 | 教训三枚 | ① gate 与 deploy 分号链第三次翻车（本次改显式 GATE_EXIT 后才链部署）；② go test 缓存掩盖跨包 fixture 漂移（clean -testcache 真验）；③ 凭记忆搬 helper 写出简化版 fence 判定（对照原文抓回） | 已入档 |
