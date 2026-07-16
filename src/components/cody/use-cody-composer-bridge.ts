@@ -59,7 +59,6 @@ export function useCodyComposerBridge() {
                     codeset: t('composer.kind.codeset'),
                     diagramSet: t('composer.kind.diagram_set'),
                     document: t('composer.kind.document'),
-                    writingParadigm: t('composer.kind.writing_paradigm'),
                     file: t('composer.kind.file'),
                     cmdClear: t('cody.cmd.clear'),
                 },

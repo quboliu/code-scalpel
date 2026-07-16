@@ -35,7 +35,6 @@ export {
     fetchDiagramSetCandidates,
     fetchDiagramSetWithBuiltinCandidates,
     fetchDocumentCandidates,
-    fetchWritingParadigmCandidates,
     fetchParadigmCandidates,
     fetchParadigmAssetCandidates,
     fetchMyMarkdownFileCandidates,

@@ -13,7 +13,7 @@ import type { ComposerRegistry, ParadigmReferenceRegistryOptions } from '@/compo
  * (ADR 0015 §三 + 03-design §B).
  *
  *  - `@` referenceKinds: codeset / diagram_set. Draw does NOT
- *    offer document / writing_paradigm (filtered by surface, §六).
+ *    offer document references (filtered by surface, §六).
  *  - `/` commands: a few built-in 转控 (clear / web / fullscreen — wired what's
  *    feasible, rest stubbed); skill-backed domain commands merge in at runtime
  *    via skillCommandQuery (target_type=draw + current engine).

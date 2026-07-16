@@ -291,7 +291,6 @@ export function CodesetChatSidebar({
                     codeset: zh ? '代码集' : 'Codeset',
                     diagramSet: zh ? '图集' : 'Diagram set',
                     document: zh ? '文档' : 'Document',
-                    writingParadigm: zh ? '写作范式' : 'Writing paradigm',
                     file: zh ? '文件' : 'File',
                     cmdClear: zh ? '清空对话' : 'Clear conversation',
                 },

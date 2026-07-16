@@ -1,6 +1,6 @@
 import { fetchApi } from '../_client'
 import type { ComposerReference } from '@/components/composer/types'
-import type { BoundParadigmDocument, CreateTemplateFromDraftResponse, DiscoverProjectsResponse, DistillParadigmResponse, DLPDraftResponse, DocCreationApplyProposalResponse, DocCreationCollaborator, DocCreationDocumentResponse, DocCreationDraftsResponse, DocCreationGenerateResponse, DocCreationPlan, DocCreationPreset, DocCreationProposal, DocCreationProposalTrace, DocCreationPublishResponse, DocCreationRevision, DocCreationSaveDiagramAssetResponse, DocCreationTemplateVersion, DocCreationUsePresetResponse, DocumentCommentThread, DocumentItem, DocWebSnapshot, ParadigmDetail, ParadigmDoc, ParadigmListItem, ParadigmReference, ParadigmTurnRequest, ParadigmTurnResponse, SourceDocumentItem, WebSearchPlanResponse } from '../types'
+import type { DiscoverProjectsResponse, DLPDraftResponse, DocCreationApplyProposalResponse, DocCreationCollaborator, DocCreationDocumentResponse, DocCreationDraftsResponse, DocCreationGenerateResponse, DocCreationPlan, DocCreationPreset, DocCreationProposal, DocCreationProposalTrace, DocCreationPublishResponse, DocCreationRevision, DocCreationSaveDiagramAssetResponse, DocCreationUsePresetResponse, DocumentCommentThread, DocumentItem, DocWebSnapshot, ParadigmReference, WebSearchPlanResponse } from '../types'
 
 export const docCreationApi = {
         listDrafts: () =>
@@ -43,8 +43,6 @@ export const docCreationApi = {
             }),
     listDocuments: () =>
         fetchApi<{ documents: DocumentItem[]; total: number }>(`/doc-creation/documents`),
-    listSourceDocuments: () =>
-        fetchApi<{ documents: SourceDocumentItem[]; total: number }>(`/doc-creation/source-documents`),
         createDocument: (data: { title?: string; markdown?: string; content?: unknown; tags?: string[] }) =>
             fetchApi<DocCreationDocumentResponse>(`/doc-creation/documents`, {
                 method: 'POST',
@@ -185,11 +183,6 @@ export const docCreationApi = {
     rejectProposal: (id: string) =>
         fetchApi<DocCreationProposal>(`/doc-creation/proposals/${id}/reject`, { method: 'POST' }),
 
-    paradigmTurn: (data: ParadigmTurnRequest) =>
-        fetchApi<ParadigmTurnResponse>(`/doc-creation/paradigm-turn`, {
-            method: 'POST',
-            body: JSON.stringify(data),
-        }),
 
     publishDraft: (documentId: string, data: {
         project_id: string;
@@ -254,72 +247,4 @@ export const docCreationApi = {
 
     resolveCommentThread: (threadId: string) =>
         fetchApi<DocumentCommentThread>(`/doc-creation/comments/${threadId}/resolve`, { method: 'POST' }),
-
-    listTemplates: () =>
-        fetchApi<{ templates: DocCreationTemplateVersion[]; total: number }>(`/doc-creation/templates`),
-    createTemplateFromDraft: (documentId: string, data: {
-        revision_id?: string;
-        name: string;
-        slug?: string;
-        description?: string;
-        sanitize: boolean;
-        tags?: string[];
-    }) =>
-        fetchApi<CreateTemplateFromDraftResponse>(`/doc-creation/drafts/${documentId}/templates`, {
-            method: 'POST',
-            body: JSON.stringify(data),
-        }),
-
-    paradigms: {
-        list: () =>
-            fetchApi<{ paradigms: ParadigmListItem[]; total: number }>(`/doc-creation/paradigms`),
-        get: (id: string) =>
-            fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}`),
-        listDocuments: (id: string) =>
-            fetchApi<{ documents: BoundParadigmDocument[]; total: number }>(
-                `/doc-creation/paradigms/${id}/documents`
-            ),
-        create: (data: { name: string; slug?: string; description?: string; body_markdown: string; schema_version?: number; paradigm?: ParadigmDoc }) =>
-            fetchApi<ParadigmDetail>(`/doc-creation/paradigms`, {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
-        createVersion: (id: string, data: { body_markdown: string; schema_version?: number; set_default?: boolean; paradigm?: ParadigmDoc }) =>
-            fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}/versions`, {
-                method: 'POST',
-                body: JSON.stringify(data),
-            }),
-        setDefaultVersion: (id: string, versionId: string) =>
-            fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}/default-version`, {
-                method: 'POST',
-                body: JSON.stringify({ version_id: versionId }),
-            }),
-        publish: (id: string) =>
-            fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}/publish`, {
-                method: 'POST',
-            }),
-        unpublish: (id: string) =>
-            fetchApi<ParadigmDetail>(`/doc-creation/paradigms/${id}/unpublish`, {
-                method: 'POST',
-            }),
-        archive: (id: string) =>
-            fetchApi<void>(`/doc-creation/paradigms/${id}/archive`, { method: 'POST' }),
-    },
-
-    distill: async (data: {
-        source_document_ids: string[];
-        target_template_id?: string;
-        goal: string;
-        tuning?: string;
-        name?: string;
-    }) => {
-        const response = await fetchApi<DistillParadigmResponse>(`/doc-creation/distill`, {
-            method: 'POST',
-            body: JSON.stringify(data),
-        });
-        if (!response.version && response.template_version) {
-            return { ...response, version: response.template_version };
-        }
-        return response;
-    },
 }

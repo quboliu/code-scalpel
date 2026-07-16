@@ -159,7 +159,6 @@
     "article": "Article",
     "backendError": "Unable to connect to the backend.",
     "boundCodesets": "Bound codesets",
-    "boundParadigm": "Bound article paradigm",
     "cannotReadFile": "Unable to read this file.",
     "clearAll": "Clear all",
     "clearFilters": "clear filters",
@@ -181,7 +180,6 @@
     "noContent": "This article has no content yet.",
     "noMatch": "No matching articles.",
     "pageTitle": "Articles",
-    "paradigmLabel": "paradigm",
     "pinned": "Pinned",
     "readonlyEditorComing": "Read-only preview · Editor coming soon",
     "retry": "retry",
@@ -1205,8 +1203,7 @@
       "document": "Document",
       "file": "File",
       "symbol": "Symbol",
-      "paradigm": "Paradigm",
-      "writing_paradigm": "Writing paradigm"
+      "paradigm": "Paradigm"
     },
     "loading": "Loading…",
     "reference": {
@@ -2808,119 +2805,6 @@
     "uploading": "Uploading archive..."
   },
   "workbench": {
-    "doc": {
-      "canvas": {
-        "addToChat": "＋ Add to chat ⌘L",
-        "loadingDiff": "Loading diff…",
-        "loadingEditor": "Loading editor…",
-        "reviewing": "Reviewing changes (current ↔ proposal)"
-      },
-      "chat": {
-        "docChanged": "The document has changed, please regenerate the proposal",
-        "generated": "Proposal generated",
-        "generating": "Generating proposal…",
-        "staleAfterGen": "Proposal is no longer valid (the document may have changed), please regenerate",
-        "staleProposal": "Proposal is no longer valid, please regenerate",
-        "wrongDoc": "Proposal belongs to another document, ignored"
-      },
-      "cmd": {
-        "clear": "New conversation"
-      },
-      "context": {
-        "diagrams": "Diagram sets",
-        "empty": "(none)",
-        "loadFailed": "Failed to load: ",
-        "loading": "Loading context…",
-        "projects": "Codesets (evidence)",
-        "templates": "Templates (structure)",
-        "title": "Context"
-      },
-      "placeholder": "Document generation is under development.",
-      "publish": {
-        "close": "Close",
-        "done": "Exported to Space",
-        "loadingProjects": "Loading projects…",
-        "noProjects": "No projects",
-        "overwrite": "Overwrite same path",
-        "path": "Path",
-        "project": "Target project",
-        "submit": "Export",
-        "title": "Export to Space",
-        "visPrivate": "Private",
-        "visProject": "Project",
-        "visibility": "Visibility"
-      },
-      "rail": {
-        "accept": "Accept",
-        "applied": "Accepted, document updated",
-        "clearQuote": "Remove quote",
-        "composerPlaceholder": "Describe what you want to write or change… (Enter to send, Shift+Enter for newline)",
-        "conflictedFallback": "Proposal is no longer valid, please regenerate",
-        "emptyHint": "e.g. \"Write a project intro for this document\"",
-        "emptyTitle": "Describe what you want to write or change",
-        "genFailed": "Generation failed: ",
-        "loadingProcess": "Loading process…",
-        "noDocSelected": "No document selected — cannot create",
-        "pendingReview": "Please accept or reject the current proposal in the document first",
-        "processLoadFailed": "Failed to load process",
-        "processing": "Processing…",
-        "quotePrefix": "Regarding the selected content:",
-        "reject": "Reject",
-        "rejected": "Proposal rejected",
-        "title": "AI writing assistant",
-        "viewProcess": "View process"
-      },
-      "revisions": {
-        "change": {
-          "agent_auto_apply": "Agent auto apply",
-          "agent_suggestion": "Agent suggestion",
-          "initial": "Initial",
-          "manual": "Manual",
-          "restore": "Restore"
-        },
-        "close": "Close revision history",
-        "emptyHint": "Edits and agent changes will appear here.",
-        "emptyTitle": "No revisions yet",
-        "fork": "Save a copy",
-        "forkDone": "Saved as a new draft",
-        "forking": "Saving copy",
-        "latestFirst": "Newest revisions are shown first",
-        "loadFailed": "Failed to load revisions",
-        "loading": "Loading revisions…",
-        "recover": "Restore",
-        "recovering": "Restoring",
-        "retry": "Retry",
-        "summaryFallback": "No summary",
-        "title": "Revision history"
-      },
-      "save": {
-        "loadFailed": "Failed to load: ",
-        "loadingDoc": "Loading document…",
-        "newDoc": "New document",
-        "noDocs": "No documents yet",
-        "saveFailed": "Save failed",
-        "saved": "Saved",
-        "saving": "Saving",
-        "untitled": "Untitled document"
-      },
-      "shell": {
-        "aiAssistant": "AI assistant",
-        "collaborate": "Collaborate / Share",
-        "exportToSpace": "Export to Space",
-        "newDoc": "New document",
-        "noDocs": "No documents yet",
-        "publish": "Export to Space",
-        "untitled": "Untitled document",
-        "versionHistory": "Version history"
-      },
-      "trace": {
-        "collapse": "Collapse",
-        "empty": "(no process records)",
-        "expand": "Expand",
-        "input": "Input",
-        "output": "Output"
-      }
-    },
     "draw": {
       "cmd": {
         "clear": "Clear conversation",

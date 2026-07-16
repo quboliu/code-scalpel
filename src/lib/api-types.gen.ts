@@ -1108,41 +1108,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/documents/{id}/template": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取文档的模板绑定状态 */
-        get: operations["getDocumentTemplateBinding"];
-        /** 设置 / 清除文档的模板绑定 */
-        put: operations["setDocumentTemplateBinding"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/documents/{id}/template/upgrade": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 升级文档绑定到模板最新版本 */
-        post: operations["upgradeDocumentTemplateBinding"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/documents/{id}/extract": {
         parameters: {
             query?: never;
@@ -2892,23 +2857,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/doc-creation/drafts/{id}/templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create a reusable document template from a draft */
-        post: operations["createTemplateFromDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/doc-creation/drafts/{id}/collaborators": {
         parameters: {
             query?: never;
@@ -2983,26 +2931,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/doc-creation/source-documents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List source documents readable by the current user
-         * @description Same readable document pool used by paradigm auto-select - non-archived documents owned by the user plus documents shared via collaborators.
-         */
-        get: operations["listDocCreationSourceDocuments"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/doc-creation/documents/{id}": {
         parameters: {
             query?: never;
@@ -3066,7 +2994,7 @@ export interface paths {
         put?: never;
         /**
          * Create a doc-creation generation plan
-         * @description Also accepts Composer @ references (codeset / diagram_set / writing_paradigm) and a slash-command invocation, folded into source_project_ids / document_template_version_id / plan_json. The owner-validated paradigm_references contract is persisted in plan_json.paradigm_references.
+         * @description Also accepts Composer @ references (codeset / diagram_set) and a slash-command invocation, folded into source_project_ids / plan_json. The owner-validated paradigm_references contract is persisted in plan_json.paradigm_references.
          */
         post: operations["createDocCreationPlan"];
         delete?: never;
@@ -3301,200 +3229,6 @@ export interface paths {
         get: operations["getWebSnapshot"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List document templates visible to the current user
-         * @description q is optional and fuzzy-matches template/paradigm name (used by the @writing_paradigm reference picker).
-         */
-        get: operations["listDocCreationTemplates"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/paradigms": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List writing paradigms (document templates) visible to the current user */
-        get: operations["listDocCreationParadigms"];
-        put?: never;
-        /** Create a new writing paradigm (document template + initial version) */
-        post: operations["createDocCreationParadigm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/paradigms/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a writing paradigm (document template) with its versions */
-        get: operations["getDocCreationParadigm"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/paradigms/{id}/documents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List documents bound to a writing paradigm */
-        get: operations["listParadigmDocuments"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/paradigms/{id}/versions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create a new version of a writing paradigm */
-        post: operations["createParadigmVersion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/paradigms/{id}/default-version": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Set the default version of a writing paradigm */
-        post: operations["setParadigmDefaultVersion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/paradigms/{id}/publish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Publish a writing paradigm's default version */
-        post: operations["publishParadigm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/paradigms/{id}/unpublish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Unpublish a writing paradigm */
-        post: operations["unpublishParadigm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/paradigms/{id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Archive a writing paradigm */
-        post: operations["archiveParadigm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/paradigm-turn": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run one conversational turn of interactive paradigm authoring
-         * @description Auto-selects between distilling from source documents, auto-generating from scratch, or refining the current candidate markdown, depending on which fields are present. Nothing is persisted.
-         */
-        post: operations["paradigmTurn"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/doc-creation/distill": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Distill a writing paradigm (template + paradigm JSON) from source documents */
-        post: operations["distillParadigm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5366,31 +5100,6 @@ export interface components {
             /** @enum {string} */
             type: "structure" | "format" | "reasoning";
         };
-        /** @description nil / 省略 / 空字符串 template_version_id 表示清除绑定 */
-        DocCollectionTemplateBindingRequest: {
-            /** Format: uuid */
-            template_version_id?: string | null;
-        };
-        DocCollectionBoundTemplateSummary: {
-            id: string;
-            name: string;
-            slug: string;
-        };
-        DocCollectionTemplateBindingResponse: {
-            bound: boolean;
-            /** Format: uuid */
-            bound_template_version_id?: string | null;
-            template?: components["schemas"]["DocCollectionBoundTemplateSummary"];
-            version_no?: number | null;
-            paradigm?: {
-                [key: string]: unknown;
-            } | null;
-            schema_version?: number | null;
-            is_outdated: boolean;
-            /** Format: uuid */
-            latest_version_id?: string | null;
-            latest_version_no?: number | null;
-        };
         DocCollectionExtractionWorkflowInfo: {
             /** @enum {string} */
             slug: "structure" | "format" | "reasoning";
@@ -6977,21 +6686,6 @@ export interface components {
             /** Format: uuid */
             source_space_item_id?: string | null;
         };
-        SourceDocumentResponse: {
-            /** Format: uuid */
-            id: string;
-            title: string;
-            tags: string[];
-            word_count: number;
-            summary: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        ListSourceDocumentsResponse: {
-            documents: components["schemas"]["SourceDocumentResponse"][];
-            /** Format: int64 */
-            total: number;
-        };
         DocumentRevisionResponse: {
             /** Format: uuid */
             id: string;
@@ -7010,8 +6704,6 @@ export interface components {
             session_id?: string | null;
             /** Format: uuid */
             proposal_id?: string | null;
-            /** Format: uuid */
-            document_template_version_id?: string | null;
             /** @description JSON array of source project IDs, defaults to []. */
             source_project_ids: {
                 [key: string]: unknown;
@@ -7273,251 +6965,10 @@ export interface components {
             redacted_markdown: string;
             revision?: components["schemas"]["DocumentRevisionResponse"] | null;
         };
-        CreateTemplateFromDraftRequest: {
-            /**
-             * Format: uuid
-             * @description Defaults to the draft's current revision when omitted.
-             */
-            revision_id?: string | null;
-            name: string;
-            /** @description Auto-generated from name when omitted. */
-            slug?: string;
-            description?: string;
-            /** @description When true, runs a DLP scan/redaction pass before generalizing the template body. */
-            sanitize?: boolean;
-            tags?: string[];
-        };
-        DistillParadigmRequest: {
-            /** @description At least one readable document ID is required. */
-            source_document_ids: string[];
-            /**
-             * Format: uuid
-             * @description When set, must be an existing template owned/mutable by the caller.
-             */
-            target_template_id?: string | null;
-            goal?: string;
-            tuning?: string;
-            name?: string;
-        };
-        ParadigmTurnRequest: {
-            current_markdown?: string;
-            message: string;
-            /** @description When non-empty, this turn distills a candidate from these source documents instead of refining current_markdown. */
-            source_document_ids?: string[];
-            /**
-             * @description Empty string or "auto"; auto (or an empty current_markdown) triggers auto-select generation instead of refinement.
-             * @enum {string}
-             */
-            mode?: "" | "auto";
-        };
-        CreateDocCreationParadigmRequest: {
-            name: string;
-            /** @description Auto-generated from name when omitted. */
-            slug?: string;
-            description?: string;
-            body_markdown?: string;
-            /** @description Defaults to the current ParadigmDoc schema version (1) when 0/omitted. */
-            schema_version?: number;
-            /** @description Raw ParadigmDoc JSON; normalized and validated server-side. Defaults to an empty paradigm when omitted. */
-            paradigm?: {
-                [key: string]: unknown;
-            };
-        };
-        CreateParadigmVersionRequest: {
-            body_markdown?: string;
-            schema_version?: number;
-            paradigm?: {
-                [key: string]: unknown;
-            };
-            /** @description When true, this new version becomes the paradigm's default version. */
-            set_default?: boolean;
-        };
-        SetParadigmDefaultVersionRequest: {
-            /** Format: uuid */
-            version_id: string;
-        };
-        DocumentTemplateResponse: {
-            /** Format: uuid */
-            id: string;
-            slug: string;
-            name: string;
-            description?: string;
-            category?: string;
-            visibility: string;
-            /** Format: uuid */
-            owner_id?: string | null;
-            /** Format: uuid */
-            default_version_id?: string | null;
-            /** Format: uuid */
-            published_version_id?: string | null;
-            status: string;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        TemplateVersionResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            template_id: string;
-            template_slug: string;
-            template_name: string;
-            version_no: number;
-            body_markdown: string;
-            variables_schema: {
-                [key: string]: unknown;
-            };
-            diagram_slots: {
-                [key: string]: unknown;
-            };
-            sample_context: {
-                [key: string]: unknown;
-            };
-            status: string;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        ListTemplatesResponse: {
-            templates: components["schemas"]["TemplateVersionResponse"][];
-            /** Format: int64 */
-            total: number;
-        };
-        CreateTemplateFromDraftResponse: {
-            template: components["schemas"]["DocumentTemplateResponse"];
-            template_version: components["schemas"]["TemplateVersionResponse"];
-            sanitized: boolean;
-            removed_markers: string[];
-            dlp_scan_run?: components["schemas"]["DLPScanRunResponse"] | null;
-            dlp_findings?: components["schemas"]["DLPFindingResponse"][];
-        };
-        DistillParadigmVersionResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            template_id: string;
-            version_no: number;
-            body_markdown: string;
-            schema_version: number;
-            paradigm_json: {
-                [key: string]: unknown;
-            };
-            variables_schema: {
-                [key: string]: unknown;
-            };
-            diagram_slots: {
-                [key: string]: unknown;
-            };
-            sample_context: {
-                [key: string]: unknown;
-            };
-            status: string;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        DistillParadigmResponse: {
-            /** Format: uuid */
-            template_id: string;
-            /** Format: uuid */
-            version_id: string;
-            version_no: number;
-            created_template: boolean;
-            template: components["schemas"]["DocumentTemplateResponse"];
-            template_version: components["schemas"]["DistillParadigmVersionResponse"];
-            paradigm: components["schemas"]["ParadigmDoc"];
-            candidate_markdown: string;
-            notice: string;
-        };
-        ParadigmTurnSelectedSourceResponse: {
-            /** Format: uuid */
-            id: string;
-            title: string;
-            reason: string;
-        };
-        ParadigmTurnResponse: {
-            assistant_text: string;
-            candidate_markdown: string;
-            candidate_paradigm?: components["schemas"]["ParadigmDoc"] | null;
-            selected_sources?: components["schemas"]["ParadigmTurnSelectedSourceResponse"][];
-        };
-        ParadigmVersionResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            template_id: string;
-            version_no: number;
-            body_markdown: string;
-            schema_version: number;
-            paradigm: components["schemas"]["ParadigmDoc"];
-            status: string;
-            /** Format: uuid */
-            created_by?: string | null;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        ParadigmListItemResponse: {
-            /** Format: uuid */
-            id: string;
-            slug: string;
-            name: string;
-            description?: string;
-            category?: string;
-            visibility: string;
-            /** Format: uuid */
-            owner_id?: string | null;
-            /** Format: uuid */
-            default_version_id?: string | null;
-            /** Format: uuid */
-            published_version_id?: string | null;
-            status: string;
-            default_version?: components["schemas"]["ParadigmVersionResponse"] | null;
-            /** Format: int64 */
-            versions_count: number;
-            /** Format: int64 */
-            bound_documents_count: number;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        ListParadigmsResponse: {
-            paradigms: components["schemas"]["ParadigmListItemResponse"][];
-            /** Format: int64 */
-            total: number;
-        };
-        ParadigmDetailResponse: {
-            template: components["schemas"]["DocumentTemplateResponse"];
-            versions: components["schemas"]["ParadigmVersionResponse"][];
-        };
-        BoundParadigmDocumentResponse: {
-            /** Format: uuid */
-            id: string;
-            title: string;
-            /** Format: uuid */
-            bound_template_version_id: string;
-            version_no: number;
-            is_outdated: boolean;
-        };
-        BoundParadigmDocumentsResponse: {
-            documents: components["schemas"]["BoundParadigmDocumentResponse"][];
-            /** Format: int64 */
-            total: number;
-        };
-        /** @description Mirrors paradigm.ParadigmDoc from pkg/paradigm/types.go (outside this task's pkg/api/doccreation/dto_*.go scope). Real shape is a deeply nested object with guidance (string), structure_paradigm {summary, progression[], section_roles[{title,purpose,must_include[],avoid[]}]}, format_rules {summary, tone[], heading_style, paragraph_style, lists_tables, must[], avoid[]}, reasoning_pattern {summary, claim_flow[], evidence_policy[], tradeoff_style, counterargument_handling}, optional outline {enabled, sections[{level,title,purpose,required}]}, and agent_meta {meta_version, summary, applicability{use_when[],avoid_when[]}, priority[], constraints{must[],should[],avoid[]}, style_profile{tone[],format[], evidence[]}, moves[{id,goal,inputs[],outputs[]}]?, review_checklist[]?}. Left as a free-form object here rather than exploded into ~11 further schemas; see final report for details. */
-        ParadigmDoc: {
-            [key: string]: unknown;
-        };
-        /** @description Structured @ reference payload shared with drawchat/agent (composerctx.Reference). Doc surface only accepts kind in [codeset, diagram_set, writing_paradigm]. */
+        /** @description Structured @ reference payload shared with drawchat/agent (composerctx.Reference). Doc surface only accepts kind in [codeset, diagram_set]. */
         DocCreationReference: {
             /** @enum {string} */
-            kind: "codeset" | "diagram_set" | "writing_paradigm";
-            /** @description For writing_paradigm, canonically a document_template_versions.id (a bare document_templates.id is accepted for compatibility and resolved server-side). */
+            kind: "codeset" | "diagram_set";
             id: string;
             label?: string;
         };
@@ -7534,8 +6985,6 @@ export interface components {
             /** @description Normalized/lowercased server-side; defaults to "zh" when omitted. */
             output_language?: string;
             source_project_ids?: string[];
-            /** Format: uuid */
-            document_template_version_id?: string | null;
             /**
              * @description Defaults to "confirm" for any unrecognized/empty value.
              * @enum {string}
@@ -7555,7 +7004,7 @@ export interface components {
                 [key: string]: unknown;
             };
             paradigm_references?: components["schemas"]["ParadigmReference"][];
-            /** @description Structured Composer @ references; folded into source_project_ids / document_template_version_id / plan_json.diagram_set_ids server-side. */
+            /** @description Structured Composer @ references; folded into source_project_ids / plan_json.diagram_set_ids server-side. */
             references?: components["schemas"]["DocCreationReference"][];
             command?: components["schemas"]["DocCreationCommandInvocation"] | null;
         };
@@ -7566,8 +7015,6 @@ export interface components {
             target_document_id?: string | null;
             output_language?: string | null;
             source_project_ids?: string[] | null;
-            /** Format: uuid */
-            document_template_version_id?: string | null;
             /** @enum {string|null} */
             apply_mode?: "auto" | "confirm" | null;
             /** @enum {string|null} */
@@ -7579,7 +7026,7 @@ export interface components {
             } | null;
             paradigm_references?: components["schemas"]["ParadigmReference"][];
         };
-        /** @description When from_plan_id is set, all plan-shaped fields (goal, output_language, source_project_ids, document_template_version_id, apply_mode, web_policy, operation_intent, plan_json) are copied from that owned plan instead of the request. */
+        /** @description When from_plan_id is set, all plan-shaped fields (goal, output_language, source_project_ids, apply_mode, web_policy, operation_intent, plan_json) are copied from that owned plan instead of the request. */
         CreatePresetRequest: {
             /** Format: uuid */
             from_plan_id?: string | null;
@@ -7589,8 +7036,6 @@ export interface components {
             goal?: string;
             output_language?: string;
             source_project_ids?: string[];
-            /** Format: uuid */
-            document_template_version_id?: string | null;
             /** @enum {string} */
             apply_mode?: "auto" | "confirm";
             /** @enum {string} */
@@ -7649,8 +7094,6 @@ export interface components {
             source_project_ids: {
                 [key: string]: unknown;
             };
-            /** Format: uuid */
-            document_template_version_id?: string | null;
             /** @enum {string} */
             apply_mode: "auto" | "confirm";
             /** @enum {string} */
@@ -7697,8 +7140,6 @@ export interface components {
             source_project_ids: {
                 [key: string]: unknown;
             };
-            /** Format: uuid */
-            document_template_version_id?: string | null;
             /** @enum {string} */
             apply_mode: "auto" | "confirm";
             /** @enum {string} */
@@ -7993,7 +7434,7 @@ export interface components {
              * @description Reference kind.
              * @enum {string}
              */
-            kind: "codeset" | "diagram_set" | "document" | "writing_paradigm" | "symbol" | "file";
+            kind: "codeset" | "diagram_set" | "document" | "symbol" | "file";
             id: string;
             label?: string;
         };
@@ -11556,101 +10997,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    getDocumentTemplateBinding: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 绑定状态 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocCollectionTemplateBindingResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    setDocumentTemplateBinding: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["DocCollectionTemplateBindingRequest"];
-            };
-        };
-        responses: {
-            /** @description 绑定后的状态 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocCollectionTemplateBindingResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            /** @description 模板绑定冲突 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    upgradeDocumentTemplateBinding: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 升级后的绑定状态 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocCollectionTemplateBindingResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            /** @description 模板绑定冲突 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
         };
     };
     runDocumentExtraction: {
@@ -16756,61 +16102,6 @@ export interface operations {
             };
         };
     };
-    createTemplateFromDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Document ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateTemplateFromDraftRequest"];
-            };
-        };
-        responses: {
-            /** @description Template created from draft */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreateTemplateFromDraftResponse"];
-                };
-            };
-            /** @description Invalid request body, document ID, revision ID, or empty generalized body */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Document or revision not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     listDraftCollaborators: {
         parameters: {
             query?: never;
@@ -17133,33 +16424,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    listDocCreationSourceDocuments: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List of source documents */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListSourceDocumentsResponse"];
-                };
             };
             /** @description Unauthorized */
             401: {
@@ -18183,575 +17447,6 @@ export interface operations {
             };
             /** @description Web snapshot not found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    listDocCreationTemplates: {
-        parameters: {
-            query?: {
-                /** @description Optional fuzzy search over template name */
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List of template versions */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListTemplatesResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    listDocCreationParadigms: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List of paradigms */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListParadigmsResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    createDocCreationParadigm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateDocCreationParadigmRequest"];
-            };
-        };
-        responses: {
-            /** @description Paradigm created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ParadigmDetailResponse"];
-                };
-            };
-            /** @description Invalid request body, empty name, or invalid paradigm JSON */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    getDocCreationParadigm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Paradigm (document template) ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paradigm found */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ParadigmDetailResponse"];
-                };
-            };
-            /** @description Invalid paradigm ID */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    listParadigmDocuments: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Paradigm (document template) ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List of bound documents */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BoundParadigmDocumentsResponse"];
-                };
-            };
-            /** @description Invalid paradigm ID */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    createParadigmVersion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Paradigm (document template) ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateParadigmVersionRequest"];
-            };
-        };
-        responses: {
-            /** @description Paradigm version created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ParadigmDetailResponse"];
-                };
-            };
-            /** @description Invalid request body, paradigm ID, or invalid paradigm JSON */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    setParadigmDefaultVersion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Paradigm (document template) ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetParadigmDefaultVersionRequest"];
-            };
-        };
-        responses: {
-            /** @description Default version updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ParadigmDetailResponse"];
-                };
-            };
-            /** @description Invalid request body, paradigm ID, or version ID */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm or version not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    publishParadigm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Paradigm (document template) ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paradigm published */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ParadigmDetailResponse"];
-                };
-            };
-            /** @description Invalid paradigm ID, or paradigm has no default version to publish */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    unpublishParadigm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Paradigm (document template) ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paradigm unpublished */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ParadigmDetailResponse"];
-                };
-            };
-            /** @description Invalid paradigm ID */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    archiveParadigm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Paradigm (document template) ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paradigm archived */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid paradigm ID */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    paradigmTurn: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ParadigmTurnRequest"];
-            };
-        };
-        responses: {
-            /** @description Candidate paradigm/markdown generated for this turn */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ParadigmTurnResponse"];
-                };
-            };
-            /** @description Invalid request body, empty message, or invalid mode */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A referenced source document was not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm distiller LLM failed or returned invalid output */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm distiller LLM is unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    distillParadigm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DistillParadigmRequest"];
-            };
-        };
-        responses: {
-            /** @description Paradigm distilled and persisted as a new template/version (source document bindings unchanged) */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DistillParadigmResponse"];
-                };
-            };
-            /** @description Invalid request body, empty/invalid source_document_ids, or invalid target_template_id */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Forbidden (target template not owned) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A source document or target template was not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm distiller LLM failed or returned invalid output */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Paradigm distiller LLM is unavailable */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -347,7 +347,7 @@ function Preview({
     const meta = item.meta ?? {}
     // 缩略图：图集端点把 base64/url 内联到 meta.thumbnail。
     const thumb = meta.thumbnail
-    // 预览正文：document.markdown / writing_paradigm.body_markdown / diagram_set.source。
+    // 预览正文：document.markdown / diagram_set.source 等已归一到 meta.preview/meta.source。
     const body = meta.preview ?? meta.source
     const bodyText = typeof body === 'string' ? body : ''
     const desc = meta.description

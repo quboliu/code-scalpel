@@ -71,18 +71,6 @@ function mapDocumentCandidate(document: {
     }
 }
 
-function mapWritingParadigmCandidate(template: {
-    id: string
-    template_name: string
-    version_no: number
-    body_markdown?: string
-}): CandidateItem {
-    return {
-        id: template.id,
-        name: `${template.template_name} v${template.version_no}`,
-        meta: { preview: template.body_markdown },
-    }
-}
 
 function mapParadigmCandidate(paradigm: Paradigm): CandidateItem {
     return {
@@ -185,13 +173,6 @@ export async function fetchDocumentCandidates(query: CandidateQuery): Promise<Ca
     return { items: (res.documents ?? []).map(mapDocumentCandidate) }
 }
 
-export async function fetchWritingParadigmCandidates(query: CandidateQuery): Promise<CandidateList> {
-    const res = await api.composer.candidatesWritingParadigm({
-        q: query.q,
-        page_size: pageSizeOf(query),
-    })
-    return { items: (res.templates ?? []).map(mapWritingParadigmCandidate) }
-}
 
 /** S4b owner-scoped 新范式列表。API 暂无 q/page，因此客户端搜索后截取。 */
 export async function fetchParadigmCandidates(query: CandidateQuery): Promise<CandidateList> {
@@ -349,9 +330,6 @@ export async function fetchReferenceLabel(kind: ReferenceKind, id: string): Prom
                 break
             case 'document':
                 candidates = await fetchDocumentCandidates(query)
-                break
-            case 'writing_paradigm':
-                candidates = await fetchWritingParadigmCandidates(query)
                 break
             case 'paradigm':
                 candidates = await fetchParadigmCandidates(query)

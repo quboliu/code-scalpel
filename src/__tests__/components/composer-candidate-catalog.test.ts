@@ -9,7 +9,6 @@ import {
     fetchProjectFileCandidates,
     fetchProjectSymbolCandidates,
     fetchReferenceLabel,
-    fetchWritingParadigmCandidates,
 } from '@/components/composer/candidateCatalog'
 import { api } from '@/lib/api'
 
@@ -19,7 +18,6 @@ vi.mock('@/lib/api', () => ({
             candidatesCodeset: vi.fn(),
             candidatesDiagramSet: vi.fn(),
             candidatesDocument: vi.fn(),
-            candidatesWritingParadigm: vi.fn(),
             candidatesSymbol: vi.fn(),
             candidatesFile: vi.fn(),
         },
@@ -46,10 +44,6 @@ describe('composer candidate catalog', () => {
             documents: [{ id: 'd1', title: '目标文档', markdown: '# Goal', word_count: 120 }],
             total: 1,
         } as any)
-        vi.mocked(api.composer.candidatesWritingParadigm).mockResolvedValue({
-            templates: [{ id: 'tpl-v1', template_name: '架构反思', version_no: 3, body_markdown: '# 模板' }],
-            total: 1,
-        } as any)
 
         await expect(fetchCodesetCandidates({ q: 'code', pageSize: 9 })).resolves.toEqual({
             items: [
@@ -62,9 +56,6 @@ describe('composer candidate catalog', () => {
         })
         await expect(fetchDocumentCandidates({ q: '目标' })).resolves.toEqual({
             items: [{ id: 'd1', name: '目标文档', meta: { preview: '# Goal', count: 120 } }],
-        })
-        await expect(fetchWritingParadigmCandidates({ q: '架构' })).resolves.toEqual({
-            items: [{ id: 'tpl-v1', name: '架构反思 v3', meta: { preview: '# 模板' } }],
         })
 
         expect(api.composer.candidatesCodeset).toHaveBeenCalledWith({ q: 'code', page_size: 9 })
@@ -193,10 +184,6 @@ describe('composer candidate catalog', () => {
             ],
             total: 1,
         } as any)
-        vi.mocked(api.composer.candidatesWritingParadigm).mockResolvedValue({
-            templates: [{ id: 'tpl-v2', template_name: '复盘', version_no: 2, body_markdown: '# 复盘' }],
-            total: 1,
-        } as any)
 
         await expect(fetchMyMarkdownFileCandidates({ q: 'goal', pageSize: 3 })).resolves.toEqual({
             items: [
@@ -213,7 +200,6 @@ describe('composer candidate catalog', () => {
             ],
         })
         await expect(fetchReferenceLabel('file', 'file-1')).resolves.toBe('GOAL.md')
-        await expect(fetchReferenceLabel('writing_paradigm', 'tpl-v2')).resolves.toBe('复盘 v2')
         await expect(fetchReferenceLabel('symbol', 'sym-1')).resolves.toBeNull()
 
         expect(api.space.listMyFiles).toHaveBeenCalledWith({ kinds: 'markdown', q: 'goal', page_size: 3 })

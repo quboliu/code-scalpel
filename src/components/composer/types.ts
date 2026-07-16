@@ -12,7 +12,6 @@ import type { ReactNode } from 'react'
  *  - codeset           → Project (整个仓库；后端走检索句柄而非 inline)
  *  - diagram_set       → DiagramSet（图集）
  *  - document          → Document（文档 / 用户口语「文章」）
- *  - writing_paradigm  → DocumentTemplate（写作范式 / 「模板」）
  *  - symbol            → 某 codeset 内的代码符号（函数/类型/…，来自 graph catalog）
  *  - file              → 某 codeset 内的文件（来自 files/tree）
  *
@@ -25,7 +24,6 @@ export type LegacyReferenceKind =
     | 'codeset'
     | 'diagram_set'
     | 'document'
-    | 'writing_paradigm'
     | 'symbol'
     | 'file'
 
@@ -101,7 +99,7 @@ export interface CandidateItem {
         //    字段塞入，零额外 detail API；预览栏按 kind 选择性渲染）。 ──
         /** 缩略图 base64 / url（diagram_set）。 */
         thumbnail?: string
-        /** markdown / body 摘要正文（document / writing_paradigm）。 */
+        /** markdown / body 摘要正文（document）。 */
         preview?: string
         /** 源码片段（diagram_set 的 source）。 */
         source?: string

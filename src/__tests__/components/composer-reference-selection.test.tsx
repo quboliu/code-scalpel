@@ -16,7 +16,7 @@ const existingReferences: ComposerReference[] = [
 
 const candidates: GroupedCandidate[] = [
     {
-        kind: 'writing_paradigm',
+        kind: 'document',
         item: { id: 'template-v1', name: '技术设计文档 v1' },
     },
 ]
@@ -63,7 +63,7 @@ function Probe({
 describe('composer reference selection', () => {
     it('maps a grouped candidate into a structured composer reference', () => {
         expect(candidateToComposerReference(candidates[0])).toEqual({
-            kind: 'writing_paradigm',
+            kind: 'document',
             id: 'template-v1',
             label: '技术设计文档 v1',
         })
@@ -71,14 +71,14 @@ describe('composer reference selection', () => {
 
     it('appends a new reference while preserving existing references', () => {
         const next = appendComposerReference(existingReferences, {
-            kind: 'writing_paradigm',
+            kind: 'document',
             id: 'template-v1',
             label: '技术设计文档 v1',
         })
 
         expect(next).toEqual([
             ...existingReferences,
-            { kind: 'writing_paradigm', id: 'template-v1', label: '技术设计文档 v1' },
+            { kind: 'document', id: 'template-v1', label: '技术设计文档 v1' },
         ])
     })
 
@@ -152,7 +152,7 @@ describe('composer reference selection', () => {
 
         expect(onReferencesChange).toHaveBeenCalledWith([
             ...existingReferences,
-            { kind: 'writing_paradigm', id: 'template-v1', label: '技术设计文档 v1' },
+            { kind: 'document', id: 'template-v1', label: '技术设计文档 v1' },
         ])
         expect(onAfterConfirm).toHaveBeenCalledTimes(1)
     })

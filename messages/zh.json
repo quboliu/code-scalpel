@@ -159,7 +159,6 @@
     "article": "文章",
     "backendError": "无法连接后端。",
     "boundCodesets": "绑定的代码集",
-    "boundParadigm": "绑定的文章范式",
     "cannotReadFile": "无法读取该文件内容。",
     "clearAll": "全部清除",
     "clearFilters": "清除筛选",
@@ -181,7 +180,6 @@
     "noContent": "这篇文章还没有正文。",
     "noMatch": "没有匹配的文章。",
     "pageTitle": "文章",
-    "paradigmLabel": "范式",
     "pinned": "置顶",
     "readonlyEditorComing": "只读预览 · 编辑器即将上线",
     "retry": "重试",
@@ -1205,8 +1203,7 @@
       "document": "文档",
       "file": "文件",
       "symbol": "符号",
-      "paradigm": "范式",
-      "writing_paradigm": "写作范式"
+      "paradigm": "范式"
     },
     "loading": "加载中…",
     "reference": {
@@ -2808,119 +2805,6 @@
     "uploading": "正在上传归档..."
   },
   "workbench": {
-    "doc": {
-      "canvas": {
-        "addToChat": "＋ 加入对话 ⌘L",
-        "loadingDiff": "加载 diff…",
-        "loadingEditor": "加载编辑器…",
-        "reviewing": "评审改动中（当前 ↔ 提案）"
-      },
-      "chat": {
-        "docChanged": "文档已变化，请重新生成提案",
-        "generated": "已生成提案",
-        "generating": "正在生成提案…",
-        "staleAfterGen": "提案已失效（文档可能已变化），请重新生成",
-        "staleProposal": "提案已失效，请重新生成",
-        "wrongDoc": "提案属于其它文档，已忽略"
-      },
-      "cmd": {
-        "clear": "新对话"
-      },
-      "context": {
-        "diagrams": "图集",
-        "empty": "（无）",
-        "loadFailed": "加载失败：",
-        "loading": "加载上下文…",
-        "projects": "项目（取证）",
-        "templates": "模板（定结构）",
-        "title": "上下文"
-      },
-      "placeholder": "文档生成能力正在开发中",
-      "publish": {
-        "close": "关闭",
-        "done": "已导出到项目",
-        "loadingProjects": "加载项目…",
-        "noProjects": "暂无项目",
-        "overwrite": "覆盖同路径",
-        "path": "路径",
-        "project": "目标项目",
-        "submit": "导出",
-        "title": "导出到项目",
-        "visPrivate": "仅自己可见",
-        "visProject": "项目可见",
-        "visibility": "可见性"
-      },
-      "rail": {
-        "accept": "采纳",
-        "applied": "已采纳，文档已更新",
-        "clearQuote": "移除引用",
-        "composerPlaceholder": "描述你想创作或修改的内容…（Enter 发送，Shift+Enter 换行）",
-        "conflictedFallback": "提案已失效，请重新生成",
-        "emptyHint": "例如「为这个文档写一段项目简介」",
-        "emptyTitle": "描述你想创作或修改的内容",
-        "genFailed": "生成失败：",
-        "loadingProcess": "加载过程…",
-        "noDocSelected": "尚未选择文档，无法创作",
-        "pendingReview": "请先在文档中采纳或拒绝当前提案",
-        "processLoadFailed": "过程加载失败",
-        "processing": "处理中…",
-        "quotePrefix": "针对以下选中内容：",
-        "reject": "拒绝",
-        "rejected": "已拒绝该提案",
-        "title": "AI 创作助手",
-        "viewProcess": "查看过程"
-      },
-      "revisions": {
-        "change": {
-          "agent_auto_apply": "Agent 自动应用",
-          "agent_suggestion": "Agent 建议",
-          "initial": "初始",
-          "manual": "手动",
-          "restore": "恢复"
-        },
-        "close": "关闭版本历史",
-        "emptyHint": "编辑和 Agent 改动会显示在这里。",
-        "emptyTitle": "暂无版本",
-        "fork": "另存副本",
-        "forkDone": "已另存为新草稿",
-        "forking": "另存中",
-        "latestFirst": "最新版本显示在最上方",
-        "loadFailed": "版本加载失败",
-        "loading": "加载版本中…",
-        "recover": "恢复",
-        "recovering": "恢复中",
-        "retry": "重试",
-        "summaryFallback": "无摘要",
-        "title": "版本历史"
-      },
-      "save": {
-        "loadFailed": "加载失败：",
-        "loadingDoc": "加载文档…",
-        "newDoc": "新建文档",
-        "noDocs": "还没有文档",
-        "saveFailed": "保存失败",
-        "saved": "已保存",
-        "saving": "保存中",
-        "untitled": "未命名文档"
-      },
-      "shell": {
-        "aiAssistant": "AI 助手",
-        "collaborate": "协作 / 分享",
-        "exportToSpace": "导出到项目",
-        "newDoc": "新建文档",
-        "noDocs": "暂无文档",
-        "publish": "导出到项目",
-        "untitled": "未命名文档",
-        "versionHistory": "版本历史"
-      },
-      "trace": {
-        "collapse": "收起",
-        "empty": "（无过程记录）",
-        "expand": "展开",
-        "input": "输入",
-        "output": "输出"
-      }
-    },
     "draw": {
       "cmd": {
         "clear": "清空对话",

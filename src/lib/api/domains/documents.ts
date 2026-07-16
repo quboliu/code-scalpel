@@ -1,5 +1,5 @@
 import { fetchApi } from '../_client'
-import type { DocumentExtractionWorkflow, DocumentItem, DocumentParadigmBinding, DocumentPreviewMetadata, DocumentPublishState } from '../types'
+import type { DocumentExtractionWorkflow, DocumentItem, DocumentPreviewMetadata, DocumentPublishState } from '../types'
 
 export const documentsApi = {
     get: (id: string) => fetchApi<DocumentItem>(`/documents/${id}`),
@@ -69,17 +69,4 @@ export const documentsApi = {
             method: 'POST',
         }),
 
-    getTemplateBinding: (id: string) =>
-        fetchApi<DocumentParadigmBinding>(`/documents/${id}/template`),
-
-    setTemplateBinding: (id: string, versionId: string | null) =>
-        fetchApi<DocumentParadigmBinding>(`/documents/${id}/template`, {
-            method: 'PUT',
-            body: JSON.stringify({ template_version_id: versionId }),
-        }),
-
-    upgradeTemplateBinding: (id: string) =>
-        fetchApi<DocumentParadigmBinding>(`/documents/${id}/template/upgrade`, {
-            method: 'POST',
-        }),
 }

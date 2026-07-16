@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { AtSign, BookOpen, Code2, FileText, GitBranch, Layers3, Package, PenTool, Sparkles } from 'lucide-react'
+import { AtSign, BookOpen, Code2, FileText, GitBranch, Layers3, Package, Sparkles } from 'lucide-react'
 import type { GraphEngine } from '@/components/graph-renderer'
 import type { CandidateItem, ReferenceKind, ReferenceKindConfig } from './types'
 
@@ -21,7 +21,6 @@ const REFERENCE_KIND_DESCRIPTIONS: Record<ReferenceKind, string> = {
     codeset: 'Project context',
     diagram_set: 'Rendered diagram',
     document: 'Markdown source',
-    writing_paradigm: 'Writing pattern',
     file: 'Repository file',
     symbol: 'Code symbol',
     paradigm: 'Paradigm reference',
@@ -34,8 +33,6 @@ const REFERENCE_KIND_TONES: Record<ReferenceKind, string> = {
         'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/30 dark:text-amber-300',
     document:
         'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-700/40 dark:bg-emerald-950/30 dark:text-emerald-300',
-    writing_paradigm:
-        'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-700/40 dark:bg-violet-950/30 dark:text-violet-300',
     symbol:
         'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-700/40 dark:bg-rose-950/30 dark:text-rose-300',
     file:
@@ -91,8 +88,6 @@ export function referenceKindFallbackIcon(kind: ReferenceKind, className = 'h-4 
             return <GitBranch className={className} />
         case 'document':
             return <BookOpen className={className} />
-        case 'writing_paradigm':
-            return <PenTool className={className} />
         case 'file':
             return <FileText className={className} />
         case 'symbol':
