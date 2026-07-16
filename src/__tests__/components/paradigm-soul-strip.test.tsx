@@ -166,7 +166,8 @@ describe('ParadigmSoulStrip', () => {
         const { container } = renderStrip()
 
         expect(await screen.findByRole('button', { name: /证据先行的工程叙事.*v3/ })).toBeTruthy()
-        expect(screen.getByText('系统')).toBeTruthy()
+        // 2026-07-16 高级感重塑：chip 内出身从文字徽章改为彩点（data-origin），文字仅在抽屉头展示。
+        expect(container.querySelector('.cs-paradigm-dot[data-origin="system"]')).toBeTruthy()
         const extract = screen.getByRole('link', { name: '＋提取' }) as HTMLAnchorElement
         expect(extract.href).toContain('/paradigms/draft?assets=')
         expect(container.querySelector('[data-state="ready"]')).toBeTruthy()

@@ -9,15 +9,18 @@ export function ParadigmMarkdown({
     headingIdPrefix,
     compact = false,
     className,
+    dedupeTitle,
 }: {
     markdown: string
     headingIdPrefix: string
     compact?: boolean
     className?: string
+    /** 传入页头标题：正文首个同名 H1 会被剥离，消除双重大标题。 */
+    dedupeTitle?: string
 }) {
     return (
         <MarkdownView
-            markdown={paradigmMarkdownForDisplay(markdown)}
+            markdown={paradigmMarkdownForDisplay(markdown, { dedupeTitle })}
             headingAnchors
             headingIdPrefix={headingIdPrefix}
             compact={compact}

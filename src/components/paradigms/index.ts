@@ -1,5 +1,9 @@
 export { ParadigmMarkdown } from './ParadigmMarkdown'
+export { ParadigmGlyph } from './ParadigmGlyph'
+export { ParadigmKindBadge, PARADIGM_KIND_ICONS } from './ParadigmKindBadge'
 export { ParadigmOriginBadge } from './ParadigmOriginBadge'
+export { ParadigmOriginFilter } from './ParadigmOriginFilter'
+export type { ParadigmOriginFilterValue } from './ParadigmOriginFilter'
 export { ParadigmSoulStrip } from './ParadigmSoulStrip'
 export { ParadigmShelfCard, ParadigmShelfCardContent } from './ParadigmShelfCard'
 export type { ParadigmShelfCardItem } from './ParadigmShelfCard'
@@ -9,6 +13,7 @@ export {
     currentParadigmVersionNo,
     instanceListHref,
     normalizeParadigmEvidenceLinks,
+    PARADIGM_CARD_CLASS,
     paradigmAssetHref,
     paradigmMarkdownForDisplay,
     paradigmSpaceHref,

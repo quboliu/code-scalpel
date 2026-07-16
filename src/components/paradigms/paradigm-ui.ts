@@ -2,14 +2,11 @@ import type {
     Paradigm,
     ParadigmAssetKind,
     ParadigmFrozenVersion,
-    ParadigmOrigin,
 } from '@/lib/api'
 
-export const PARADIGM_ORIGIN_CLASSES: Record<ParadigmOrigin, string> = {
-    system: 'border-transparent bg-blue-50 text-blue-700',
-    user: 'border-transparent bg-emerald-50 text-emerald-700',
-    fusion: 'border-transparent bg-amber-50 text-amber-700',
-}
+/** 货架卡与空间卡共用的卡壳：静息微影 + 顶端渐变发丝线 + hover 提升。 */
+export const PARADIGM_CARD_CLASS =
+    'cs-paradigm-hairline group relative flex min-h-[178px] w-full flex-col rounded-2xl border border-gray-200/80 bg-white p-4 text-left shadow-[0_1px_2px_rgb(16,24,40,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200/70 hover:shadow-[0_12px_32px_-12px_rgb(37,99,235,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cs-accent)]/30 dark:border-gray-800 dark:bg-gray-950'
 
 /**
  * The identity row owns the live body while the versions endpoint contains
@@ -39,8 +36,21 @@ export function normalizeParadigmEvidenceLinks(markdown: string): string {
     return markdown.replace(/(\]\()\/documents\//g, '$1/doc-collections/')
 }
 
-export function paradigmMarkdownForDisplay(markdown: string): string {
-    return normalizeParadigmEvidenceLinks(stripParadigmFrontMatter(markdown))
+/**
+ * 抽取管道产出的正文以 `# 标题` 开头，与页头/抽屉头的标题重复。
+ * 仅当首个 H1 与标题 trim 全等时剥离，防误伤真实章节结构。
+ */
+export function stripLeadingTitleHeading(markdown: string, title?: string): string {
+    if (!title) return markdown
+    const match = markdown.match(/^\s*#\s+(.+?)\s*\r?\n/)
+    if (!match || match[1].trim() !== title.trim()) return markdown
+    return markdown.slice(match[0].length).replace(/^\s*\r?\n/, '')
+}
+
+export function paradigmMarkdownForDisplay(markdown: string, options?: { dedupeTitle?: string }): string {
+    return normalizeParadigmEvidenceLinks(
+        stripLeadingTitleHeading(stripParadigmFrontMatter(markdown), options?.dedupeTitle),
+    )
 }
 
 export function paradigmAssetHref(kind: ParadigmAssetKind, id: string): string {

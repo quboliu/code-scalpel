@@ -4,7 +4,10 @@ import Link from 'next/link'
 import type { Paradigm } from '@/lib/api'
 import type { Locale } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
+import { ParadigmGlyph } from './ParadigmGlyph'
+import { ParadigmKindBadge } from './ParadigmKindBadge'
 import { ParadigmOriginBadge } from './ParadigmOriginBadge'
+import { PARADIGM_CARD_CLASS } from './paradigm-ui'
 
 export type ParadigmShelfCardItem = {
     paradigm: Paradigm
@@ -23,8 +26,6 @@ type Props = {
     selected?: boolean
 }
 
-const cardClassName = 'group flex min-h-[178px] w-full flex-col rounded-xl border border-gray-200 bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_5px_18px_rgb(37_99_235/0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cs-accent)]/30 dark:border-gray-800 dark:bg-gray-950'
-
 export function ParadigmShelfCard({ item, locale, t, onSelect, selectAriaLabel, selected = false }: Props) {
     const { paradigm } = item
     const ariaLabel = t('paradigms.shelf.open', { title: paradigm.title })
@@ -36,14 +37,14 @@ export function ParadigmShelfCard({ item, locale, t, onSelect, selectAriaLabel, 
                 type="button"
                 onClick={onSelect}
                 aria-label={selectAriaLabel ?? ariaLabel}
-                className={`${cardClassName} ${selected ? 'ring-2 ring-[var(--cs-accent)] ring-offset-2' : ''}`}
+                className={`${PARADIGM_CARD_CLASS} ${selected ? 'ring-2 ring-[var(--cs-accent)] ring-offset-2' : ''}`}
             >
                 {content}
             </button>
         )
     }
     return (
-        <Link href={`/paradigms/${paradigm.id}`} aria-label={ariaLabel} className={cardClassName}>
+        <Link href={`/paradigms/${paradigm.id}`} aria-label={ariaLabel} className={PARADIGM_CARD_CLASS}>
             {content}
         </Link>
     )
@@ -54,15 +55,20 @@ export function ParadigmShelfCardContent({ item, locale, t }: Omit<Props, 'onSel
     const { paradigm, linkCount, currentVersionNo } = item
     return (
         <>
-            <div className="flex min-w-0 items-center gap-2">
-                <span className="rounded-md bg-[var(--cs-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--cs-accent-text)]">
-                    {t(`paradigms.targetKind.${paradigm.target_kind}`)}
-                </span>
+            <div className="flex min-w-0 items-center gap-1.5">
+                <ParadigmKindBadge kind={paradigm.target_kind} />
                 <ParadigmOriginBadge origin={paradigm.origin} />
+                <time
+                    className="ml-auto shrink-0 text-[10.5px] text-gray-400"
+                    dateTime={paradigm.updated_at}
+                    title={formatDate(paradigm.updated_at, locale)}
+                >
+                    {formatDate(paradigm.updated_at, locale)}
+                </time>
             </div>
 
-            <h2 className="mt-3 line-clamp-2 text-[15px] font-semibold leading-5 text-gray-950 transition-colors group-hover:text-[var(--cs-accent-text)] dark:text-gray-100">
-                <span className="mr-1.5 text-[var(--cs-accent)]">✦</span>
+            <h2 className="mt-3 line-clamp-2 text-[15px] font-semibold leading-5 tracking-[-0.01em] text-gray-950 transition-colors group-hover:text-[var(--cs-accent-text)] dark:text-gray-100">
+                <ParadigmGlyph className="mr-1.5" />
                 {paradigm.title}
             </h2>
             {paradigm.summary ? (
@@ -71,12 +77,15 @@ export function ParadigmShelfCardContent({ item, locale, t }: Omit<Props, 'onSel
                 </p>
             ) : null}
 
-            <footer className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-gray-100 pt-3 text-[11px] text-gray-400 dark:border-gray-800">
-                {linkCount != null ? <span>{t('paradigms.shelf.linkCount', { count: linkCount })}</span> : null}
-                {currentVersionNo != null ? <span>{t('paradigms.shelf.version', { version: currentVersionNo })}</span> : null}
-                <time className="ml-auto" dateTime={paradigm.updated_at} title={formatDate(paradigm.updated_at, locale)}>
-                    {formatDate(paradigm.updated_at, locale)}
-                </time>
+            <footer className="mt-auto flex items-center gap-2.5 border-t border-gray-100 pt-3 text-[11px] text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                {linkCount != null ? (
+                    <span className="tabular-nums">{t('paradigms.shelf.linkCount', { count: linkCount })}</span>
+                ) : null}
+                {currentVersionNo != null ? (
+                    <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                        {t('paradigms.shelf.version', { version: currentVersionNo })}
+                    </span>
+                ) : null}
             </footer>
         </>
     )

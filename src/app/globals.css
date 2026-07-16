@@ -24,6 +24,11 @@
     --cs-accent: #2563eb;
     --cs-accent-soft: #eff6ff;
     --cs-accent-text: #1d4ed8;
+    /* ── 范式（Paradigm）视觉身份：蓝→紫渐变，贯穿 ✦/徽章/卡片/灵魂条 ── */
+    --cs-paradigm-from: #2563eb;
+    --cs-paradigm-to: #7c3aed;
+    --cs-paradigm-gradient: linear-gradient(120deg, var(--cs-paradigm-from), var(--cs-paradigm-to));
+    --cs-paradigm-soft: #f4f4ff;
     --cm-fg: #1f2937;
     --cm-comment: #6b7280;
     --cm-keyword: #1d4ed8;
@@ -1126,4 +1131,105 @@
   bottom: 0;
   width: 2px;
   background: rgba(234, 179, 8, 0.9);
+}
+
+/* ── 范式（Paradigm）视觉身份工具类（task 202607160213）────────────────
+   ✦ 渐变文字、卡顶发丝线、灵魂条左缘、证据链接徽章。
+   放非 @layer：需要稳定盖过 prose/MarkdownView 的默认链接样式。 */
+.cs-paradigm-mark {
+  background: var(--cs-paradigm-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.cs-paradigm-hairline {
+  position: relative;
+  overflow: hidden;
+}
+.cs-paradigm-hairline::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--cs-paradigm-gradient);
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+.cs-paradigm-hairline:hover::before {
+  opacity: 1;
+}
+
+.cs-paradigm-strip {
+  position: relative;
+}
+.cs-paradigm-strip::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--cs-paradigm-gradient);
+}
+
+.cs-paradigm-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.cs-paradigm-dot[data-origin='system'] {
+  background: var(--cs-paradigm-gradient);
+}
+.cs-paradigm-dot[data-origin='user'] {
+  background: #10b981;
+}
+.cs-paradigm-dot[data-origin='fusion'] {
+  background: #f59e0b;
+}
+
+/* 范式正文里的站内证据链接 → 上标迷你徽章；外链不受影响。 */
+.paradigm-markdown a[href^='/'] {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: 0.18em;
+  margin: 0 0.15em;
+  padding: 0 0.45em;
+  border-radius: 999px;
+  background: var(--cs-paradigm-soft);
+  font-size: 0.72em;
+  font-weight: 600;
+  line-height: 1.7;
+  color: var(--cs-paradigm-from);
+  text-decoration: none;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.paradigm-markdown a[href^='/']::after {
+  content: '↗';
+  margin-left: 0.2em;
+  font-size: 0.9em;
+}
+.paradigm-markdown a[href^='/']:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgb(37 99 235 / 0.25);
+}
+:is(.dark) .paradigm-markdown a[href^='/'] {
+  background: rgb(37 99 235 / 0.15);
+  color: #93c5fd;
+}
+
+/* 范式正文 inline code 中性化：全站 Notion 粉（markdown-font.css #eb5757，特异性 0,3,1 / 0,4,2）
+   与范式蓝紫身份打架；.paradigm-markdown 与 .hf-markdown 同层，组合类稳压其上。 */
+.hf-markdown.paradigm-markdown .markdown-rendered :not(pre) > code {
+  background: #f3f4f6;
+  color: #374151;
+}
+:root.dark .hf-markdown.paradigm-markdown.paradigm-markdown .markdown-rendered :not(pre) > code {
+  background: #1f2937;
+  color: #d1d5db;
 }

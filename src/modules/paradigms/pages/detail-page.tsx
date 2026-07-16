@@ -1,7 +1,7 @@
 'use client'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Download, ExternalLink, FileText, History, Link2, Snowflake } from 'lucide-react'
+import { ArrowLeft, Download, ExternalLink, History, Link2, Snowflake } from 'lucide-react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useEffect, useId, useMemo, useState } from 'react'
@@ -11,6 +11,9 @@ import {
     currentParadigmVersionNo,
     fetchLinkedAssets,
     type LinkedAsset,
+    PARADIGM_KIND_ICONS,
+    ParadigmGlyph,
+    ParadigmKindBadge,
     ParadigmMarkdown,
     ParadigmOriginBadge,
 } from '@/components/paradigms'
@@ -142,26 +145,24 @@ export default function ParadigmDetailPage() {
 
                 <div className="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
                     <article className="min-w-0">
-                        <header className="border-b border-gray-100 pb-5 dark:border-gray-800">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[22px] text-[var(--cs-accent)]">✦</span>
-                                <h1 className="min-w-0 text-2xl font-semibold leading-tight text-gray-950 dark:text-gray-100">
+                        <header className="cs-paradigm-hairline rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:bg-gray-950 dark:ring-gray-800">
+                            <div className="flex flex-wrap items-baseline gap-2.5">
+                                <ParadigmGlyph className="text-[22px]" />
+                                <h1 className="min-w-0 text-[24px] font-semibold leading-tight tracking-tight text-gray-950 dark:text-gray-100">
                                     {paradigm.title}
                                 </h1>
                             </div>
-                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                                <ParadigmKindBadge kind={paradigm.target_kind} />
                                 <ParadigmOriginBadge origin={paradigm.origin} />
-                                <span className="rounded-full bg-[var(--cs-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--cs-accent-text)]">
-                                    {t(`paradigms.targetKind.${paradigm.target_kind}`)}
-                                </span>
                                 {selectedVersion ? (
-                                    <span className="text-[11px] text-gray-400">
+                                    <span className="rounded-full bg-[var(--cs-paradigm-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--cs-accent-text)]">
                                         {t('paradigms.detail.viewingVersion', { version: selectedVersion.version_no })}
                                     </span>
                                 ) : null}
                             </div>
                             {paradigm.summary ? (
-                                <p className="mt-3 max-w-3xl text-sm leading-6 text-gray-500 dark:text-gray-400">{paradigm.summary}</p>
+                                <p className="mt-3.5 max-w-3xl text-[13.5px] leading-6 text-gray-500 dark:text-gray-400">{paradigm.summary}</p>
                             ) : null}
                         </header>
 
@@ -183,13 +184,14 @@ export default function ParadigmDetailPage() {
                                     markdown={displayedMarkdown}
                                     headingIdPrefix={headingIdPrefix}
                                     className="max-w-none"
+                                    dedupeTitle={paradigm.title}
                                 />
                             )}
                         </div>
                     </article>
 
                     <aside className="space-y-4 lg:sticky lg:top-4">
-                        <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-950">
+                        <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:bg-gray-950 dark:ring-gray-800">
                             <h2 className="text-[12px] font-semibold uppercase tracking-wide text-gray-400">
                                 {t('paradigms.detail.metadataTitle')}
                             </h2>
@@ -240,7 +242,7 @@ export default function ParadigmDetailPage() {
                             t={t}
                         />
 
-                        <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-950">
+                        <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:bg-gray-950 dark:ring-gray-800">
                             <h2 className="text-[12px] font-semibold uppercase tracking-wide text-gray-400">
                                 {t('paradigms.detail.actionsTitle')}
                             </h2>
@@ -297,7 +299,7 @@ function BacklinksPanel({
     })).filter((group) => group.assets.length > 0)
 
     return (
-        <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-950">
+        <section className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:bg-gray-950 dark:ring-gray-800">
             <div className="flex items-center gap-2">
                 <Link2 className="h-3.5 w-3.5 text-[var(--cs-accent)]" />
                 <h2 className="text-[12px] font-semibold uppercase tracking-wide text-gray-400">
@@ -314,26 +316,32 @@ function BacklinksPanel({
                 ) : grouped.length === 0 ? (
                     <p className="text-[12px] leading-5 text-gray-400">{t('paradigms.detail.backlinksEmpty')}</p>
                 ) : (
-                    grouped.map((group) => (
-                        <div key={group.kind}>
-                            <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
-                                {t(`paradigms.assetKind.${group.kind}`)}
-                            </h3>
-                            <div className="space-y-1.5">
-                                {group.assets.map((asset) => (
-                                    <Link
-                                        key={asset.link.id}
-                                        href={asset.href}
-                                        className="group flex items-center gap-2 rounded-lg border border-gray-100 px-2.5 py-2 text-[12px] text-gray-700 transition-colors hover:border-blue-100 hover:bg-blue-50/60 hover:text-[var(--cs-accent-text)] dark:border-gray-800 dark:text-gray-200 dark:hover:bg-blue-950/20"
-                                    >
-                                        <FileText className="h-3.5 w-3.5 shrink-0 text-gray-400 group-hover:text-[var(--cs-accent)]" />
-                                        <span className="min-w-0 flex-1 truncate">{asset.title}</span>
-                                        <ExternalLink className="h-3 w-3 shrink-0 text-gray-300" />
-                                    </Link>
-                                ))}
+                    grouped.map((group) => {
+                        const KindIcon = PARADIGM_KIND_ICONS[group.kind]
+                        return (
+                            <div key={group.kind}>
+                                <h3 className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                                    {t(`paradigms.assetKind.${group.kind}`)}
+                                    <span className="rounded-full bg-gray-100 px-1.5 py-px text-[9px] font-semibold tabular-nums text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                                        {group.assets.length}
+                                    </span>
+                                </h3>
+                                <div className="space-y-1.5">
+                                    {group.assets.map((asset) => (
+                                        <Link
+                                            key={asset.link.id}
+                                            href={asset.href}
+                                            className="group flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12px] text-gray-700 ring-1 ring-gray-100 transition-all hover:bg-[var(--cs-paradigm-soft)]/70 hover:text-[var(--cs-accent-text)] hover:ring-blue-200/60 dark:text-gray-200 dark:ring-gray-800 dark:hover:bg-blue-950/20"
+                                        >
+                                            <KindIcon className="h-3.5 w-3.5 shrink-0 text-gray-400 transition-colors group-hover:text-[var(--cs-accent)]" />
+                                            <span className="min-w-0 flex-1 truncate font-medium">{asset.title}</span>
+                                            <ExternalLink className="h-3 w-3 shrink-0 text-gray-300 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--cs-accent)]" />
+                                        </Link>
+                                    ))}
+                                </div>
                             </div>
-                        </div>
-                    ))
+                        )
+                    })
                 )}
             </div>
         </section>

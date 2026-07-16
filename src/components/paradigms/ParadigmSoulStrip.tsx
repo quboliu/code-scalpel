@@ -18,6 +18,7 @@ import {
 } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { ParadigmGlyph } from './ParadigmGlyph'
 import { ParadigmMarkdown } from './ParadigmMarkdown'
 import { ParadigmOriginBadge } from './ParadigmOriginBadge'
 import {
@@ -112,7 +113,7 @@ function ParadigmDrawer({
     onClose: () => void
 }) {
     const { t } = useI18n()
-    const markdown = paradigmMarkdownForDisplay(item.paradigm.body_markdown)
+    const markdown = paradigmMarkdownForDisplay(item.paradigm.body_markdown, { dedupeTitle: item.paradigm.title })
     const sections = useMemo(
         () => primarySections(extractMarkdownHeadings(markdown, headingIdPrefix)),
         [headingIdPrefix, markdown],
@@ -128,13 +129,14 @@ function ParadigmDrawer({
             id={drawerId}
             role="region"
             aria-label={`${item.paradigm.title} v${item.versionNo}`}
-            className="mt-3 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-[0_12px_36px_rgba(17,24,39,0.13)]"
+            className="cs-paradigm-hairline mt-3 overflow-hidden rounded-2xl bg-white shadow-[0_12px_36px_rgba(17,24,39,0.13)] ring-1 ring-gray-200/80"
             data-testid="paradigm-soul-drawer"
         >
-            <div className="flex min-w-0 items-center gap-2 border-b border-gray-100 bg-gray-50 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2 border-b border-gray-100 bg-white px-4 py-3">
+                <ParadigmGlyph className="text-[14px]" />
+                <strong className="min-w-0 truncate text-[13px] font-semibold tracking-[-0.01em] text-gray-950">{item.paradigm.title}</strong>
                 <ParadigmOriginBadge origin={item.paradigm.origin} />
-                <strong className="min-w-0 truncate text-[13px] text-gray-950">{item.paradigm.title}</strong>
-                <span className="shrink-0 text-[11px] text-gray-400">v{item.versionNo}</span>
+                <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-gray-500">v{item.versionNo}</span>
                 <button
                     type="button"
                     onClick={onClose}
@@ -158,8 +160,8 @@ function ParadigmDrawer({
                                 href={`#${section.id}`}
                                 onClick={(event) => jumpToSection(event, section.id)}
                                 className={cn(
-                                    'block shrink-0 rounded-md px-2.5 py-1.5 text-[12px] text-gray-500 transition hover:bg-white hover:text-gray-900',
-                                    index === 0 && 'bg-white font-semibold text-gray-950 shadow-sm',
+                                    'relative block shrink-0 rounded-md px-2.5 py-1.5 text-[12px] text-gray-500 transition hover:bg-white hover:text-gray-900',
+                                    index === 0 && 'cs-paradigm-strip bg-white pl-3.5 font-semibold text-gray-950 shadow-sm',
                                 )}
                             >
                                 {section.text}
@@ -175,10 +177,11 @@ function ParadigmDrawer({
                 <div className="min-w-0 p-4 md:max-h-[min(62vh,620px)] md:overflow-y-auto">
                     {markdown.trim() ? (
                         <ParadigmMarkdown
-                            markdown={markdown}
+                            markdown={item.paradigm.body_markdown}
                             headingIdPrefix={headingIdPrefix}
                             compact
                             className="text-[13px]"
+                            dedupeTitle={item.paradigm.title}
                         />
                     ) : (
                         <p className="text-sm text-gray-500">
@@ -271,12 +274,14 @@ export function ParadigmSoulStrip({
             <div
                 className={cn(
                     'flex min-w-0 flex-wrap items-center gap-2',
-                    !compact && 'rounded-[999px] border border-blue-200 bg-[#fbfdff] px-3 py-2',
+                    compact
+                        ? 'cs-paradigm-strip pl-3'
+                        : 'cs-paradigm-strip rounded-xl bg-gradient-to-r from-[var(--cs-paradigm-soft)]/70 via-white to-white py-2 pl-4 pr-3 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80',
                 )}
             >
                 {loading ? (
                     <>
-                        <span className="shrink-0 text-[11px] font-bold tracking-wide text-[var(--cs-accent-text)]">
+                        <span className="cs-paradigm-mark shrink-0 text-[11px] font-bold tracking-wide">
                             {t('paradigms.soulStrip.label')}
                         </span>
                         <Skeleton className="h-7 w-24 rounded-full motion-reduce:animate-none" />
@@ -289,7 +294,7 @@ export function ParadigmSoulStrip({
                     </>
                 ) : failed ? (
                     <>
-                        <span className="shrink-0 text-[11px] font-bold tracking-wide text-[var(--cs-accent-text)]">
+                        <span className="cs-paradigm-mark shrink-0 text-[11px] font-bold tracking-wide">
                             {t('paradigms.soulStrip.label')}
                         </span>
                         <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] text-red-600">
@@ -309,7 +314,7 @@ export function ParadigmSoulStrip({
                     </>
                 ) : (
                     <>
-                        <span className="shrink-0 pl-0.5 text-[11px] font-bold tracking-wide text-[var(--cs-accent-text)]">
+                        <span className="cs-paradigm-mark shrink-0 pl-0.5 text-[11px] font-bold tracking-wide">
                             {t('paradigms.soulStrip.label')}
                         </span>
                         {query.data?.items.map((item) => {
@@ -320,17 +325,17 @@ export function ParadigmSoulStrip({
                                     type="button"
                                     onClick={() => setSelectedId(active ? null : item.paradigm.id)}
                                     className={cn(
-                                        'inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border bg-white px-2.5 text-[12px] font-semibold text-gray-900 transition hover:border-[var(--cs-accent)] hover:shadow-[0_0_0_3px_var(--cs-accent-soft)]',
+                                        'inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-white px-2.5 text-[12px] font-semibold text-gray-800 shadow-[0_1px_2px_rgb(16,24,40,0.06)] ring-1 transition-all hover:-translate-y-px hover:shadow-[0_3px_10px_rgb(37,99,235,0.16)] hover:ring-[var(--cs-paradigm-from)]/40',
                                         active
-                                            ? 'border-[var(--cs-accent)] shadow-[0_0_0_3px_var(--cs-accent-soft)]'
-                                            : 'border-gray-200',
+                                            ? '-translate-y-px shadow-[0_3px_10px_rgb(37,99,235,0.18)] ring-[var(--cs-paradigm-from)]/50'
+                                            : 'ring-gray-200',
                                     )}
                                     aria-expanded={active}
                                     aria-controls={drawerId}
                                 >
-                                    <ParadigmOriginBadge origin={item.paradigm.origin} className="px-1.5 py-0 text-[9px]" />
+                                    <span className="cs-paradigm-dot" data-origin={item.paradigm.origin} />
                                     <span className="truncate">{item.paradigm.title}</span>
-                                    <span className="shrink-0 font-normal text-gray-400">v{item.versionNo}</span>
+                                    <span className="shrink-0 rounded bg-gray-100 px-1 text-[10px] font-semibold tabular-nums text-gray-500">v{item.versionNo}</span>
                                 </button>
                             )
                         })}
