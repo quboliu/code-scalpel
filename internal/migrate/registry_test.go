@@ -45,12 +45,12 @@ func TestParadigmMigrationsRegisteredAfterExistingChain(t *testing.T) {
 	if len(migrations) < 2 {
 		t.Fatalf("AllMigrations returned %d migrations, want at least 2", len(migrations))
 	}
-	// 收编链尾：0136 图范式 drop → 0137 写作范式汲取迁移（202607160953）。
-	if got := migrations[len(migrations)-2].ID; got != "0136_drop_diagram_paradigm" {
-		t.Fatalf("penultimate migration = %q, want 0136_drop_diagram_paradigm", got)
+	// 收编链尾：0137 写作范式汲取迁移 → 0138 阶段 B drop（202607160953）。
+	if got := migrations[len(migrations)-2].ID; got != "0137_migrate_writing_paradigms" {
+		t.Fatalf("penultimate migration = %q, want 0137_migrate_writing_paradigms", got)
 	}
-	if got := migrations[len(migrations)-1].ID; got != "0137_migrate_writing_paradigms" {
-		t.Fatalf("last migration = %q, want 0137_migrate_writing_paradigms", got)
+	if got := migrations[len(migrations)-1].ID; got != "0138_drop_writing_paradigm" {
+		t.Fatalf("last migration = %q, want 0138_drop_writing_paradigm", got)
 	}
 }
 

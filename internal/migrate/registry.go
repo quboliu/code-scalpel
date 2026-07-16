@@ -113,6 +113,8 @@ func AllMigrations(opts RegistryOptions) []Migration {
 		{ID: "0136_drop_diagram_paradigm", Run: bootstrap.DropDiagramParadigmTables},
 		// task 202607160953：写作范式收编阶段 A·汲取迁移——两份平台章法转统一范式 + distiller skill 退役。
 		{ID: "0137_migrate_writing_paradigms", Run: bootstrap.MigrateWritingParadigms},
+		// task 202607160953 阶段 B：物理删除旧写作范式空表与四个绑定列（阶段 A 部署验证绿后执行）。
+		{ID: "0138_drop_writing_paradigm", Run: bootstrap.DropWritingParadigmTables},
 	}
 }
 
