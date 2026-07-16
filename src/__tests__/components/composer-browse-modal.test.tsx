@@ -97,7 +97,11 @@ describe('BrowseModal diagram preview', () => {
             />,
         )
 
-        expect(await screen.findAllByText('zod')).toHaveLength(2)
+        // 列表项先渲染、预览面板晚一个 effect tick，findAllByText 会在首个匹配时就 resolve，
+        // 长度断言必须放进 waitFor 的重试语义里，否则并发跑测时偶发只见 1 个。
+        await waitFor(() => {
+            expect(screen.getAllByText('zod')).toHaveLength(2)
+        })
         fireEvent.click(screen.getByRole('button', { name: /Diagram set/i }))
 
         await screen.findByText('架构图')
