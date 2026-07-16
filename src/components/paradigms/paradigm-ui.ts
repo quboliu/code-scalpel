@@ -53,3 +53,23 @@ export function paradigmAssetHref(kind: ParadigmAssetKind, id: string): string {
             return `/diagram-sets/${id}`
     }
 }
+
+/** 实例列表页与范式空间页互为镜像；两侧的翻转开关共用这一对映射。 */
+export function instanceListHref(kind: ParadigmAssetKind): string {
+    switch (kind) {
+        case 'codeset':
+            return '/codesets'
+        case 'document':
+            return '/doc-collections'
+        case 'diagram':
+            return '/diagram-sets'
+    }
+}
+
+export function paradigmSpaceHref(kind: ParadigmAssetKind): string {
+    return `/paradigms/${kind}`
+}
+
+export function shortAssetId(id: string): string {
+    return id.length > 12 ? `${id.slice(0, 8)}…` : id
+}

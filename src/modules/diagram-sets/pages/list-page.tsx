@@ -24,6 +24,7 @@ import { api, type SpaceFileItem } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DiagramParadigmWorkspace } from '@/components/diagram-paradigm/DiagramParadigmWorkspace'
+import { ParadigmSpaceFlip } from '@/components/paradigms'
 import { FilterRail } from '@/components/hf/FilterRail'
 import { useDiagramSetsQuery } from './_components/use-diagram-sets-query'
 import { useDiagramSetsFacets } from './_components/use-diagram-sets-filters'
@@ -73,7 +74,7 @@ export default function DiagramSetsPage() {
             ? String(total)
             : `${sortedItems.length} / ${total}`
     const headerAction = (
-        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{selectionMode ? (zh ? '取消' : 'Cancel') : (zh ? '圈选' : 'Select')}</Button><Link href="/studio">
+        <div className="flex gap-2"><ParadigmSpaceFlip kind="diagram" active="instances" /><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{selectionMode ? (zh ? '取消' : 'Cancel') : (zh ? '圈选' : 'Select')}</Button><Link href="/studio">
             <Button size="sm" className="gap-1.5 rounded-full px-3.5">
                 <Plus className="h-3.5 w-3.5" />
                 {zh ? '新建图' : 'New diagram'}

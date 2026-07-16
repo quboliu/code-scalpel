@@ -296,6 +296,17 @@
     "selectionMode": "Select paradigms",
     "fuseSelected": "⇌ Fuse {count} paradigms"
   },
+  "space": {
+    "flipAria": "Switch between instances and paradigms view",
+    "title": "{kind} paradigm space",
+    "subtitle": "Browse {kind} by paradigm — each paradigm carries the instances shaped by it.",
+    "expandLinks": "⇄ Linked instances ({count})",
+    "linksEmpty": "No linked instances yet",
+    "linksError": "Failed to load linked instances. Please try again.",
+    "emptyTitle": "No {kind} paradigms yet",
+    "emptyDescription": "Circle-select instances to distill one, or wait for automatic extraction.",
+    "emptyAction": "Browse {kind}"
+  },
   "canvas": {
     "handmadeTitle": "Selected assets · authoring canvas",
     "selectedAssets": "{count} selected assets → extract a shared paradigm",

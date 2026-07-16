@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { Tag } from '@/components/hf/Tag'
+import { ParadigmSoulStrip } from '@/components/paradigms/ParadigmSoulStrip'
 import { countModules, type SaveStatus, type ViewMode } from './_components/document-detail-model'
 import { DocumentReaderWorkspace } from './_components/document-reader-workspace'
 import { SaveStatusPill, ViewModeSwitch } from './_components/document-header-controls'
@@ -180,6 +181,7 @@ export default function DocumentDetailPage() {
                     {isOwner ? <SaveStatusPill status={saveStatus} locale={locale} /> : null}
                 </>
             }
+            headerStrip={<ParadigmSoulStrip assetKind="document" assetId={documentId} variant="compact" />}
             rightTitle={isOwner ? (locale === 'zh' ? '功能' : 'Tools') : (locale === 'zh' ? '信息' : 'Info')}
             rightMeta={isOwner ? countModules(doc) : (doc.tags || []).length}
             rightRail={

@@ -49,7 +49,8 @@ export function ParadigmShelfCard({ item, locale, t, onSelect, selectAriaLabel, 
     )
 }
 
-function ParadigmShelfCardContent({ item, locale, t }: Omit<Props, 'onSelect' | 'selectAriaLabel'>) {
+/** 货架卡与范式空间卡共用同一份卡面内容，保持两个空间视觉同源。 */
+export function ParadigmShelfCardContent({ item, locale, t }: Omit<Props, 'onSelect' | 'selectAriaLabel'>) {
     const { paradigm, linkCount, currentVersionNo } = item
     return (
         <>

@@ -12,6 +12,10 @@ export const paradigmsModule = defineModule({
                 appRoutes: [
                     'src/app/(dashboard)/paradigms/page.tsx',
                     'src/app/(dashboard)/paradigms/[id]/page.tsx',
+                    // 镜像空间：与实例列表页互为翻转的按类型范式空间（静态段优先于 [id]）。
+                    'src/app/(dashboard)/paradigms/codeset/page.tsx',
+                    'src/app/(dashboard)/paradigms/document/page.tsx',
+                    'src/app/(dashboard)/paradigms/diagram/page.tsx',
                 ],
             },
         ],

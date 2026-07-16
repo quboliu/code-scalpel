@@ -6,7 +6,7 @@ import { AlertCircle, ArrowRight, GitCompareArrows, LibraryBig } from 'lucide-re
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
-import { currentParadigmVersionNo, ParadigmShelfCard } from '@/components/paradigms'
+import { ParadigmShelfCard } from '@/components/paradigms'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -15,33 +15,19 @@ import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import {
     api,
-    type Paradigm,
     type ParadigmListFilters,
     type ParadigmOrigin,
     type ParadigmTargetKind,
 } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
-import type { ParadigmShelfItem } from '../model'
+import { hydrateShelfItem } from '../model'
 
 type TargetKindFilter = 'all' | ParadigmTargetKind
 type OriginFilter = 'all' | ParadigmOrigin
 
 const TARGET_KINDS: ParadigmTargetKind[] = ['codeset', 'document', 'diagram', 'table']
 const ORIGINS: ParadigmOrigin[] = ['system', 'user', 'fusion']
-
-async function hydrateShelfItem(paradigm: Paradigm): Promise<ParadigmShelfItem> {
-    const [versionResponse, linkResponse] = await Promise.all([
-        api.paradigms.listVersions(paradigm.id),
-        api.paradigms.listLinks(paradigm.id),
-    ])
-
-    return {
-        paradigm,
-        linkCount: linkResponse.total,
-        currentVersionNo: currentParadigmVersionNo(paradigm, versionResponse.versions),
-    }
-}
 
 export default function ParadigmShelfPage() {
     const { locale, t } = useI18n()

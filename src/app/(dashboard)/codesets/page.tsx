@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { FolderGit2, Plus, Sparkles } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { ParadigmSpaceFlip } from '@/components/paradigms'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
@@ -52,6 +53,7 @@ function ProjectsPageContent() {
 
     const newProjectButton = (
         <div className="ml-auto flex items-center gap-2">
+        <ParadigmSpaceFlip kind="codeset" active="instances" />
         <Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}>
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.shelf.selectionMode')}
         </Button>

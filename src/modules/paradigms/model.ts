@@ -1,4 +1,7 @@
-import type { Paradigm } from '@/lib/api'
+import { api, type Paradigm } from '@/lib/api'
+import { currentParadigmVersionNo, shortAssetId } from '@/components/paradigms/paradigm-ui'
+
+export { shortAssetId }
 
 export type ParadigmShelfItem = {
     paradigm: Paradigm
@@ -6,8 +9,18 @@ export type ParadigmShelfItem = {
     currentVersionNo: number
 }
 
-export function shortAssetId(id: string): string {
-    return id.length > 12 ? `${id.slice(0, 8)}…` : id
+/** 货架页与范式空间页共用的卡片水合：绑定数 + 当前版本号。 */
+export async function hydrateShelfItem(paradigm: Paradigm): Promise<ParadigmShelfItem> {
+    const [versionResponse, linkResponse] = await Promise.all([
+        api.paradigms.listVersions(paradigm.id),
+        api.paradigms.listLinks(paradigm.id),
+    ])
+
+    return {
+        paradigm,
+        linkCount: linkResponse.total,
+        currentVersionNo: currentParadigmVersionNo(paradigm, versionResponse.versions),
+    }
 }
 
 export function safeMarkdownFileName(title: string): string {

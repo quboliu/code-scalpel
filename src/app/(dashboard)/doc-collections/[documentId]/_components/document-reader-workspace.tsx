@@ -36,6 +36,7 @@ export function DocumentReaderWorkspace({
     onViewModeChange,
     titleNode,
     headerControls,
+    headerStrip,
     rightTitle,
     rightMeta,
     rightRail,
@@ -51,6 +52,8 @@ export function DocumentReaderWorkspace({
     onViewModeChange: (mode: ViewMode) => void
     titleNode: ReactNode
     headerControls: ReactNode
+    /** header 次行的整宽条（如范式灵魂条）；与 diagram 详情页 header 同构。 */
+    headerStrip?: ReactNode
     rightTitle: string
     rightMeta?: string | number
     rightRail: ReactNode
@@ -134,6 +137,7 @@ export function DocumentReaderWorkspace({
                     </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{headerControls}</div>
+                {headerStrip ? <div className="w-full basis-full empty:hidden">{headerStrip}</div> : null}
             </header>
 
             <div

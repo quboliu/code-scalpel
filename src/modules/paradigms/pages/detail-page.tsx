@@ -9,9 +9,10 @@ import { toast } from 'sonner'
 
 import {
     currentParadigmVersionNo,
+    fetchLinkedAssets,
+    type LinkedAsset,
     ParadigmMarkdown,
     ParadigmOriginBadge,
-    paradigmAssetHref,
 } from '@/components/paradigms'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
@@ -20,7 +21,6 @@ import {
     api,
     type Paradigm,
     type ParadigmAssetKind,
-    type ParadigmAssetLink,
     type ParadigmUpdateRequest,
 } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -28,46 +28,9 @@ import { formatDate } from '@/lib/utils'
 
 import { ParadigmEditForm } from '../components/ParadigmEditForm'
 import { ParadigmEditGate } from '../components/ParadigmEditGate'
-import { safeMarkdownFileName, shortAssetId } from '../model'
-
-type LinkedAsset = {
-    link: ParadigmAssetLink
-    title: string
-    href: string
-}
+import { safeMarkdownFileName } from '../model'
 
 const ASSET_KIND_ORDER: ParadigmAssetKind[] = ['codeset', 'document', 'diagram']
-
-async function hydrateLinkedAsset(link: ParadigmAssetLink): Promise<LinkedAsset> {
-    let title = shortAssetId(link.asset_id)
-    try {
-        switch (link.asset_kind) {
-            case 'codeset': {
-                const project = await api.projects.get(link.asset_id)
-                title = project.name || title
-                break
-            }
-            case 'document': {
-                const document = await api.documents.get(link.asset_id)
-                title = document.title || title
-                break
-            }
-            case 'diagram': {
-                const diagram = await api.diagramSets.get(link.asset_id)
-                title = diagram.name || title
-                break
-            }
-        }
-    } catch {
-        // 反链本身仍可导航；资产标题水合失败时诚实退化为短 ID。
-    }
-
-    return {
-        link,
-        title,
-        href: paradigmAssetHref(link.asset_kind, link.asset_id),
-    }
-}
 
 export default function ParadigmDetailPage() {
     const params = useParams<{ id: string }>()
@@ -91,11 +54,7 @@ export default function ParadigmDetailPage() {
     })
     const linkedAssetsQuery = useQuery({
         queryKey: ['paradigms', 'links', paradigmId],
-        queryFn: async () => {
-            const response = await api.paradigms.listLinks(paradigmId)
-            const assets = await Promise.all(response.links.map(hydrateLinkedAsset))
-            return { ...response, assets }
-        },
+        queryFn: () => fetchLinkedAssets(paradigmId),
         enabled: Boolean(paradigmId),
     })
 

@@ -296,6 +296,17 @@
     "selectionMode": "选择范式",
     "fuseSelected": "⇌ 融合 {count} 个范式"
   },
+  "space": {
+    "flipAria": "在实例与范式视图之间切换",
+    "title": "{kind}范式空间",
+    "subtitle": "以范式为主体浏览{kind}——每个范式挂着按它成形的实例。",
+    "expandLinks": "⇄ 绑定实例 ({count})",
+    "linksEmpty": "还没有绑定实例",
+    "linksError": "绑定实例加载失败，请稍后重试。",
+    "emptyTitle": "还没有{kind}的范式",
+    "emptyDescription": "到实例页圈选提炼，或等待系统自动抽取。",
+    "emptyAction": "去逛{kind}"
+  },
   "canvas": {
     "handmadeTitle": "圈选手创 · 创作画布",
     "selectedAssets": "已圈选 {count} 个资产 → 提炼共同范式",
