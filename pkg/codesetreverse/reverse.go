@@ -275,9 +275,16 @@ type paradigmOutput struct {
 }
 
 func (r *Reverse) synthesizeParadigm(ctx context.Context, project Project, docs []reverseDocument) (paradigmOutput, error) {
+	// 跳② 把八件套全文拼进单次 completion。逐份限长，否则大项目（如 doris）拼接后
+	// 超模型上下文窗口，LLM 调用失败（ErrLLMFailed）——与跳① boundedFile 同款纪律。
+	const perDocMaxRunes = 3000
 	var source strings.Builder
 	for _, doc := range docs {
-		fmt.Fprintf(&source, "\n### %s\n%s\n", doc.Spec.Name, doc.Body)
+		body := doc.Body
+		if runes := []rune(body); len(runes) > perDocMaxRunes {
+			body = string(runes[:perDocMaxRunes]) + "\n[内容已截断]"
+		}
+		fmt.Fprintf(&source, "\n### %s\n%s\n", doc.Spec.Name, body)
 	}
 	result, err := r.provider.Complete(ctx, generationruntime.CompletionRequest{
 		Model: r.model, MaxTokens: 5000, Temperature: 0.2,
