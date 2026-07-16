@@ -129,6 +129,29 @@ func TestResolveFailsClosedForForeignOwner(t *testing.T) {
 	}
 }
 
+// 202607160953 收编对等钉子：他人 public 范式（平台章法）可被引用合参；
+// 他人 private 仍 fail-closed（上一测试）。
+func TestResolveAllowsForeignPublicParadigm(t *testing.T) {
+	db := setupResolverDB(t)
+	ownerID := uuid.New()
+	platformID := uuid.New()
+	paradigmID := uuid.New()
+	if err := db.Exec(`INSERT INTO paradigms (id, owner_id, visibility, origin, title, body_markdown, updated_at) VALUES (?, ?, 'public', ?, ?, ?, CURRENT_TIMESTAMP)`,
+		paradigmID, platformID, models.ParadigmOriginSystem, "技术设计文档", "章法正文").Error; err != nil {
+		t.Fatalf("seed public paradigm: %v", err)
+	}
+
+	got, err := NewResolver(db).Resolve(context.Background(), ownerID, []Reference{
+		{Kind: ReferenceKindParadigm, ID: paradigmID.String()},
+	})
+	if err != nil {
+		t.Fatalf("Resolve foreign public paradigm: %v", err)
+	}
+	if len(got.ResolvedReferences) != 1 || got.ResolvedReferences[0].ParadigmID != paradigmID {
+		t.Fatalf("resolved = %#v, want the public paradigm", got.ResolvedReferences)
+	}
+}
+
 func TestResolveProportionallyTruncatesAtTotalBudget(t *testing.T) {
 	db := setupResolverDB(t)
 	ownerID := uuid.New()
@@ -194,7 +217,7 @@ func setupResolverDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE projects (id text primary key, owner_id text not null)`,
 		`CREATE TABLE documents (id text primary key, owner_id text not null)`,
 		`CREATE TABLE diagram_sets (id text primary key, owner_id text not null)`,
-		`CREATE TABLE paradigms (id text primary key, owner_id text not null, origin text not null, title text not null, body_markdown text not null, updated_at datetime)`,
+		`CREATE TABLE paradigms (id text primary key, owner_id text not null, visibility text not null default 'private', origin text not null, title text not null, body_markdown text not null, updated_at datetime)`,
 		`CREATE TABLE paradigm_versions (id text primary key, paradigm_id text not null, version_no integer not null, body_markdown text not null)`,
 		`CREATE TABLE paradigm_asset_links (id text primary key, paradigm_id text not null, asset_kind text not null, asset_id text not null, link_origin text not null)`,
 	} {

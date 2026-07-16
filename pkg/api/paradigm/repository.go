@@ -27,9 +27,12 @@ type Repository interface {
 
 	CreateParadigm(ctx context.Context, row *models.Paradigm) error
 	FindOwnedParadigm(ctx context.Context, ownerID, paradigmID uuid.UUID) (*models.Paradigm, error)
+
+	// FindVisibleParadigm 读路径可见性（owned OR public），写路径勿用。
+	FindVisibleParadigm(ctx context.Context, userID, paradigmID uuid.UUID) (*models.Paradigm, error)
 	FindOwnedParadigmForUpdate(ctx context.Context, ownerID, paradigmID uuid.UUID) (*models.Paradigm, error)
 	FindPipelineSystemParadigmForUpdate(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (*models.Paradigm, error)
-	ListOwnedParadigms(ctx context.Context, ownerID uuid.UUID, filter ParadigmListFilter) ([]models.Paradigm, error)
+	ListVisibleParadigms(ctx context.Context, userID uuid.UUID, filter ParadigmListFilter) ([]models.Paradigm, error)
 	UpdateOwnedParadigmFields(ctx context.Context, ownerID, paradigmID uuid.UUID, updates map[string]any) error
 	DeleteOwnedParadigm(ctx context.Context, ownerID, paradigmID uuid.UUID) (int64, error)
 

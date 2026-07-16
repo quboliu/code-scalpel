@@ -206,6 +206,7 @@ func newDocCreationTestDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE paradigms (
 			id text primary key,
 			owner_id text not null,
+			visibility text not null default 'private',
 			origin text not null,
 			title text not null,
 			body_markdown text not null,

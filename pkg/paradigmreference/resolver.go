@@ -200,7 +200,7 @@ func (r *Resolver) findOwnedParadigm(ctx context.Context, ownerID, paradigmID uu
 	err := r.db.WithContext(ctx).Table("paradigms AS p").
 		Select("p.id, p.title, p.origin, p.body_markdown, COALESCE(MAX(v.version_no), 0) AS latest_version_no").
 		Joins("LEFT JOIN paradigm_versions AS v ON v.paradigm_id = p.id").
-		Where("p.id = ? AND p.owner_id = ?", paradigmID, ownerID).
+		Where("p.id = ? AND (p.owner_id = ? OR p.visibility = ?)", paradigmID, ownerID, models.ParadigmVisibilityPublic).
 		Group("p.id, p.title, p.origin, p.body_markdown").
 		Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

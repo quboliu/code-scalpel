@@ -163,13 +163,14 @@ func (s *Service) validateFusionSources(ctx context.Context, userID uuid.UUID, t
 	return ids, nil
 }
 
-// GetParadigm returns a paradigm only when it belongs to userID.
+// GetParadigm returns a paradigm visible to userID（owned OR public，
+// 202607160953 收编对等：平台 public 章法全员可读；编辑/删除仍 owner-only）。
 func (s *Service) GetParadigm(ctx context.Context, userID, paradigmID uuid.UUID) (*models.Paradigm, error) {
-	return findOwnedParadigm(ctx, s.repo, userID, paradigmID, false)
+	return findVisibleParadigm(ctx, s.repo, userID, paradigmID)
 }
 
-// ListParadigms returns only userID's paradigms, optionally narrowed by the
-// two structured S1 filters.
+// ListParadigms returns paradigms visible to userID（owned OR public），
+// optionally narrowed by the two structured S1 filters.
 func (s *Service) ListParadigms(ctx context.Context, userID uuid.UUID, filter ParadigmListFilter) ([]models.Paradigm, error) {
 	if filter.TargetKind != "" && !filter.TargetKind.Valid() {
 		return nil, fmt.Errorf("%w: invalid target_kind %q", ErrInvalidRequest, filter.TargetKind)
@@ -177,7 +178,7 @@ func (s *Service) ListParadigms(ctx context.Context, userID uuid.UUID, filter Pa
 	if filter.Origin != "" && !filter.Origin.Valid() {
 		return nil, fmt.Errorf("%w: invalid origin %q", ErrInvalidRequest, filter.Origin)
 	}
-	return s.repo.ListOwnedParadigms(ctx, userID, filter)
+	return s.repo.ListVisibleParadigms(ctx, userID, filter)
 }
 
 // UpdateParadigm applies the four-field S1 patch. A system-origin paradigm is
@@ -281,7 +282,7 @@ func (s *Service) FreezeVersion(ctx context.Context, userID, paradigmID uuid.UUI
 // ListVersions lists immutable snapshots newest first after proving parent
 // ownership.
 func (s *Service) ListVersions(ctx context.Context, userID, paradigmID uuid.UUID) ([]models.ParadigmVersion, error) {
-	if _, err := findOwnedParadigm(ctx, s.repo, userID, paradigmID, false); err != nil {
+	if _, err := findVisibleParadigm(ctx, s.repo, userID, paradigmID); err != nil {
 		return nil, err
 	}
 	return s.repo.ListVersions(ctx, paradigmID)
@@ -360,7 +361,7 @@ func (s *Service) DeleteLink(ctx context.Context, userID, paradigmID, linkID uui
 // ListLinksByParadigm returns the reverse-link panel data after proving parent
 // ownership.
 func (s *Service) ListLinksByParadigm(ctx context.Context, userID, paradigmID uuid.UUID) ([]models.ParadigmAssetLink, error) {
-	if _, err := findOwnedParadigm(ctx, s.repo, userID, paradigmID, false); err != nil {
+	if _, err := findVisibleParadigm(ctx, s.repo, userID, paradigmID); err != nil {
 		return nil, err
 	}
 	return s.repo.ListLinksByParadigm(ctx, paradigmID)
@@ -401,6 +402,17 @@ func assertAssetOwned(ctx context.Context, repo Repository, userID uuid.UUID, as
 		return ErrAssetNotFound
 	}
 	return nil
+}
+
+func findVisibleParadigm(ctx context.Context, repo Repository, userID, paradigmID uuid.UUID) (*models.Paradigm, error) {
+	row, err := repo.FindVisibleParadigm(ctx, userID, paradigmID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrParadigmNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return row, nil
 }
 
 func findOwnedParadigm(ctx context.Context, repo Repository, userID, paradigmID uuid.UUID, forUpdate bool) (*models.Paradigm, error) {

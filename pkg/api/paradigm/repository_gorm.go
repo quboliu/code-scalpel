@@ -76,8 +76,22 @@ func (r *gormRepository) FindPipelineSystemParadigmForUpdate(ctx context.Context
 	return &row, nil
 }
 
-func (r *gormRepository) ListOwnedParadigms(ctx context.Context, ownerID uuid.UUID, filter ParadigmListFilter) ([]models.Paradigm, error) {
-	query := r.db.WithContext(ctx).Model(&models.Paradigm{}).Where("owner_id = ?", ownerID)
+// FindVisibleParadigm 是读路径可见性：owned OR public。
+// 202607160953 收编对等：旧写作范式的平台模板是 public 全员可见（visibleTemplatesQuery），
+// 汲取迁移进统一体系后读路径必须保持该语义；写路径仍走 FindOwnedParadigm* 严格 owner。
+func (r *gormRepository) FindVisibleParadigm(ctx context.Context, userID, paradigmID uuid.UUID) (*models.Paradigm, error) {
+	var row models.Paradigm
+	if err := r.db.WithContext(ctx).
+		Where("id = ? AND (owner_id = ? OR visibility = ?)", paradigmID, userID, models.ParadigmVisibilityPublic).
+		First(&row).Error; err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *gormRepository) ListVisibleParadigms(ctx context.Context, userID uuid.UUID, filter ParadigmListFilter) ([]models.Paradigm, error) {
+	query := r.db.WithContext(ctx).Model(&models.Paradigm{}).
+		Where("(owner_id = ? OR visibility = ?)", userID, models.ParadigmVisibilityPublic)
 	if filter.TargetKind != "" {
 		query = query.Where("target_kind = ?", filter.TargetKind)
 	}
