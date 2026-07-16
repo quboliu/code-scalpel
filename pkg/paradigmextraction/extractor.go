@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/codesetreverse"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 )
 
@@ -36,10 +37,18 @@ type Extractor struct {
 	db       *gorm.DB
 	provider generationruntime.CompletionProvider
 	model    string
+	codeset  *codesetreverse.Reverse
 }
 
 func NewExtractor(db *gorm.DB, provider generationruntime.CompletionProvider, model string) *Extractor {
 	return &Extractor{db: db, provider: provider, model: strings.TrimSpace(model)}
+}
+
+// WithCodesetReverse adds the S3a two-hop branch while retaining the S2a
+// document/diagram extractor unchanged.
+func (e *Extractor) WithCodesetReverse(reverse *codesetreverse.Reverse) *Extractor {
+	e.codeset = reverse
+	return e
 }
 
 // Extract produces and atomically persists one system paradigm. LLM output is
@@ -51,6 +60,16 @@ func (e *Extractor) Extract(ctx context.Context, job models.ParadigmExtractionJo
 	}
 	if !supportedAssetKind(job.AssetKind) {
 		return fmt.Errorf("%w: %q", ErrUnsupportedAssetKind, job.AssetKind)
+	}
+	if job.AssetKind == models.ParadigmAssetKindCodeset {
+		if e.codeset == nil {
+			return errors.New("codeset reverse pipeline is not configured")
+		}
+		err := e.codeset.Extract(ctx, job)
+		if errors.Is(err, codesetreverse.ErrSkippedUserEdited) {
+			return ErrSkippedUserEdited
+		}
+		return err
 	}
 
 	input, err := e.loadAssetInput(ctx, job.AssetKind, job.AssetID)

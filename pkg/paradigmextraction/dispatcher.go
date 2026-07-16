@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/codesetreverse"
 )
 
 const (
@@ -34,6 +35,10 @@ type DispatcherConfig struct {
 	// BackfillDisabled 关闭存量资产守护 backfill（创建点入队不受影响）。
 	// dev 栈控 LLM 成本用：2026-07-15 用户裁决验证抽样即可，不全量跑存量语料。
 	BackfillDisabled bool
+	// CodesetBackfillEnabled is opt-in because a codeset costs eight reverse
+	// documents plus one paradigm extraction. Its false default implements
+	// CS_PARADIGM_CODESET_BACKFILL_DISABLED=true by default.
+	CodesetBackfillEnabled bool
 }
 
 // Dispatcher independently drains paradigm extraction work, revives crashed
@@ -71,6 +76,16 @@ func NewDispatcher(cfg DispatcherConfig) *Dispatcher {
 	return &Dispatcher{cfg: cfg}
 }
 
+// WithCodesetReverse attaches the S3a branch before Run starts. Keeping this
+// on the dispatcher makes API wiring possible even though Space is assembled
+// after the doc studio services.
+func (d *Dispatcher) WithCodesetReverse(reverse *codesetreverse.Reverse) *Dispatcher {
+	if d != nil && d.cfg.Extractor != nil {
+		d.cfg.Extractor.WithCodesetReverse(reverse)
+	}
+	return d
+}
+
 func (d *Dispatcher) Run(ctx context.Context) {
 	logger := d.cfg.Logger.With("subsystem", "paradigm-extraction.dispatcher")
 	if d.cfg.Queue == nil || d.cfg.Extractor == nil {
@@ -81,6 +96,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 		"poll", d.cfg.PollInterval,
 		"backfill", d.cfg.BackfillInterval,
 		"backfill_disabled", d.cfg.BackfillDisabled,
+		"codeset_backfill_enabled", d.cfg.CodesetBackfillEnabled,
 		"recover", d.cfg.RecoverInterval,
 		"batch", d.cfg.BatchSize,
 	)
@@ -190,16 +206,21 @@ func (d *Dispatcher) processOne(ctx context.Context, job models.ParadigmExtracti
 }
 
 func (d *Dispatcher) backfillOnce(ctx context.Context, logger *slog.Logger) {
-	if d.cfg.BackfillDisabled {
-		return
+	if !d.cfg.BackfillDisabled {
+		count, err := d.cfg.Queue.EnqueueMissingSystemParadigms(ctx, d.cfg.BackfillBatchSize)
+		if err != nil {
+			logger.Warn("backfill failed", "error", err)
+		} else if count > 0 {
+			logger.Info("backfill enqueued assets", "count", count)
+		}
 	}
-	count, err := d.cfg.Queue.EnqueueMissingSystemParadigms(ctx, d.cfg.BackfillBatchSize)
-	if err != nil {
-		logger.Warn("backfill failed", "error", err)
-		return
-	}
-	if count > 0 {
-		logger.Info("backfill enqueued assets", "count", count)
+	if d.cfg.CodesetBackfillEnabled {
+		count, err := d.cfg.Queue.EnqueueMissingSystemCodesetParadigms(ctx, d.cfg.BackfillBatchSize)
+		if err != nil {
+			logger.Warn("codeset backfill failed", "error", err)
+		} else if count > 0 {
+			logger.Info("codeset backfill enqueued assets", "count", count)
+		}
 	}
 }
 

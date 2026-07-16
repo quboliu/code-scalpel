@@ -1,4 +1,4 @@
-// Package paradigmextraction implements the asynchronous document/diagram
+// Package paradigmextraction implements the asynchronous asset
 // system-paradigm extraction pipeline.
 package paradigmextraction
 
@@ -30,7 +30,8 @@ var (
 	ErrJobNotProcessing     = errors.New("paradigm extraction job is not processing")
 )
 
-// Enqueuer is the narrow creation-hook port used by document and diagram
+// Enqueuer is the narrow creation-hook port used by asset creation and the
+// codeset analysis-completed event subscriber.
 // services. Implementations must deduplicate active work for one asset.
 type Enqueuer interface {
 	Enqueue(ctx context.Context, assetKind models.ParadigmAssetKind, assetID uuid.UUID) error
@@ -233,8 +234,8 @@ func (q *Queue) RecoverStale(ctx context.Context, staleAfter time.Duration) (int
 	return result.RowsAffected, result.Error
 }
 
-// EnqueueMissingSystemParadigms is the guardian backfill. It scans only the
-// two S2 asset kinds and schedules assets that have neither a pipeline-owned
+// EnqueueMissingSystemParadigms is the S2 guardian backfill. It scans only the
+// document and diagram asset kinds and schedules assets that have neither a pipeline-owned
 // system paradigm (system identity + auto link) nor active extraction work.
 // A manually linked system paradigm remains a user-selected reference and
 // must never become the automatic extractor's update target.
@@ -327,6 +328,54 @@ func (q *Queue) EnqueueMissingSystemParadigms(ctx context.Context, limit int) (i
 	return enqueued, nil
 }
 
+// EnqueueMissingSystemCodesetParadigms is intentionally separate from the S2
+// backfill. Codeset reverse design costs eight-plus-one LLM calls, so callers
+// must opt in explicitly (CS_PARADIGM_CODESET_BACKFILL_DISABLED defaults true).
+func (q *Queue) EnqueueMissingSystemCodesetParadigms(ctx context.Context, limit int) (int, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	type missingAsset struct {
+		AssetID uuid.UUID `gorm:"column:asset_id"`
+	}
+	var missing []missingAsset
+	query := `
+		SELECT p.id AS asset_id
+		FROM projects AS p
+		WHERE NOT EXISTS (
+			SELECT 1 FROM paradigm_asset_links AS l
+			JOIN paradigms AS pa ON pa.id = l.paradigm_id
+			WHERE l.asset_kind = 'codeset' AND l.asset_id = p.id
+			  AND l.link_origin = 'auto' AND pa.origin = 'system'
+		)
+		AND NOT EXISTS (
+			SELECT 1 FROM paradigm_extraction_jobs AS j
+			WHERE j.asset_kind = 'codeset' AND j.asset_id = p.id
+			  AND j.status IN ('pending', 'processing')
+		)
+		AND NOT EXISTS (
+			SELECT 1 FROM paradigm_extraction_jobs AS j
+			WHERE j.asset_kind = 'codeset' AND j.asset_id = p.id
+			  AND j.status = 'failed' AND j.attempts >= ?
+		)
+		ORDER BY p.created_at ASC, p.id ASC
+		LIMIT ?`
+	if err := q.db.WithContext(ctx).Raw(query, MaxAttempts, limit).Scan(&missing).Error; err != nil {
+		return 0, err
+	}
+	enqueued := 0
+	for _, asset := range missing {
+		created, err := q.enqueue(ctx, models.ParadigmAssetKindCodeset, asset.AssetID)
+		if err != nil {
+			return enqueued, err
+		}
+		if created {
+			enqueued++
+		}
+	}
+	return enqueued, nil
+}
+
 // DocumentContentEligible mirrors the extractor's markdown-first input rule
 // and measures Unicode code points rather than UTF-8 bytes.
 func DocumentContentEligible(markdown, content string) bool {
@@ -343,7 +392,7 @@ func DiagramContentEligible(source string) bool {
 }
 
 func supportedAssetKind(kind models.ParadigmAssetKind) bool {
-	return kind == models.ParadigmAssetKindDocument || kind == models.ParadigmAssetKindDiagram
+	return kind == models.ParadigmAssetKindDocument || kind == models.ParadigmAssetKindDiagram || kind == models.ParadigmAssetKindCodeset
 }
 
 func activeStatuses() []models.ParadigmExtractionJobStatus {

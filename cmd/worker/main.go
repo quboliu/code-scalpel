@@ -28,8 +28,10 @@ import (
 	diagramsetapi "github.com/quboliu/code-scalpel/backend/pkg/api/diagramset"
 	filesapi "github.com/quboliu/code-scalpel/backend/pkg/api/files"
 	graphapi "github.com/quboliu/code-scalpel/backend/pkg/api/graph"
+	paradigmapi "github.com/quboliu/code-scalpel/backend/pkg/api/paradigm"
 	spaceapi "github.com/quboliu/code-scalpel/backend/pkg/api/space"
 	"github.com/quboliu/code-scalpel/backend/pkg/artifact"
+	"github.com/quboliu/code-scalpel/backend/pkg/codesetreverse"
 	"github.com/quboliu/code-scalpel/backend/pkg/coordination"
 	"github.com/quboliu/code-scalpel/backend/pkg/events"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
@@ -43,6 +45,7 @@ import (
 	memorycore "github.com/quboliu/code-scalpel/backend/pkg/memory"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 	"github.com/quboliu/code-scalpel/backend/pkg/observability/tracing"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmextraction"
 	"github.com/quboliu/code-scalpel/backend/pkg/queue"
 	"github.com/quboliu/code-scalpel/backend/pkg/rag"
 	"github.com/quboliu/code-scalpel/backend/pkg/runtimeconfig"
@@ -328,6 +331,7 @@ func runGenerationWorker(cfg *config.Config, logger *slog.Logger) int {
 	llmProvider := runtimeconfig.NewDynamicCompletionProvider(runtimeConfig)
 	generationProcessor := generationruntime.NewProcessorWithRuntime(db, cfg.Generation, llmProvider, runtimeConfig, s3)
 	generationProcessor.Start(ctx)
+	startCodesetParadigmPipeline(ctx, db, neo4jClient, s3, llmProvider, cfg, logger)
 
 	eventPublisher := events.NewPublisher(db)
 	artifactProcessor := artifact.NewProcessor(db, buildArtifactHandlers(db, cfg, runtimeConfig, neo4jClient, s3)).
@@ -434,6 +438,49 @@ func startHookEventConsumer(ctx context.Context, db *gorm.DB, logger *slog.Logge
 			_, err := consumer.ConsumeBatch(ctx, "hooks.dispatcher.v1", 100, dispatcher.HandleEvents)
 			if err != nil {
 				logger.Warn("hook event consumer failed", "error", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+}
+
+// startCodesetParadigmPipeline owns S3a's durable event subscription and the
+// shared extraction dispatcher in the generation worker. The analysis worker
+// only appends analysis.completed; it never waits for reverse-design work.
+func startCodesetParadigmPipeline(ctx context.Context, db *gorm.DB, neo4j *neo4jclient.Client, s3 *s3client.Client, provider generationruntime.CompletionProvider, cfg *config.Config, logger *slog.Logger) {
+	if db == nil || cfg == nil {
+		return
+	}
+	queue := paradigmextraction.NewQueue(db)
+	space := spaceapi.NewService(spaceapi.NewGormRepository(db), s3, nil)
+	paradigmService := paradigmapi.NewService(paradigmapi.NewGormRepository(db))
+	graphFacts := graphapi.NewService(graphapi.NewGormRepository(db), cfg.Graph).
+		WithReadModel(readmodel.NewNeo4j(neo4j))
+	reverse := codesetreverse.New(
+		codesetreverse.NewGormProjectLoader(db), codesetreverse.NewSpaceReader(space), space,
+		codesetreverse.NewParadigmWriter(paradigmService), provider, cfg.Generation.DefaultModel,
+	).WithGraphFacts(codesetreverse.NewGraphReader(graphFacts))
+	extractor := paradigmextraction.NewExtractor(db, provider, cfg.Generation.DefaultModel).WithCodesetReverse(reverse)
+	dispatcher := paradigmextraction.NewDispatcher(paradigmextraction.DispatcherConfig{
+		Queue: queue, Extractor: extractor, Logger: logger,
+		BackfillDisabled:       os.Getenv("CS_PARADIGM_BACKFILL_DISABLED") == "true",
+		CodesetBackfillEnabled: os.Getenv("CS_PARADIGM_CODESET_BACKFILL_DISABLED") == "false",
+	})
+	go dispatcher.Run(ctx)
+
+	consumer := events.NewConsumer(db)
+	subscriber := paradigmextraction.NewAnalysisCompletedSubscriber(queue)
+	go func() {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			_, err := consumer.ConsumeBatch(ctx, "paradigm.codeset.analysis-completed.v1", 100, subscriber.HandleEvents)
+			if err != nil && ctx.Err() == nil {
+				logger.Warn("codeset paradigm event consumer failed", "error", err)
 			}
 			select {
 			case <-ctx.Done():

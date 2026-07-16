@@ -173,6 +173,8 @@ services:
       # 范式抽取存量守护 backfill 开关（true=关，创建点入队不受影响）。dev 栈控 LLM 成本，
       # 2026-07-15 用户裁决：验证抽样即可，不全量跑存量语料；经 deployments/.env 覆盖。
       - CS_PARADIGM_BACKFILL_DISABLED=${CS_PARADIGM_BACKFILL_DISABLED:-false}
+      # codeset 逆向 8+1 次 LLM/资产最贵，默认关自动扫存量（单个 codeset 分析完成仍会触发）。
+      - CS_PARADIGM_CODESET_BACKFILL_DISABLED=${CS_PARADIGM_CODESET_BACKFILL_DISABLED:-true}
       - PROMETHEUS_URL=http://prometheus:9090
       - PROMETHEUS_PUBLIC_PORT=9090
       - GRAFANA_PUBLIC_PORT=3001

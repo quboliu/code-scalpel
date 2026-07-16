@@ -348,9 +348,10 @@ func TestQueueDeduplicatesRevivesAndTracksAttempts(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertTableCount(t, db, "paradigm_extraction_jobs", 2)
-	if err := q.Enqueue(ctx, models.ParadigmAssetKindCodeset, uuid.New()); !errors.Is(err, ErrUnsupportedAssetKind) {
+	if err := q.Enqueue(ctx, models.ParadigmAssetKindCodeset, uuid.New()); err != nil {
 		t.Fatalf("codeset enqueue error = %v", err)
 	}
+	assertTableCount(t, db, "paradigm_extraction_jobs", 3)
 }
 
 func TestQueueSuppressesOnlyPipelineOwnedReadyChain(t *testing.T) {

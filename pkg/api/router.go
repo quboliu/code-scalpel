@@ -41,6 +41,7 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/api/workspace"
 	artifactcore "github.com/quboliu/code-scalpel/backend/pkg/artifact"
 	"github.com/quboliu/code-scalpel/backend/pkg/cache"
+	"github.com/quboliu/code-scalpel/backend/pkg/codesetreverse"
 	"github.com/quboliu/code-scalpel/backend/pkg/composerctx"
 	"github.com/quboliu/code-scalpel/backend/pkg/diagramsets"
 	"github.com/quboliu/code-scalpel/backend/pkg/dlp"
@@ -407,6 +408,10 @@ func (r *Router) buildDocStudioServices(infra apiInfra, svc *apiServices) {
 		// CS_PARADIGM_BACKFILL_DISABLED=true 关闭存量守护 backfill（创建点入队不受影响），
 		// dev 栈控 LLM 成本；2026-07-15 用户裁决：验证抽样即可，不全量跑存量语料。
 		BackfillDisabled: os.Getenv("CS_PARADIGM_BACKFILL_DISABLED") == "true",
+		// Codeset backfill is opt-in: one asset consumes eight reverse-document
+		// calls plus one paradigm call. Natural analysis.completed enqueueing is
+		// unaffected.
+		CodesetBackfillEnabled: os.Getenv("CS_PARADIGM_CODESET_BACKFILL_DISABLED") == "false",
 	})
 	labelService := labelapi.NewService(labelapi.NewGormRepository(r.db))
 	svc.labelService = labelService
@@ -460,6 +465,16 @@ func (r *Router) buildSpaceServices(infra apiInfra, svc *apiServices) {
 	// task 202605241104-FU1: pass cache for tree/content read-through.
 	spaceService := spaceapi.NewService(spaceapi.NewGormRepository(r.db), r.s3Client, r.cacheClient).WithDocPromoter(svc.docCollectionService)
 	svc.spaceService = spaceService
+	if r.paradigmExtractionDispatcher != nil {
+		r.paradigmExtractionDispatcher.WithCodesetReverse(codesetreverse.New(
+			codesetreverse.NewGormProjectLoader(r.db),
+			codesetreverse.NewSpaceReader(spaceService),
+			spaceService,
+			codesetreverse.NewParadigmWriter(svc.paradigmService),
+			infra.llmProvider,
+			infra.runtimeSnapshot.Generation.Model,
+		).WithGraphFacts(codesetreverse.NewGraphReader(svc.graphService)))
+	}
 	// task 202605241047-m2-collab: optional Yjs collab via Hocuspocus
 	// sidecar. NewCollabService tolerates an unconfigured cfg.Collab —
 	// endpoints respond 503 in that case so dev environments without the
