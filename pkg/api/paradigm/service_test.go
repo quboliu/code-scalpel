@@ -94,6 +94,58 @@ func TestServiceCRUDOwnerScopeAndFilters(t *testing.T) {
 	}
 }
 
+func TestPersistSystemPipelineParadigmIsPipelineOnlyAndRefreshesAutoIdentity(t *testing.T) {
+	db, service := newTestService(t)
+	ownerID, projectID := uuid.New(), uuid.New()
+	insertAsset(t, db, models.ParadigmAssetKindCodeset, projectID, ownerID)
+	first, err := service.PersistSystemPipelineParadigm(t.Context(), SystemPipelineInput{
+		OwnerID: ownerID, AssetKind: models.ParadigmAssetKindCodeset, AssetID: projectID, TargetKind: models.ParadigmTargetKindCodeset,
+		Title: "系统范式", Summary: "摘要", BodyMarkdown: "# v1", Applicability: "适用", SourceMeta: `{"extraction_job_id":"first"}`,
+	})
+	if err != nil {
+		t.Fatalf("PersistSystemPipelineParadigm: %v", err)
+	}
+	if first.Origin != models.ParadigmOriginSystem || first.Visibility != models.ParadigmVisibilityPrivate {
+		t.Fatalf("system identity = %#v", first)
+	}
+	var link models.ParadigmAssetLink
+	if err := db.First(&link).Error; err != nil {
+		t.Fatal(err)
+	}
+	if link.LinkOrigin != models.ParadigmLinkOriginAuto || link.AssetID != projectID || link.CreatedBy != ownerID {
+		t.Fatalf("auto link = %#v", link)
+	}
+	second, err := service.PersistSystemPipelineParadigm(t.Context(), SystemPipelineInput{
+		OwnerID: ownerID, AssetKind: models.ParadigmAssetKindCodeset, AssetID: projectID, TargetKind: models.ParadigmTargetKindCodeset,
+		Title: "系统范式 v2", Summary: "摘要 v2", BodyMarkdown: "# v2", Applicability: "适用 v2", SourceMeta: `{"extraction_job_id":"second"}`,
+	})
+	if err != nil {
+		t.Fatalf("refresh system paradigm: %v", err)
+	}
+	if second.ID != first.ID || second.BodyMarkdown != "# v2" {
+		t.Fatalf("refreshed row = %#v", second)
+	}
+	var versions []models.ParadigmVersion
+	if err := db.Find(&versions).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(versions) != 1 || versions[0].BodyMarkdown != "# v1" || versions[0].CreatedBy != ownerID {
+		t.Fatalf("versions = %#v", versions)
+	}
+	if err := db.Model(&models.Paradigm{}).Where("id = ?", first.ID).Update("user_edited", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.PersistSystemPipelineParadigm(t.Context(), SystemPipelineInput{
+		OwnerID: ownerID, AssetKind: models.ParadigmAssetKindCodeset, AssetID: projectID, TargetKind: models.ParadigmTargetKindCodeset,
+		Title: "不应覆盖", Summary: "摘要", BodyMarkdown: "# v3", Applicability: "适用", SourceMeta: `{"extraction_job_id":"third"}`,
+	}); !errors.Is(err, ErrSystemPipelineUserEdited) {
+		t.Fatalf("user-edited pipeline error = %v", err)
+	}
+	if _, err := service.CreateParadigm(t.Context(), ownerID, CreateParadigmRequest{TargetKind: models.ParadigmTargetKindCodeset, Origin: models.ParadigmOriginSystem, Title: "伪造"}); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("public system origin must stay rejected: %v", err)
+	}
+}
+
 func TestServiceUpdateUserEditedOnlyOnFirstActualSystemChange(t *testing.T) {
 	db, service := newTestService(t)
 	ctx := context.Background()

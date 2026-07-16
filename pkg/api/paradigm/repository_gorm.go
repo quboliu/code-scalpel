@@ -53,6 +53,29 @@ func (r *gormRepository) FindOwnedParadigmForUpdate(ctx context.Context, ownerID
 	return &row, nil
 }
 
+// FindPipelineSystemParadigmForUpdate returns only the extractor-owned system
+// identity. A system row linked manually is deliberately not a pipeline update
+// target.
+func (r *gormRepository) FindPipelineSystemParadigmForUpdate(ctx context.Context, ownerID uuid.UUID, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (*models.Paradigm, error) {
+	var row models.Paradigm
+	err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Table("paradigms AS p").
+		Select("p.*").
+		Joins("JOIN paradigm_asset_links AS l ON l.paradigm_id = p.id").
+		Where("p.owner_id = ? AND p.origin = ? AND l.asset_kind = ? AND l.asset_id = ? AND l.link_origin = ?",
+			ownerID, models.ParadigmOriginSystem, assetKind, assetID, models.ParadigmLinkOriginAuto).
+		Order("p.updated_at DESC, p.id ASC").
+		Limit(1).
+		Scan(&row).Error
+	if err != nil {
+		return nil, err
+	}
+	if row.ID == uuid.Nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &row, nil
+}
+
 func (r *gormRepository) ListOwnedParadigms(ctx context.Context, ownerID uuid.UUID, filter ParadigmListFilter) ([]models.Paradigm, error) {
 	query := r.db.WithContext(ctx).Model(&models.Paradigm{}).Where("owner_id = ?", ownerID)
 	if filter.TargetKind != "" {
