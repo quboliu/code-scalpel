@@ -40,18 +40,16 @@ type Props = {
     open: boolean
     onOpenChange: (open: boolean) => void
     onFork: (asset: MarketAsset) => void
-    onBorrow: (asset: MarketAsset) => void
     isForking: boolean
     t: (key: string, vars?: Record<string, string>) => string
 }
 
-export function MarketQuickLook({ asset, open, onOpenChange, onFork, onBorrow, isForking, t }: Props) {
+export function MarketQuickLook({ asset, open, onOpenChange, onFork, isForking, t }: Props) {
     if (!asset) return null
 
     const title = asset.title.trim() || t('market.assets.untitled')
     const runtime = getMarketAssetRuntime(asset.kind)
     const canFork = Boolean(runtime?.fork && hasMarketAssetAction(asset, 'fork'))
-    const canBorrow = Boolean(runtime?.borrow && hasMarketAssetAction(asset, 'borrow'))
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -81,12 +79,6 @@ export function MarketQuickLook({ asset, open, onOpenChange, onFork, onBorrow, i
                         {t('market.quicklook.openFull')}
                     </a>
                     <div className="flex items-center gap-2">
-                        {canBorrow ? (
-                            <Button variant="outline" size="sm" onClick={() => onBorrow(asset)} className="gap-1.5">
-                                <Link2 className="h-3.5 w-3.5" />
-                                {t('reference.borrow')}
-                            </Button>
-                        ) : null}
                         {canFork ? (
                             <Button size="sm" onClick={() => onFork(asset)} isLoading={isForking} className="gap-1.5">
                                 <GitFork className="h-3.5 w-3.5" />
@@ -115,8 +107,6 @@ function QuickLookPreview({
         case 'skill':
             return <MetaPreview asset={asset} t={t} />
         case 'codeset':
-            return <MetaPreview asset={asset} t={t} />
-        case 'diagram_paradigm':
             return <MetaPreview asset={asset} t={t} />
         default:
             return null

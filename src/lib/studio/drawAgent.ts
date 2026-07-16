@@ -28,7 +28,6 @@ export type DrawAgentRequest = {
   annotations?: DrawAgentAnnotation[]
   conversation_id?: string
   diagram_set_id?: string
-  paradigm_version_id?: string
   references?: DrawAgentRef[]
   paradigm_references?: ParadigmReference[]
   command?: { skill_slug?: string; builtin?: string }

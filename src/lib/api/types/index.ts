@@ -22,5 +22,4 @@ export * from './observability';
 export * from './routines';
 export * from './cody';
 export * from './agent';
-export * from './diagram-paradigms';
 export * from './paradigms';

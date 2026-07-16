@@ -13,7 +13,6 @@ import type { ReactNode } from 'react'
  *  - diagram_set       → DiagramSet（图集）
  *  - document          → Document（文档 / 用户口语「文章」）
  *  - writing_paradigm  → DocumentTemplate（写作范式 / 「模板」）
- *  - diagram_paradigm  → DiagramTemplate（图范式）
  *  - symbol            → 某 codeset 内的代码符号（函数/类型/…，来自 graph catalog）
  *  - file              → 某 codeset 内的文件（来自 files/tree）
  *
@@ -27,7 +26,6 @@ export type LegacyReferenceKind =
     | 'diagram_set'
     | 'document'
     | 'writing_paradigm'
-    | 'diagram_paradigm'
     | 'symbol'
     | 'file'
 
@@ -107,7 +105,7 @@ export interface CandidateItem {
         preview?: string
         /** 源码片段（diagram_set 的 source）。 */
         source?: string
-        /** 简短描述（codeset / diagram_paradigm / diagram_set）。 */
+        /** 简短描述（codeset / diagram_set）。 */
         description?: string
         /** 数值型副信息，如 word_count。 */
         count?: number
@@ -123,7 +121,7 @@ export interface CandidateList {
 /** Query passed to a kind's candidate fetcher. */
 export interface CandidateQuery {
     q: string
-    /** Engine filter (only meaningful for diagram_set / diagram_paradigm on draw). */
+    /** Engine filter (only meaningful for diagram_set on draw). */
     engine?: string
     pageSize?: number
 }

@@ -173,7 +173,7 @@ export interface ParadigmVersion {
 }
 
 // TODO(codegen): 对应 gen DocumentTemplateResponse 缺 forked_from_id / forked_from_version_id
-// 两个字段（与 diagram-paradigms.ts 里记录的同款后端 gap 一致），保留手写。
+// 两个字段（同款后端 gap），保留手写。
 export interface ParadigmTemplate {
     id: string;
     slug: string;

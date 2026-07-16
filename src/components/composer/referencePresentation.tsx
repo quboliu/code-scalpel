@@ -22,7 +22,6 @@ const REFERENCE_KIND_DESCRIPTIONS: Record<ReferenceKind, string> = {
     diagram_set: 'Rendered diagram',
     document: 'Markdown source',
     writing_paradigm: 'Writing pattern',
-    diagram_paradigm: 'Diagram pattern',
     file: 'Repository file',
     symbol: 'Code symbol',
     paradigm: 'Paradigm reference',
@@ -37,8 +36,6 @@ const REFERENCE_KIND_TONES: Record<ReferenceKind, string> = {
         'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-700/40 dark:bg-emerald-950/30 dark:text-emerald-300',
     writing_paradigm:
         'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-700/40 dark:bg-violet-950/30 dark:text-violet-300',
-    diagram_paradigm:
-        'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-700/40 dark:bg-indigo-950/30 dark:text-indigo-300',
     symbol:
         'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-700/40 dark:bg-rose-950/30 dark:text-rose-300',
     file:
@@ -96,8 +93,6 @@ export function referenceKindFallbackIcon(kind: ReferenceKind, className = 'h-4 
             return <BookOpen className={className} />
         case 'writing_paradigm':
             return <PenTool className={className} />
-        case 'diagram_paradigm':
-            return <Sparkles className={className} />
         case 'file':
             return <FileText className={className} />
         case 'symbol':

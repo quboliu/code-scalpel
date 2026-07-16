@@ -1,5 +1,5 @@
 import { fetchApi } from '../_client'
-import type { CatalogEntitiesResponse, DiagramParadigmListItem, DiagramSetDetail, DocCreationTemplateVersion, DocumentItem, FileNode, FileTreeResponse, Project, Skill } from '../types'
+import type { CatalogEntitiesResponse, DiagramSetDetail, DocCreationTemplateVersion, DocumentItem, FileNode, FileTreeResponse, Project, Skill } from '../types'
 
 // ---------- 对话 Composer（@ 引用 / 命令）候选 + 命令 API ----------
 // ADR 0015 + task 202606030216-composer-mention-slash 03-design.md §A.3 / §A.4。
@@ -67,22 +67,6 @@ export const composerApi = {
         const query = qs.toString() ? `?${qs.toString()}` : ''
         return fetchApi<{ templates: DocCreationTemplateVersion[]; total: number }>(
             `/doc-creation/templates${query}`,
-        )
-    },
-
-    /**
-     * diagram_paradigm 候选 → GET /diagram-paradigms?engine=&q=&page_size=&scope=mine。
-     * Track B 在此端点补 `q`（已支持 engine）；返回 `{paradigms:[...]}`。
-     */
-    candidatesDiagramParadigm: (params: { q?: string; engine?: string; page_size?: number }) => {
-        const qs = new URLSearchParams()
-        if (params.q) qs.set('q', params.q)
-        if (params.engine) qs.set('engine', params.engine)
-        if (params.page_size) qs.set('page_size', String(params.page_size))
-        qs.set('scope', 'mine')
-        const query = qs.toString() ? `?${qs.toString()}` : ''
-        return fetchApi<{ paradigms: DiagramParadigmListItem[]; total: number }>(
-            `/diagram-paradigms${query}`,
         )
     },
 

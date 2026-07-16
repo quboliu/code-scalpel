@@ -238,20 +238,19 @@
       "bodyMarkdown": "范式正文（Markdown）",
       "applicability": "适用边界"
     },
-  "actions": {
+    "actions": {
       "edit": "编辑",
       "save": "保存修改",
       "cancel": "取消",
       "retry": "重试",
       "freeze": "冻结版本",
       "exportMarkdown": "导出 .md",
-    "backToShelf": "返回范式货架",
-    "cancel": "取消"
+      "backToShelf": "返回范式货架"
     },
-  "soulStrip": {
+    "soulStrip": {
       "label": "✦ 范式",
       "extract": "＋提取",
-    "extractTooltip": "从这个资产提取手创范式",
+      "extractTooltip": "从这个资产提取手创范式",
       "extracting": "正在为该资产提炼范式…",
       "failed": "范式提炼失败",
       "retry": "重试",
@@ -261,8 +260,8 @@
       "emptyBody": "这条范式还没有正文。",
       "viewDetail": "查看详情页",
       "createFrom": "以此为参照创作",
-    "createFromTooltip": "S4 开放",
-    "fuse": "⇌ 融合"
+      "createFromTooltip": "S4 开放",
+      "fuse": "⇌ 融合"
     },
     "references": {
       "active": "✦ 参照中：{name}（{count} 范式合参）",
@@ -275,7 +274,7 @@
       "truncated": "已截断",
       "open": "打开范式 {title}"
     },
-  "shelf": {
+    "shelf": {
       "subtitle": "跨代码集、文档与图集的章法资产货架——每条范式都双链着塑造它的实例。",
       "myAssets": "My Assets",
       "assetCategories": "资产类目",
@@ -292,51 +291,51 @@
       "emptyTitle": "还没有属于你的范式",
       "emptyDescription": "逛逛你的资产，S5 后可圈选提炼",
       "emptyAction": "圈选资产提炼",
-    "s5Tooltip": "至少选择两个范式后可融合",
-    "selectForFusion": "选择以融合 {title}",
-    "selectionMode": "选择范式",
-    "fuseSelected": "⇌ 融合 {count} 个范式"
-  },
-  "space": {
-    "flipAria": "在实例与范式视图之间切换",
-    "title": "{kind}范式空间",
-    "subtitle": "以范式为主体浏览{kind}——每个范式挂着按它成形的实例。",
-    "statParadigms": "{count} 个范式",
-    "statLinks": "⇄ {count} 次绑定",
-    "expandLinks": "⇄ 绑定实例 ({count})",
-    "linksEmpty": "还没有绑定实例",
-    "linksError": "绑定实例加载失败，请稍后重试。",
-    "emptyTitle": "还没有{kind}的范式",
-    "emptyDescription": "到实例页圈选提炼，或等待系统自动抽取。",
-    "emptyAction": "去逛{kind}"
-  },
-  "canvas": {
-    "handmadeTitle": "圈选手创 · 创作画布",
-    "selectedAssets": "已圈选 {count} 个资产 → 提炼共同范式",
-    "sourceAssets": "源资产 · {count}",
-    "intentLabel": "你觉得它们像在哪？",
-    "intentPlaceholder": "一句话描述你想保留下来的共同章法",
-    "redraft": "重新起草",
-    "aiDraft": "AI 起草 · 每节可直接改写",
-    "saveAndLink": "保存范式 · 挂到 {count} 个资产",
-    "linkedAssets": "已挂到 {count} 个资产",
-    "draftError": "范式草稿生成失败",
-    "saveError": "范式保存失败",
-    "titleRequired": "请先填写范式名称"
-  },
-  "fusion": {
-    "title": "⇌ 融合范式",
-    "sourceCount": "{count} 份源范式",
-    "sourceParadigms": "源范式",
-    "aiDraft": "AI 融合草稿 · 冲突处待你裁决",
-    "inheritance": "双链继承 · 新范式将挂到",
-    "confirm": "确认创建融合范式",
-    "saved": "融合范式已创建",
-    "draftError": "融合草稿生成失败",
-    "saveError": "融合范式保存失败",
-    "selectAtLeastTwo": "请从范式货架选择至少两个同类型范式后再融合。",
-    "backToShelf": "返回范式货架"
-  },
+      "s5Tooltip": "至少选择两个范式后可融合",
+      "selectForFusion": "选择以融合 {title}",
+      "selectionMode": "选择范式",
+      "fuseSelected": "⇌ 融合 {count} 个范式"
+    },
+    "space": {
+      "flipAria": "在实例与范式视图之间切换",
+      "title": "{kind}范式空间",
+      "subtitle": "以范式为主体浏览{kind}——每个范式挂着按它成形的实例。",
+      "statParadigms": "{count} 个范式",
+      "statLinks": "⇄ {count} 次绑定",
+      "expandLinks": "⇄ 绑定实例 ({count})",
+      "linksEmpty": "还没有绑定实例",
+      "linksError": "绑定实例加载失败，请稍后重试。",
+      "emptyTitle": "还没有{kind}的范式",
+      "emptyDescription": "到实例页圈选提炼，或等待系统自动抽取。",
+      "emptyAction": "去逛{kind}"
+    },
+    "canvas": {
+      "handmadeTitle": "圈选手创 · 创作画布",
+      "selectedAssets": "已圈选 {count} 个资产 → 提炼共同范式",
+      "sourceAssets": "源资产 · {count}",
+      "intentLabel": "你觉得它们像在哪？",
+      "intentPlaceholder": "一句话描述你想保留下来的共同章法",
+      "redraft": "重新起草",
+      "aiDraft": "AI 起草 · 每节可直接改写",
+      "saveAndLink": "保存范式 · 挂到 {count} 个资产",
+      "linkedAssets": "已挂到 {count} 个资产",
+      "draftError": "范式草稿生成失败",
+      "saveError": "范式保存失败",
+      "titleRequired": "请先填写范式名称"
+    },
+    "fusion": {
+      "title": "⇌ 融合范式",
+      "sourceCount": "{count} 份源范式",
+      "sourceParadigms": "源范式",
+      "aiDraft": "AI 融合草稿 · 冲突处待你裁决",
+      "inheritance": "双链继承 · 新范式将挂到",
+      "confirm": "确认创建融合范式",
+      "saved": "融合范式已创建",
+      "draftError": "融合草稿生成失败",
+      "saveError": "融合范式保存失败",
+      "selectAtLeastTwo": "请从范式货架选择至少两个同类型范式后再融合。",
+      "backToShelf": "返回范式货架"
+    },
     "detail": {
       "breadcrumbLabel": "范式位置",
       "notFoundTitle": "没有找到这条范式",
@@ -1202,7 +1201,6 @@
     "kind": {
       "asset": "资产",
       "codeset": "代码集",
-      "diagram_paradigm": "图范式",
       "diagram_set": "图集",
       "document": "文档",
       "file": "文件",
@@ -1726,7 +1724,6 @@
       "kind": {
         "codeset": "代码集",
         "diagram": "图集",
-        "diagram_paradigm": "图范式",
         "doc": "文档",
         "skill": "技能"
       },
@@ -1753,7 +1750,6 @@
         "all": "全部",
         "codeset": "代码集",
         "diagram": "图集",
-        "diagram_paradigm": "图范式",
         "doc": "文档",
         "skill": "技能"
       },
@@ -2048,39 +2044,6 @@
     "subtitle": "管理代码集分析并跟踪图谱生成流程。",
     "title": "代码",
     "updated": "更新于 {date}"
-  },
-  "reference": {
-    "binding": {
-      "boundTo": "正在跟随",
-      "canUpgrade": "有新版本",
-      "title": "图范式绑定",
-      "unbind": "解绑",
-      "unbindError": "解绑失败，请稍后再试。",
-      "unbindSuccess": "已解绑。",
-      "unbound": "未绑定图范式。可到 Market 借用一个，跟随社区画法。",
-      "upToDate": "已是最新",
-      "upgrade": "升级",
-      "upgradeError": "升级失败，请稍后再试。",
-      "upgradeSuccess": "已升级到最新版本。",
-      "version": "v{version}",
-      "withdrawn": "上游已撤回——停留在快照 v{version}。"
-    },
-    "borrow": "借用",
-    "borrowConfirm": "借用",
-    "borrowDesc": "选一张我的同引擎图，把这个图范式绑定上去。",
-    "borrowEngineMismatch": "引擎不一致：图与图范式必须同引擎。",
-    "borrowError": "借用失败，请稍后再试。",
-    "borrowHint": "把「{paradigm}」绑定到我的某张 {engine} 图，跟随原作者更新（可升级 / 撤回提示）。",
-    "borrowNoDiagram": "你还没有 {engine} 引擎的图（先到 Draw 里创建）。",
-    "borrowNoMatch": "没有匹配的 {engine} 图",
-    "borrowNoVersion": "该图范式还没有可借用的发布版本。",
-    "borrowSearchPlaceholder": "搜索图名称或描述",
-    "borrowSelectPrompt": "选择一张图绑定",
-    "borrowSelected": "已选 1 张图",
-    "borrowSuccess": "借用成功！已绑定到我的图，跟随上游。",
-    "borrowTitle": "借用图范式到我的图",
-    "borrowTooltip": "借用（Reference）：绑定到我的图并跟随上游更新",
-    "forkTooltip": "Fork（拷贝）：生成我自己可改的副本，与上游断开"
   },
   "register": {
     "confirm": "确认密码",

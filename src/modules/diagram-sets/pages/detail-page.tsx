@@ -25,7 +25,6 @@ import { formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
 import { ParamPanel, serializeParams } from '@/components/graph-renderer/param-panel'
-import { ParadigmBindingStatus } from '@/components/diagram-paradigm/ParadigmBindingStatus'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { Tag } from '@/components/hf/Tag'
@@ -309,7 +308,6 @@ export default function DiagramSetDetailPage() {
                     </div>
                 </div>
 
-                {canEdit && <ParadigmBindingStatus diagramSetId={diagram.id} />}
 
                 <div className="overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
                     <div className="border-b border-gray-100 bg-gray-50 px-4 py-2.5 dark:border-gray-800 dark:bg-gray-900">

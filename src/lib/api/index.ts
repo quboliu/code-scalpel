@@ -37,8 +37,6 @@ import { lexiconApi } from './domains/lexicon';
 import { workspaceApi } from './domains/workspace';
 import { agentApi } from './domains/agent';
 import { codyApi } from './domains/cody';
-import { diagramParadigmsApi } from './domains/diagramParadigms';
-import { diagramParadigmBindingApi } from './domains/diagramParadigmBinding';
 import { composerApi } from './domains/composer';
 import { paradigmsApi } from './domains/paradigms';
 
@@ -65,8 +63,6 @@ export const api = {
     workspace: workspaceApi,
     agent: agentApi,
     cody: codyApi,
-    diagramParadigms: diagramParadigmsApi,
-    diagramParadigmBinding: diagramParadigmBindingApi,
     composer: composerApi,
     paradigms: paradigmsApi,
 };

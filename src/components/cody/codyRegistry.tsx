@@ -3,7 +3,6 @@
 import { FileText, FolderGit2, Image as ImageIcon, MessageSquarePlus, Palette, Workflow } from 'lucide-react'
 import {
     fetchCodesetCandidates,
-    fetchDiagramParadigmCandidates,
     fetchDiagramSetWithBuiltinCandidates,
     fetchDocumentCandidates,
     fetchMyMarkdownFileCandidates,
@@ -17,7 +16,7 @@ import type { ComposerRegistry } from '@/components/composer'
  * 关键决策（推翻初稿「按路由切注册表」）：Cody 不属于任何工具，是悬浮于所有页之上
  * 的**那一个**助手，工具集必须**稳定一致**。因此：
  *   - `@` referenceKinds = 稳定全集（codeset / diagram_set / document /
- *     writing_paradigm / diagram_paradigm / file），**不按路由增删**。
+ *     writing_paradigm / file），**不按路由增删**。
  *     diagram_set 额外包含平台 builtin 图集；file 只包含当前用户拥有的
  *     codeset Space markdown 文件。
  *   - `/` commands = 内置转控（/clear）+ 全集 skill（`skillCommandQuery.targetType=''`
@@ -39,7 +38,6 @@ type BuildOpts = {
         diagramSet: string
         document: string
         writingParadigm: string
-        diagramParadigm: string
         file: string
         cmdClear: string
     }
@@ -85,13 +83,6 @@ export function buildCodyRegistry(opts: BuildOpts): ComposerRegistry {
                 icon: <Workflow className={iconCls} />,
                 // id = template version id（与 §A.1 一致）。
                 fetch: fetchWritingParadigmCandidates,
-            },
-            {
-                kind: 'diagram_paradigm',
-                label: labels.diagramParadigm,
-                icon: <Palette className={iconCls} />,
-                // Cody 不限引擎——列全部自有/系统图范式。
-                fetch: fetchDiagramParadigmCandidates,
             },
         ],
         commands: [

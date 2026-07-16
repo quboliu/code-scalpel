@@ -1,18 +1,17 @@
 'use client'
 
 /**
- * /diagram-sets — 我的图 + 图范式 双视图页
+ * /diagram-sets — 我的图列表页
  *
- * Tab「图」：当前用户图库 scope=mine 列表（不混入公共内置样例）
- *           包含：DiagramDetailDrawer + 发布/fork 抽屉
- *           + Phase C1 只读汇聚（codeset Space 图文件）
- * Tab「图范式」：DiagramParadigmWorkspace（图范式管理 + 蒸馏工作台）
+ * 当前用户图库 scope=mine 列表（不混入公共内置样例），包含：
+ * DiagramDetailDrawer + 发布/fork 抽屉 + Phase C1 只读汇聚（codeset Space 图文件）。
+ * 范式入口 = 工具栏 ✦ 翻转开关进统一范式空间（旧「图范式」Tab 已随 202607160307 收编删除）。
  */
 
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { GitFork, Layers, Plus, Sparkles } from 'lucide-react'
+import { Plus, Sparkles } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import {
     useDiagramSets,
@@ -22,8 +21,6 @@ import { DiagramDetailDrawer } from '../components/DiagramDetailDrawer'
 import { useI18n } from '@/lib/i18n'
 import { api, type SpaceFileItem } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DiagramParadigmWorkspace } from '@/components/diagram-paradigm/DiagramParadigmWorkspace'
 import { ParadigmSpaceFlip } from '@/components/paradigms'
 import { FilterRail } from '@/components/hf/FilterRail'
 import { useDiagramSetsQuery } from './_components/use-diagram-sets-query'
@@ -38,8 +35,6 @@ export default function DiagramSetsPage() {
     const { locale } = useI18n()
     const zh = locale === 'zh'
 
-    const [activeView, setActiveView] = useState<'diagrams' | 'paradigms'>('diagrams')
-    const [paradigmWorkbenchActive, setParadigmWorkbenchActive] = useState(false)
     const [detailId, setDetailId] = useState<string | null>(null)
     const [selectionMode, setSelectionMode] = useState(false)
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -68,7 +63,6 @@ export default function DiagramSetsPage() {
     })
     const spaceDiagramFiles: SpaceFileItem[] = spaceDiagramQuery.data?.items || []
 
-    const hidePageChrome = activeView === 'paradigms' && paradigmWorkbenchActive
     const countText =
         sortedItems.length === total
             ? String(total)
@@ -83,29 +77,8 @@ export default function DiagramSetsPage() {
     )
 
     return (
-        <Tabs
-            value={activeView}
-            onValueChange={(value) => setActiveView(value as 'diagrams' | 'paradigms')}
-            className="flex h-[calc(100vh-3.5rem)] min-h-0 flex-col overflow-hidden bg-white text-foreground"
-        >
-            {activeView === 'paradigms' && !hidePageChrome && (
-                <div className="border-b border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950">
-                    <div className="container mx-auto px-4 py-4">
-                        <TabsList className="bg-neutral-100/80">
-                            <TabsTrigger value="diagrams" className="gap-1.5">
-                                <Layers className="h-3.5 w-3.5" />
-                                {zh ? '图' : 'Diagrams'}
-                            </TabsTrigger>
-                            <TabsTrigger value="paradigms" className="gap-1.5">
-                                <GitFork className="h-3.5 w-3.5" />
-                                {zh ? '图范式' : 'Diagram Paradigms'}
-                            </TabsTrigger>
-                        </TabsList>
-                    </div>
-                </div>
-            )}
-
-            <TabsContent value="diagrams" className="mt-0 min-h-0 flex-1 overflow-y-auto bg-white lg:overflow-hidden dark:bg-gray-950">
+        <div className="flex h-[calc(100vh-3.5rem)] min-h-0 flex-col overflow-hidden bg-white text-foreground">
+            <div className="mt-0 min-h-0 flex-1 overflow-y-auto bg-white lg:overflow-hidden dark:bg-gray-950">
                 <div className="min-h-0 lg:grid lg:h-full lg:grid-cols-12 lg:items-start lg:gap-6">
                     <FilterRail
                         title={zh ? '筛选' : 'Filters'}
@@ -122,7 +95,6 @@ export default function DiagramSetsPage() {
                             zh={zh}
                             countText={countText}
                             filters={filters}
-                            onShowParadigms={() => setActiveView('paradigms')}
                             headerAction={headerAction}
                         />
 
@@ -177,20 +149,7 @@ export default function DiagramSetsPage() {
                         />
                     </main>
                 </div>
-            </TabsContent>
-
-            <TabsContent
-                value="paradigms"
-                className={paradigmWorkbenchActive ? 'mt-0 min-h-0 flex-1' : 'mt-0 min-h-0 flex-1 overflow-y-auto bg-white py-6 dark:bg-gray-950'}
-            >
-                {paradigmWorkbenchActive ? (
-                    <DiagramParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
-                ) : (
-                    <div className="container mx-auto px-4">
-                        <DiagramParadigmWorkspace onWorkbenchActiveChange={setParadigmWorkbenchActive} />
-                    </div>
-                )}
-            </TabsContent>
+            </div>
 
             <DiagramDetailDrawer
                 diagram={detail}
@@ -200,6 +159,6 @@ export default function DiagramSetsPage() {
                 onDeleted={refetch}
             />
             {selectionMode && selectedIds.size > 0 ? <div className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-lg"><span className="text-sm font-medium">{zh ? `已圈选 ${selectedIds.size} 个资产` : `${selectedIds.size} assets selected`}</span><Button size="sm" onClick={() => router.push(`/paradigms/draft?assets=${encodeURIComponent(JSON.stringify(sortedItems.filter((diagram) => selectedIds.has(diagram.id)).map((diagram) => ({ asset_kind: 'diagram', id: diagram.id, name: diagram.name, description: diagram.description || diagram.source.slice(0, 240) }))))}`)}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{zh ? '✦ 提取范式' : '✦ Extract paradigm'}</Button></div> : null}
-        </Tabs>
+        </div>
     )
 }

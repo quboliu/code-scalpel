@@ -13,7 +13,7 @@ import type { ComposerRegistry, ParadigmReferenceRegistryOptions } from '@/compo
  * docRegistry —— doc 创作助手副栏（DocAiRail）的能力注册表（ADR 0015 §三 + 03 §B，切片 2）。
  *
  *  - `@` referenceKinds: codeset / diagram_set / writing_paradigm。
- *    doc 表面 **不含** diagram_paradigm（那是 draw 专属，§六 按表面过滤），也不含
+ *    doc 表面（§六 按表面过滤）不含
  *    document（不在本切片 scope）。
  *  - `/` commands: 内置转控（/clear 清空对话）+ doc skill（运行时经 skillCommandQuery
  *    `target_type=document`、无 engine 合并进来）。

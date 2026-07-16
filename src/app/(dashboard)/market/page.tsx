@@ -4,7 +4,6 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { AlertCircle, ArrowRight, LayoutGrid, Plus, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { BorrowParadigmDialog } from '@/components/diagram-paradigm/BorrowParadigmDialog'
 import { MarketQuickLook } from '@/components/market/MarketQuickLook'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
@@ -137,22 +136,10 @@ function MarketPageContent() {
                     if (!value) market.setQuickLook(null)
                 }}
                 onFork={market.handleFork}
-                onBorrow={market.handleBorrow}
                 isForking={market.quickLook ? market.forkingId === market.quickLook.id : false}
                 t={t}
             />
 
-            <BorrowParadigmDialog
-                open={market.borrowTarget !== null}
-                onOpenChange={(value) => {
-                    if (!value) market.setBorrowTarget(null)
-                }}
-                paradigm={
-                    market.borrowTarget?.kind === 'diagram-paradigm'
-                        ? market.borrowTarget.paradigm
-                        : null
-                }
-            />
         </div>
     )
 }

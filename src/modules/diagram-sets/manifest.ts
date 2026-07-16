@@ -36,20 +36,6 @@ export const diagramSetsModule = defineModule({
                     tagLabelKey: 'market.assets.facet.tag',
                 },
             },
-            {
-                point: 'market.assetType',
-                value: {
-                    assetType: 'diagram_paradigm',
-                    labelKey: 'market.assets.type.diagram_paradigm',
-                    kindLabelKey: 'market.assets.kind.diagram_paradigm',
-                    order: 50,
-                    iconName: 'palette',
-                    tone: 'indigo',
-                    facets: ['engine', 'tag'],
-                    engineOptions: ['mermaid', 'plantuml', 'graphviz', 'd2', 'markmap', 'excalidraw', 'drawio'],
-                    tagLabelKey: 'market.assets.facet.tag',
-                },
-            },
         ],
     },
 })

@@ -3,7 +3,7 @@ import { login } from './helpers/auth'
 import { attachCommercialDiagnostics, fetchJsonThroughPage, installApiProxy } from './helpers/commercial'
 
 type MarketAsset = {
-    kind: 'codeset' | 'diagram' | 'doc' | 'skill' | 'diagram_paradigm'
+    kind: 'codeset' | 'diagram' | 'doc' | 'skill'
     id: string
     title: string
     owner_id: string
@@ -121,44 +121,6 @@ test.describe('商业路径最小全栈验证', () => {
         const dialog = page.getByRole('dialog')
         await expect(dialog.getByRole('button', { name: /复刻|Fork/i })).toBeVisible()
         await expect(dialog.getByRole('button', { name: /借用|Use|Borrow/i })).toHaveCount(0)
-        await diagnostics.assertClean()
-    })
-
-    test('Market diagram_paradigm 暴露 fork 与 reference affordance 且不触发写请求', async ({ page }, testInfo) => {
-        await installApiProxy(page)
-        await login(page)
-        const diagnostics = attachCommercialDiagnostics(page, testInfo)
-
-        const payload = await readMarketAssetsFromPage(page, 'diagram_paradigm')
-        const paradigm = payload.items.find((item) => item.kind === 'diagram_paradigm')
-
-        if (!paradigm) {
-            testInfo.annotations.push({
-                type: 'fixture-gap',
-                description: 'No diagram_paradigm Market asset exists in this endpoint; set E2E_REQUIRE_MARKET_REFERENCE=1 to make this fail closed.',
-            })
-            expect(process.env.E2E_REQUIRE_MARKET_REFERENCE).not.toBe('1')
-            await diagnostics.assertClean()
-            return
-        }
-
-        expect(paradigm.actions, 'diagram_paradigm actions should come from backend contract').toEqual(
-            expect.arrayContaining(['view', 'fork', 'borrow', 'reference']),
-        )
-        expect(paradigm.capabilities, 'diagram_paradigm capabilities should come from backend contract').toEqual(
-            expect.arrayContaining(['versioned', 'referenceable', 'has_published_snapshot']),
-        )
-
-        await page.locator(
-            `[data-testid="market-asset-card"][data-asset-kind="diagram_paradigm"][data-asset-id="${attr(paradigm!.id)}"]`,
-        ).click()
-
-        const dialog = page.getByRole('dialog')
-        await expect(dialog).toBeVisible()
-        await expect(dialog.getByRole('button', { name: /复刻|Fork/i })).toBeVisible()
-        await expect(dialog.getByRole('button', { name: /借用|Use|Borrow/i })).toBeVisible()
-
-        diagnostics.expectNoMutatingApiRequests()
         await diagnostics.assertClean()
     })
 

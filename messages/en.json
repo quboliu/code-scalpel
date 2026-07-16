@@ -238,20 +238,19 @@
       "bodyMarkdown": "Paradigm body (Markdown)",
       "applicability": "Applicability boundaries"
     },
-  "actions": {
+    "actions": {
       "edit": "Edit",
       "save": "Save changes",
       "cancel": "Cancel",
       "retry": "Retry",
       "freeze": "Freeze version",
       "exportMarkdown": "Export .md",
-    "backToShelf": "Back to paradigm shelf",
-    "cancel": "Cancel"
+      "backToShelf": "Back to paradigm shelf"
     },
-  "soulStrip": {
+    "soulStrip": {
       "label": "✦ Paradigms",
       "extract": "+ Extract",
-    "extractTooltip": "Extract a handmade paradigm from this asset",
+      "extractTooltip": "Extract a handmade paradigm from this asset",
       "extracting": "Extracting paradigms for this asset…",
       "failed": "Paradigm extraction failed",
       "retry": "Retry",
@@ -261,8 +260,8 @@
       "emptyBody": "This paradigm does not have a body yet.",
       "viewDetail": "View detail page",
       "createFrom": "Create with this reference",
-    "createFromTooltip": "Available in S4",
-    "fuse": "⇌ Fuse"
+      "createFromTooltip": "Available in S4",
+      "fuse": "⇌ Fuse"
     },
     "references": {
       "active": "✦ Referencing: {name} ({count}-paradigm blend)",
@@ -275,7 +274,7 @@
       "truncated": "Truncated",
       "open": "Open paradigm {title}"
     },
-  "shelf": {
+    "shelf": {
       "subtitle": "Your shelf of paradigms across codesets, documents and diagram sets — each one bilinked to the instances that shaped it.",
       "myAssets": "My Assets",
       "assetCategories": "Asset categories",
@@ -292,51 +291,51 @@
       "emptyTitle": "You do not have any paradigms yet",
       "emptyDescription": "Browse your assets; in S5 you will be able to select and extract from them",
       "emptyAction": "Select assets to extract",
-    "s5Tooltip": "Select at least two paradigms to fuse",
-    "selectForFusion": "Select {title} to fuse",
-    "selectionMode": "Select paradigms",
-    "fuseSelected": "⇌ Fuse {count} paradigms"
-  },
-  "space": {
-    "flipAria": "Switch between instances and paradigms view",
-    "title": "{kind} paradigm space",
-    "subtitle": "Browse {kind} by paradigm — each paradigm carries the instances shaped by it.",
-    "statParadigms": "{count} paradigms",
-    "statLinks": "⇄ {count} bindings",
-    "expandLinks": "⇄ Linked instances ({count})",
-    "linksEmpty": "No linked instances yet",
-    "linksError": "Failed to load linked instances. Please try again.",
-    "emptyTitle": "No {kind} paradigms yet",
-    "emptyDescription": "Circle-select instances to distill one, or wait for automatic extraction.",
-    "emptyAction": "Browse {kind}"
-  },
-  "canvas": {
-    "handmadeTitle": "Selected assets · authoring canvas",
-    "selectedAssets": "{count} selected assets → extract a shared paradigm",
-    "sourceAssets": "Source assets · {count}",
-    "intentLabel": "What do they have in common?",
-    "intentPlaceholder": "Describe the shared practice you want to keep",
-    "redraft": "Redraft",
-    "aiDraft": "AI draft · edit every section directly",
-    "saveAndLink": "Save paradigm · link {count} assets",
-    "linkedAssets": "Linked to {count} assets",
-    "draftError": "Could not create a paradigm draft",
-    "saveError": "Could not save the paradigm",
-    "titleRequired": "Enter a paradigm name first"
-  },
-  "fusion": {
-    "title": "⇌ Fuse paradigms",
-    "sourceCount": "{count} source paradigms",
-    "sourceParadigms": "Source paradigms",
-    "aiDraft": "AI fusion draft · resolve marked conflicts",
-    "inheritance": "Link inheritance · the new paradigm will link to",
-    "confirm": "Create fused paradigm",
-    "saved": "Fused paradigm created",
-    "draftError": "Could not create a fusion draft",
-    "saveError": "Could not save the fused paradigm",
-    "selectAtLeastTwo": "Select at least two paradigms of the same type from the shelf to fuse them.",
-    "backToShelf": "Back to paradigm shelf"
-  },
+      "s5Tooltip": "Select at least two paradigms to fuse",
+      "selectForFusion": "Select {title} to fuse",
+      "selectionMode": "Select paradigms",
+      "fuseSelected": "⇌ Fuse {count} paradigms"
+    },
+    "space": {
+      "flipAria": "Switch between instances and paradigms view",
+      "title": "{kind} paradigm space",
+      "subtitle": "Browse {kind} by paradigm — each paradigm carries the instances shaped by it.",
+      "statParadigms": "{count} paradigms",
+      "statLinks": "⇄ {count} bindings",
+      "expandLinks": "⇄ Linked instances ({count})",
+      "linksEmpty": "No linked instances yet",
+      "linksError": "Failed to load linked instances. Please try again.",
+      "emptyTitle": "No {kind} paradigms yet",
+      "emptyDescription": "Circle-select instances to distill one, or wait for automatic extraction.",
+      "emptyAction": "Browse {kind}"
+    },
+    "canvas": {
+      "handmadeTitle": "Selected assets · authoring canvas",
+      "selectedAssets": "{count} selected assets → extract a shared paradigm",
+      "sourceAssets": "Source assets · {count}",
+      "intentLabel": "What do they have in common?",
+      "intentPlaceholder": "Describe the shared practice you want to keep",
+      "redraft": "Redraft",
+      "aiDraft": "AI draft · edit every section directly",
+      "saveAndLink": "Save paradigm · link {count} assets",
+      "linkedAssets": "Linked to {count} assets",
+      "draftError": "Could not create a paradigm draft",
+      "saveError": "Could not save the paradigm",
+      "titleRequired": "Enter a paradigm name first"
+    },
+    "fusion": {
+      "title": "⇌ Fuse paradigms",
+      "sourceCount": "{count} source paradigms",
+      "sourceParadigms": "Source paradigms",
+      "aiDraft": "AI fusion draft · resolve marked conflicts",
+      "inheritance": "Link inheritance · the new paradigm will link to",
+      "confirm": "Create fused paradigm",
+      "saved": "Fused paradigm created",
+      "draftError": "Could not create a fusion draft",
+      "saveError": "Could not save the fused paradigm",
+      "selectAtLeastTwo": "Select at least two paradigms of the same type from the shelf to fuse them.",
+      "backToShelf": "Back to paradigm shelf"
+    },
     "detail": {
       "breadcrumbLabel": "Paradigm location",
       "notFoundTitle": "Paradigm not found",
@@ -1202,7 +1201,6 @@
     "kind": {
       "asset": "Asset",
       "codeset": "Codeset",
-      "diagram_paradigm": "Diagram paradigm",
       "diagram_set": "Diagram set",
       "document": "Document",
       "file": "File",
@@ -1726,7 +1724,6 @@
       "kind": {
         "codeset": "Codeset",
         "diagram": "Diagram",
-        "diagram_paradigm": "Diagram paradigm",
         "doc": "Document",
         "skill": "Skill"
       },
@@ -1753,7 +1750,6 @@
         "all": "All",
         "codeset": "Codesets",
         "diagram": "Diagrams",
-        "diagram_paradigm": "Diagram paradigms",
         "doc": "Documents",
         "skill": "Skills"
       },
@@ -2048,39 +2044,6 @@
     "subtitle": "Manage repository analysis and track graph generation workflows.",
     "title": "Code",
     "updated": "Updated {date}"
-  },
-  "reference": {
-    "binding": {
-      "boundTo": "Following",
-      "canUpgrade": "New version available",
-      "title": "Diagram paradigm",
-      "unbind": "Unbind",
-      "unbindError": "Unbind failed. Please try again.",
-      "unbindSuccess": "Unbound.",
-      "unbound": "No paradigm bound. Borrow one from the Market to follow a community style.",
-      "upToDate": "Up to date",
-      "upgrade": "Upgrade",
-      "upgradeError": "Upgrade failed. Please try again.",
-      "upgradeSuccess": "Upgraded to the latest version.",
-      "version": "v{version}",
-      "withdrawn": "Upstream withdrawn — staying on snapshot v{version}."
-    },
-    "borrow": "Use",
-    "borrowConfirm": "Borrow",
-    "borrowDesc": "Pick one of your same-engine diagrams to bind this paradigm to.",
-    "borrowEngineMismatch": "Engine mismatch: the diagram and paradigm must use the same engine.",
-    "borrowError": "Borrow failed. Please try again.",
-    "borrowHint": "Bind \"{paradigm}\" to a {engine} diagram you own. It follows the author’s updates (upgradable / withdrawal notices).",
-    "borrowNoDiagram": "You have no {engine} diagrams yet (create one in Draw first).",
-    "borrowNoMatch": "No matching {engine} diagram",
-    "borrowNoVersion": "This paradigm has no published version to borrow.",
-    "borrowSearchPlaceholder": "Search diagram name or description",
-    "borrowSelectPrompt": "Select a diagram to bind",
-    "borrowSelected": "1 diagram selected",
-    "borrowSuccess": "Borrowed! Bound to your diagram, following upstream.",
-    "borrowTitle": "Borrow paradigm to your diagram",
-    "borrowTooltip": "Borrow (Reference): bind to your diagram and follow upstream updates",
-    "forkTooltip": "Fork (copy): make your own editable copy, detached from upstream"
   },
   "register": {
     "confirm": "Confirm password",

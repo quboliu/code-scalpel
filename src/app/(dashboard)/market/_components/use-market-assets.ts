@@ -12,7 +12,6 @@ import {
 } from '@/lib/api'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { getMarketAssetRuntime } from '@/platform/modules/runtime-registry'
-import type { MarketBorrowTarget } from '@/platform/modules/runtime-types'
 import { MARKET_ASSET_TYPES, PAGE_SIZE, TYPE_OPTIONS, VALID_TYPE_FILTERS, marketAssetTypeContribution, uniqueOptions } from './market-model'
 import { SORT_OPTIONS } from './market-icons'
 
@@ -60,12 +59,9 @@ export interface MarketAssetsState {
     retry: () => void
     openAsset: (asset: MarketAsset) => void
     handleFork: (asset: MarketAsset) => Promise<void>
-    handleBorrow: (asset: MarketAsset) => void
     forkingId: string | null
     quickLook: MarketAsset | null
     setQuickLook: Dispatch<SetStateAction<MarketAsset | null>>
-    borrowTarget: MarketBorrowTarget | null
-    setBorrowTarget: Dispatch<SetStateAction<MarketBorrowTarget | null>>
 }
 
 export function useMarketAssets(): MarketAssetsState {
@@ -93,7 +89,6 @@ export function useMarketAssets(): MarketAssetsState {
     const [error, setError] = useState<string | null>(null)
     const [revision, setRevision] = useState(0)
     const [forkingId, setForkingId] = useState<string | null>(null)
-    const [borrowTarget, setBorrowTarget] = useState<MarketBorrowTarget | null>(null)
     const [quickLook, setQuickLook] = useState<MarketAsset | null>(null)
 
     const selectedTypeContribution = marketAssetTypeContribution(typeFilter)
@@ -233,15 +228,6 @@ export function useMarketAssets(): MarketAssetsState {
         [forkingId, t],
     )
 
-    const handleBorrow = useCallback((asset: MarketAsset) => {
-        if (!hasMarketAssetAction(asset, 'borrow')) return
-        const runtime = getMarketAssetRuntime(asset.kind)
-        const target = runtime?.borrow?.(asset, { t }) ?? null
-        if (!target) return
-
-        setQuickLook(null)
-        setBorrowTarget(target)
-    }, [t])
 
     const currentSort = SORT_OPTIONS.find((option) => option.value === sort) || SORT_OPTIONS[0]
 
@@ -277,11 +263,8 @@ export function useMarketAssets(): MarketAssetsState {
         retry,
         openAsset,
         handleFork,
-        handleBorrow,
         forkingId,
         quickLook,
         setQuickLook,
-        borrowTarget,
-        setBorrowTarget,
     }
 }

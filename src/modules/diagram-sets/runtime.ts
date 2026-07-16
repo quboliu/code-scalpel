@@ -53,24 +53,5 @@ export const diagramSetsRuntime = {
                 },
             },
         },
-        {
-            point: 'market.assetBehavior',
-            value: {
-                kind: 'diagram_paradigm',
-                order: 50,
-                fullPageHref: () => '/diagram-sets',
-                fork: async (asset) => {
-                    await api.diagramParadigms.fork(asset.id)
-                },
-                borrow: (asset, { t }) => ({
-                    kind: 'diagram-paradigm',
-                    paradigm: {
-                        id: asset.id,
-                        title: asset.title.trim() || t('market.assets.untitled'),
-                        engine: asset.engine ?? '',
-                    },
-                }),
-            },
-        },
     ],
 } satisfies ModuleRuntime

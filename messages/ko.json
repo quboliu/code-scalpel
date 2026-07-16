@@ -1015,7 +1015,6 @@
     },
     "kind": {
       "codeset": "Codeset",
-      "diagram_paradigm": "Diagram paradigm",
       "diagram_set": "Diagram set",
       "document": "Document",
       "file": "File",
@@ -1536,7 +1535,6 @@
       "kind": {
         "codeset": "Codeset",
         "diagram": "Diagram",
-        "diagram_paradigm": "Diagram paradigm",
         "doc": "Document",
         "skill": "Skill"
       },
@@ -1563,7 +1561,6 @@
         "all": "All",
         "codeset": "Codesets",
         "diagram": "Diagrams",
-        "diagram_paradigm": "Diagram paradigms",
         "doc": "Documents",
         "skill": "Skills"
       },
@@ -1858,39 +1855,6 @@
     "subtitle": "Manage repository analysis and track graph generation workflows.",
     "title": "Code",
     "updated": "Updated {date}"
-  },
-  "reference": {
-    "binding": {
-      "boundTo": "Following",
-      "canUpgrade": "New version available",
-      "title": "Diagram paradigm",
-      "unbind": "Unbind",
-      "unbindError": "Unbind failed. Please try again.",
-      "unbindSuccess": "Unbound.",
-      "unbound": "No paradigm bound. Borrow one from the Market to follow a community style.",
-      "upToDate": "Up to date",
-      "upgrade": "Upgrade",
-      "upgradeError": "Upgrade failed. Please try again.",
-      "upgradeSuccess": "Upgraded to the latest version.",
-      "version": "v{version}",
-      "withdrawn": "Upstream withdrawn — staying on snapshot v{version}."
-    },
-    "borrow": "Use",
-    "borrowConfirm": "Borrow",
-    "borrowDesc": "Pick one of your same-engine diagrams to bind this paradigm to.",
-    "borrowEngineMismatch": "Engine mismatch: the diagram and paradigm must use the same engine.",
-    "borrowError": "Borrow failed. Please try again.",
-    "borrowHint": "Bind \"{paradigm}\" to a {engine} diagram you own. It follows the author’s updates (upgradable / withdrawal notices).",
-    "borrowNoDiagram": "You have no {engine} diagrams yet (create one in Draw first).",
-    "borrowNoMatch": "No matching {engine} diagram",
-    "borrowNoVersion": "This paradigm has no published version to borrow.",
-    "borrowSearchPlaceholder": "Search diagram name or description",
-    "borrowSelectPrompt": "Select a diagram to bind",
-    "borrowSelected": "1 diagram selected",
-    "borrowSuccess": "Borrowed! Bound to your diagram, following upstream.",
-    "borrowTitle": "Borrow paradigm to your diagram",
-    "borrowTooltip": "Borrow (Reference): bind to your diagram and follow upstream updates",
-    "forkTooltip": "Fork (copy): make your own editable copy, detached from upstream"
   },
   "register": {
     "confirm": "Confirm password",

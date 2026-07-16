@@ -82,7 +82,6 @@ describe('reference presentation catalog', () => {
 
     it('keeps chip tones and renderable diagram engine policy in one place', () => {
         expect(referenceKindTone('document')).toContain('emerald')
-        expect(referenceKindTone('diagram_paradigm')).toContain('indigo')
 
         expect(isRenderableDiagramEngine('mermaid')).toBe(true)
         expect(isRenderableDiagramEngine('graphviz')).toBe(true)

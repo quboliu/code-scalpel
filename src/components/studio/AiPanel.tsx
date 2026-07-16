@@ -186,7 +186,6 @@ export default function AiPanel({
         labels: {
           codeset: zh ? '代码集' : 'Codeset',
           diagramSet: zh ? '图集' : 'Diagram set',
-          diagramParadigm: zh ? '图范式' : 'Diagram paradigm',
           cmdClear: zh ? '清空对话' : 'Clear conversation',
           cmdWeb: zh ? '联网搜索' : 'Web search',
           cmdFullscreen: zh ? '全屏' : 'Fullscreen',

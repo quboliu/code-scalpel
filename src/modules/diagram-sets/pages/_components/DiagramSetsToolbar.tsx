@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { GitFork, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { DiagramSetsFiltersState } from './use-diagram-sets-filters'
 
@@ -9,13 +9,11 @@ export function DiagramSetsToolbar({
     zh,
     countText,
     filters,
-    onShowParadigms,
     headerAction,
 }: {
     zh: boolean
     countText: string
     filters: DiagramSetsFiltersState
-    onShowParadigms: () => void
     headerAction: ReactNode
 }) {
     const {
@@ -73,10 +71,6 @@ export function DiagramSetsToolbar({
                     ))}
                 </select>
             </label>
-            <button type="button" onClick={onShowParadigms} className="btn rounded-full">
-                <GitFork className="h-3.5 w-3.5" />
-                {zh ? '图范式' : 'Paradigms'}
-            </button>
             {headerAction}
         </div>
     )

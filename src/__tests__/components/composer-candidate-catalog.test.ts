@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     fetchCodesetCandidates,
-    fetchDiagramParadigmCandidates,
     fetchDiagramSetCandidates,
     fetchDiagramSetWithBuiltinCandidates,
     fetchDocumentCandidates,
@@ -21,7 +20,6 @@ vi.mock('@/lib/api', () => ({
             candidatesDiagramSet: vi.fn(),
             candidatesDocument: vi.fn(),
             candidatesWritingParadigm: vi.fn(),
-            candidatesDiagramParadigm: vi.fn(),
             candidatesSymbol: vi.fn(),
             candidatesFile: vi.fn(),
         },
@@ -52,10 +50,6 @@ describe('composer candidate catalog', () => {
             templates: [{ id: 'tpl-v1', template_name: '架构反思', version_no: 3, body_markdown: '# 模板' }],
             total: 1,
         } as any)
-        vi.mocked(api.composer.candidatesDiagramParadigm).mockResolvedValue({
-            paradigms: [{ id: 'gp1', name: 'D2 架构图', engine: 'd2', description: '清晰分层' }],
-            total: 1,
-        } as any)
 
         await expect(fetchCodesetCandidates({ q: 'code', pageSize: 9 })).resolves.toEqual({
             items: [
@@ -72,22 +66,8 @@ describe('composer candidate catalog', () => {
         await expect(fetchWritingParadigmCandidates({ q: '架构' })).resolves.toEqual({
             items: [{ id: 'tpl-v1', name: '架构反思 v3', meta: { preview: '# 模板' } }],
         })
-        await expect(fetchDiagramParadigmCandidates({ q: 'D2', engine: 'd2' })).resolves.toEqual({
-            items: [
-                {
-                    id: 'gp1',
-                    name: 'D2 架构图',
-                    meta: { engine: 'd2', sub: '清晰分层', description: '清晰分层' },
-                },
-            ],
-        })
 
         expect(api.composer.candidatesCodeset).toHaveBeenCalledWith({ q: 'code', page_size: 9 })
-        expect(api.composer.candidatesDiagramParadigm).toHaveBeenCalledWith({
-            q: 'D2',
-            engine: 'd2',
-            page_size: 8,
-        })
     })
 
     it('keeps diagram engine filtering and dedupes Cody builtin diagram candidates', async () => {

@@ -185,7 +185,7 @@ describe('same-repo module registry', () => {
     it('collects Market asset types through module extension contributions', () => {
         const assetTypes = getContributions('market.assetType').map((contribution) => contribution.assetType)
 
-        expect(assetTypes).toEqual(['codeset', 'diagram', 'doc', 'skill', 'diagram_paradigm'])
+        expect(assetTypes).toEqual(['codeset', 'diagram', 'doc', 'skill'])
     })
 
     it('collects task kinds through module extension contributions', () => {
@@ -239,6 +239,5 @@ describe('same-repo module registry', () => {
             expect(getMarketAssetRuntime(assetType)).toBeDefined()
         }
         expect(getMarketAssetRuntime('diagram')?.fork).toEqual(expect.any(Function))
-        expect(getMarketAssetRuntime('diagram_paradigm')?.borrow).toEqual(expect.any(Function))
     })
 })

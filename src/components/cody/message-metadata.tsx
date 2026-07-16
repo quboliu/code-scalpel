@@ -26,8 +26,6 @@ const TONE: Record<string, string> = {
         'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-700/40 dark:bg-emerald-950/30 dark:text-emerald-300',
     writing_paradigm:
         'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-700/40 dark:bg-violet-950/30 dark:text-violet-300',
-    diagram_paradigm:
-        'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-700/40 dark:bg-indigo-950/30 dark:text-indigo-300',
     file:
         'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700/40 dark:bg-slate-950/30 dark:text-slate-300',
 }
@@ -87,8 +85,6 @@ function kindIcon(kind?: string) {
             return <FileText className={cls} />
         case 'writing_paradigm':
             return <Workflow className={cls} />
-        case 'diagram_paradigm':
-            return <Palette className={cls} />
         default:
             return <AtSign className={cls} />
     }

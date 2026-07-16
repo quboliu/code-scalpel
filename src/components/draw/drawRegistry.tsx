@@ -4,7 +4,6 @@ import { FileCode2, Folder, Image as ImageIcon, Zap } from 'lucide-react'
 import {
     buildParadigmReferenceRegistry,
     fetchCodesetCandidates,
-    fetchDiagramParadigmCandidates,
     fetchDiagramSetCandidates,
 } from '@/components/composer'
 import type { ComposerRegistry, ParadigmReferenceRegistryOptions } from '@/components/composer'
@@ -13,7 +12,7 @@ import type { ComposerRegistry, ParadigmReferenceRegistryOptions } from '@/compo
  * drawRegistry — the draw surface's capability registry for the shared Composer
  * (ADR 0015 §三 + 03-design §B).
  *
- *  - `@` referenceKinds: codeset / diagram_set / diagram_paradigm. Draw does NOT
+ *  - `@` referenceKinds: codeset / diagram_set. Draw does NOT
  *    offer document / writing_paradigm (filtered by surface, §六).
  *  - `/` commands: a few built-in 转控 (clear / web / fullscreen — wired what's
  *    feasible, rest stubbed); skill-backed domain commands merge in at runtime
@@ -28,7 +27,6 @@ type BuildOpts = {
     labels: {
         codeset: string
         diagramSet: string
-        diagramParadigm: string
         cmdClear: string
         cmdWeb: string
         cmdFullscreen: string
@@ -61,12 +59,6 @@ export function buildDrawRegistry(opts: BuildOpts): ComposerRegistry {
                 label: labels.diagramSet,
                 icon: <ImageIcon className={iconCls} />,
                 fetch: fetchDiagramSetCandidates,
-            },
-            {
-                kind: 'diagram_paradigm',
-                label: labels.diagramParadigm,
-                icon: <Zap className={iconCls} />,
-                fetch: fetchDiagramParadigmCandidates,
             },
             ...(bilink?.referenceKinds ?? []),
         ],

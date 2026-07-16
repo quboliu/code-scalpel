@@ -45,25 +45,11 @@ export type StudioAssetRuntimeContribution = {
     tags?: (asset: StudioAsset, t: (key: string) => string) => StudioAssetTagContribution[]
 }
 
-export type MarketBorrowTarget =
-    | {
-          kind: 'diagram-paradigm'
-          paradigm: {
-              id: string
-              title: string
-              engine: string
-          }
-      }
-
 export type MarketAssetRuntimeContribution = {
     kind: MarketAssetKind
     order: number
     fullPageHref?: (asset: Pick<MarketAsset, 'kind' | 'id'> & Partial<MarketAsset>) => string
     fork?: (asset: MarketAsset) => Promise<void>
-    borrow?: (
-        asset: MarketAsset,
-        context: { t: (key: string, vars?: Record<string, string>) => string },
-    ) => MarketBorrowTarget | null
 }
 
 export type ModuleRuntimeExtensionContribution =
