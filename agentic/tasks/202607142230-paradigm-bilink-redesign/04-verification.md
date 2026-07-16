@@ -167,3 +167,26 @@ S2a 代码、契约与本地门禁已闭环。真实 PostgreSQL migration replay
 - **修复后全量症状级冒烟 7/7**（真实 :8000 + 真实 LLM）：① 手创草稿（applicability 派生成功）② 保存 origin=user + 双链落两资产 ③ 融合草稿（source=2，继承链并集=3）④ 保存 origin=fusion + 继承链 ⑤ 拒 origin=system 400 ⑥ 拒 link_origin=auto 400 ⑦ 跨 owner 融合他人范式 404。
 
 **S5a 完全闭环**：本地 gate + 部署 + 真实端点 7/7，缺陷根治带回归钉子。
+
+## 9. S3a codeset 逆向设计态与二跳抽取（2026-07-15）
+
+### 9.1 裁决回环与范围
+
+首次实施前已按 03 §16 停手请裁：现状核对确认 codeset 即 `projects` 行、owner 能由 `projects.owner_id` 受控派生、`analysis.completed` 是可订阅 durable event；唯一未决是八件套资产形态。用户随后裁决为 **Space Markdown 文件**，固定写入 `逆向设计态/01-需求定位.md` 至 `08-UIUX设计.md`，不扩展 Document/tag；并明确 system+auto 只能经管道内部入口写入。此裁决已回写 03 §16，本节据此恢复验证。
+
+### 9.2 本地验证矩阵
+
+| 层级 | 命令 | 验证目标 | 实际结果 |
+| --- | --- | --- | --- |
+| 两跳管道 | `GOCACHE=/tmp/code-scalpel-go-cache go test ./pkg/codesetreverse` | 八件全部合成后才发布、固定路径覆写、九次 LLM 调用、7 节范式、owner 派生、≥5 件证据阈值、合成失败零 Space 写入 | PASS |
+| 队列与订阅 | `GOCACHE=/tmp/code-scalpel-go-cache go test ./pkg/paradigmextraction` | codeset 入队、analysis.completed 只入 codeset、坏 payload fail-closed、S2a 回归、codeset backfill 默认关闭 | PASS |
+| 范式内部入口 | `GOCACHE=/tmp/code-scalpel-go-cache go test ./pkg/api/paradigm` | 公开 Create 仍拒 system；内部入口创建 system+auto、重跑冻结旧正文、人工编辑返回 skipped 语义 | PASS |
+| 装配回归 | `GOCACHE=/tmp/code-scalpel-go-cache go test ./pkg/api ./cmd/worker` | API 与 generation worker 均装配 Space/图谱/队列/事件消费者 | PASS |
+| 差异卫生 | `git diff --check` | 无空白或补丁格式错误 | PASS |
+| 唯一本地质量门 | `make gate` | 完整 gate、覆盖率棘轮与三二进制构建 | PASS：第二次完整串行重跑 exit 0；总覆盖率 47.8% ≥ 45% |
+
+### 9.3 验证边界
+
+- 本切片未启动 Docker 或真实 LLM，因此没有声称完成「3 个真实 codeset」的部署症状级验收；fake provider 行为测试覆盖了成功、合成失败不落半成品、重跑同路径覆写、证据不足与用户编辑跳过。
+- `CS_PARADIGM_CODESET_BACKFILL_DISABLED` 的默认语义为 true；只有显式设为 `false` 才开启存量 codeset 扫描。`analysis.completed` 的自然入队不受此成本护栏影响。
+- 首次完整 gate 在所有 S3a 相关包已通过后，`pkg/sandbox.TestSubprocessRunnerForkbombProcessGroupCleanup` 因机器资源限制返回 `resource limit exceeded` 而非预期 timeout；按用户许可隔离重跑同测试 PASS，随后第二次完整 gate exit 0。该 flake 未归因至本切片。

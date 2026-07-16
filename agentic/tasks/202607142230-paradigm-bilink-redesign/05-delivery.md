@@ -118,3 +118,19 @@ S2a 实施无未解决设计疑义；本节是对文档首部「S2–S6 未开�
 - 没有 Docker/live stack/真实 LLM 验证，这是用户明确限制；结论只覆盖本地单测和质量门，不声称部署症状已验收。
 - 已按要求尝试按“草稿端点 / Create 扩展 / 文档”三批提交，但首次 `git add` 即无法在 worktree Git 元数据目录创建 `index.lock`（sandbox 外只读路径）；暂存区保持为空，未产生 commit 或 push。取得 Git metadata 写权限后，三批 commit 的 footer 均为 `task: 202607142230-paradigm-bilink-redesign`，仍不 push。
 - **未解决设计疑义：无。**diagram 草稿响应包含可选 `engine`、fusion Create 接受 `source_paradigm_ids`，是把 §15.2 已定的引擎继承与融合出身溯源显式传递至保存步骤的必要契约字段。
+
+## 9. S3a 后端：codeset 逆向设计态两跳管道（2026-07-15）
+
+### 9.1 交付内容
+
+1. 新增 `pkg/codesetreverse`：从 project 行派生 owner，读取 Space 文件并调用既有图谱 insights/community/catalog API；八件套先完整合成于内存，任一合成失败零文件发布。成功后以固定 `逆向设计态/01-需求定位.md` … `08-UIUX设计.md` 及 metadata/front-matter 覆写发布，再从八件套二跳抽取 7 节 codeset 范式。
+2. 新增范式 service 的**无 HTTP handler**系统管道入口：只接受 codeset 的 system+auto 身份，创建或更新唯一管道自有链，更新时冻结旧正文；公开 `CreateParadigm` 继续拒绝 `origin=system` 和 `link_origin=auto`。人工编辑的系统范式返回 skipped，不覆盖用户劳动。
+3. `pkg/paradigmextraction` 现接受 codeset，按 asset kind 分流至 S3a；新增 `analysis.completed` durable event subscriber，在 generation worker 异步入队，未改分析 worker 热路径。API 后台 dispatcher 和 generation worker 都完成 Space/图谱/二跳装配。
+4. 存量成本护栏拆分：document/diagram 沿用原开关；codeset 仅当 `CS_PARADIGM_CODESET_BACKFILL_DISABLED=false` 时 backfill，默认关闭。自然分析完成事件始终可入队。
+5. 新增成功、固定路径幂等覆写、≥5 证据阈值、LLM fail-closed、订阅 malformed payload、管道身份/版本/人工编辑等单测，并更新既有 queue 断言。
+
+### 9.2 闭环结论与剩余项
+
+- 03 §16 的四项裁决均已落实；第一次停手请裁的原因、结论和恢复依据已在 03 §16 与 04 §9.1 留痕。
+- 本地定向回归与完整 `make gate` 均已通过；gate 首轮仅出现 `pkg/sandbox` 的机器资源 flake，隔离重跑 PASS 后第二轮完整 gate exit 0（覆盖率 47.8% ≥ 45%）。已依约尝试首批本地 commit，但 Git worktree 元数据在沙箱外为只读，无法创建 `index.lock`；暂存区为空、未产生 commit 或 push。取得 Git 元数据写权限后，建议按「`pkg/codesetreverse` + paradigm 内部入口」→「队列/dispatcher/API/worker」→「任务文档」三批提交，footer 均为 `task: 202607142230-paradigm-bilink-redesign`，不 push。
+- 未解决设计疑义：无。真实 LLM/真实部署的三 codeset 症状级验收是后续环境步骤，未以单测替代。

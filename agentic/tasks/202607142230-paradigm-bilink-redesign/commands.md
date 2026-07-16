@@ -78,3 +78,10 @@
 | 62 | `gofmt` + `go test ./pkg/api/paradigm -count=1` + `git diff --check` | 交付前最终格式、范式域回归与差异卫生 | 成功 |
 | 63 | `git add`（草稿端点首批范围） | 按要求开始三批本地提交 | 失败：sandbox 外 Git worktree metadata 只读，无法创建 `index.lock`；暂存区/commit/push 均未产生 |
 | 64 | 串行 `make gate`（无管道，最终代码整理后） | 最终完整后端质量门与覆盖率棘轮 | 成功：全阶段 PASS；总覆盖率 47.7% ≥ 45% floor |
+| 65 | `sed` / `rg` 读取 03 §16、S2a queue/extractor、Space 发布、project/worker/events | S3a 恢复前核对三项已裁决事实与真实接口 | 成功：codeset=Project、owner 可由 project 行派生、analysis.completed 可订阅；唯一未决落地形态已由用户裁决为 Space Markdown |
+| 66 | `apply_patch`：新增 `pkg/codesetreverse`、范式系统内部入口、队列 codeset 分流、analysis.completed subscriber、API/worker 装配 | 实施 S3a 八件套两跳管道与默认关闭的 codeset backfill | 成功；未改公开 Create 的 system/auto 拒绝面，未启动 Docker/live |
+| 67 | `go test ./pkg/codesetreverse ./pkg/paradigmextraction ./pkg/api/paradigm ./pkg/api ./cmd/worker` | 首轮 S3a 定向编译与行为回归 | 环境失败：默认 Go build cache 只读；未进入代码测试 |
+| 68 | `GOCACHE=/tmp/code-scalpel-go-cache go test ./pkg/codesetreverse ./pkg/paradigmextraction ./pkg/api/paradigm ./pkg/api ./cmd/worker` | 使用隔离可写缓存重跑并修复编译/既有断言 | 成功：五包 PASS；覆盖八件套 fail-closed/幂等、事件入队、内部 system+auto 写入、Router 与 worker 装配 |
+| 69 | `gofmt` + `git diff --check` | S3a 格式与差异卫生检查 | 成功：无格式或空白错误 |
+| 70 | 隔离缓存下完整 `make gate`（完整输出落 `/tmp/code-scalpel-s3a-gate*.log`，不使用管道） | 执行唯一后端质量门 | 首轮仅 `pkg/sandbox.TestSubprocessRunnerForkbombProcessGroupCleanup` 受机器资源限制 flaky；隔离单测 PASS 后第二轮完整 gate exit 0，覆盖率 47.8% ≥ 45% |
+| 71 | `git add` + `git commit`（首批：codesetreverse 与 paradigm 内部入口） | 按要求执行分批本地提交且不 push | 失败：Git dir 位于沙箱外只读路径，无法创建 `index.lock`；随后核对暂存区为空，未产生 commit/push |
