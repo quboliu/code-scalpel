@@ -192,6 +192,9 @@ func (c *Client) GetProjectGraph(ctx context.Context, projectID string, maxNodes
 // EnsureIndexes creates recommended indexes for the graph schema.
 func (c *Client) EnsureIndexes(ctx context.Context) error {
 	indexes := []string{
+		// 单属性 project_id 索引：复合索引 (project_id, id) 服务不了「仅 project_id 等值」的
+		// 聚合查询（schema/统计类），339 万 Entity 库上实测全扫 ~2s/条、加此索引后毫秒级。
+		"CREATE INDEX idx_entity_project IF NOT EXISTS FOR (n:Entity) ON (n.project_id)",
 		"CREATE INDEX idx_entity_project_id IF NOT EXISTS FOR (n:Entity) ON (n.project_id, n.id)",
 		"CREATE INDEX idx_package_project IF NOT EXISTS FOR (p:Package) ON (p.project_id)",
 		"CREATE INDEX idx_function_project IF NOT EXISTS FOR (f:Function) ON (f.project_id)",

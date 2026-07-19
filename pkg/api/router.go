@@ -261,7 +261,10 @@ func (r *Router) buildInfra() apiInfra {
 	optionalAuthMiddleware := middleware.OptionalAuthWithSession(r.cfg.JWT, sessionValidator)
 	rateLimitStore := r.rateLimitStore()
 	publicAuthRateLimit := middleware.NewRateLimiter(rateLimitStore, "auth_public", 0.5, 5, middleware.RateLimitByIP).Middleware()
-	overviewRateLimit := middleware.NewRateLimiter(rateLimitStore, "observability_overview", 0.2, 6, middleware.RateLimitByUserOrIP).Middleware()
+	// observability 快照：单次仪表盘整页加载合法地并发 3 个端点（overview/agent/profile-cards），
+	// burst=6 只够一次加载，用户连续切两个监控页（各自全新水合）即误伤 429。
+	// burst 提到 12 吸收两次连续整页加载；稳态 0.2 rps 的防滥用保护不变。
+	overviewRateLimit := middleware.NewRateLimiter(rateLimitStore, "observability_overview", 0.2, 12, middleware.RateLimitByUserOrIP).Middleware()
 	publicCodyRateLimit := middleware.NewRateLimiter(rateLimitStore, "cody_public", 0.2, 3, middleware.RateLimitByIP).Middleware()
 	// 裸 Cypher 逃生舱按用户限流：交互式 Console 足够（1 rps / burst 3），脚本滥用被挡。
 	graphQueryRateLimit := middleware.NewRateLimiter(rateLimitStore, "graph_query", 1, 3, middleware.RateLimitByUserOrIP).Middleware()
