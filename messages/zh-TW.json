@@ -27,7 +27,8 @@
     "subtitle": "Manage your profile and avatar.",
     "title": "Account",
     "unknownDevice": "Unknown device",
-    "unknownIp": "Unknown IP"
+    "unknownIp": "Unknown IP",
+    "apiClient": "API 用戶端"
   },
   "agent": {
     "addStep": "Add Step",
@@ -1238,7 +1239,10 @@
     "inspectorNoRelations": "No relation data.",
     "communityWeight": "Size weight: {count}",
     "communityDrill": "Expand members (top-degree)",
-    "communityDrillHint": "Or double-click the community node."
+    "communityDrillHint": "Or double-click the community node.",
+    "schemaLoadFailed": "結構載入失敗",
+    "schemaRetry": "重試",
+    "schemaEmpty": "該專案還沒有圖譜資料，先執行一次分析。"
   },
   "home": {
     "anatomy": {
@@ -1483,13 +1487,11 @@
   "login": {
     "backToOverview": "Back to Overview",
     "createAccount": "Sign Up",
-    "demoHint": "Testing phase: the demo account is prefilled — just click Login",
     "description": "With your Code Scalpel Account",
     "email": "Username or Email address",
     "emailPlaceholder": "you@company.com",
     "errorFallback": "Unable to sign in. Please retry.",
     "failed": "Login failed",
-    "forgot": "Forgot your password?",
     "heroDescription": "Access project operations, run language workers, inspect analysis jobs, and navigate graph structure in one control plane.",
     "heroKicker": "Semantic Analysis Workspace",
     "heroPoints": {

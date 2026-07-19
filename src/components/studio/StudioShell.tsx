@@ -546,6 +546,7 @@ export default function StudioShell({
         onRequestEdit={onRequestEdit ? requestEdit : undefined}
         onAddSelectionReference={showAi ? addSelectionReference : undefined}
         onSelectionProviderChange={showAi ? setSelectionProvider : undefined}
+        onCreateDraft={readOnly ? undefined : onCreateDraft}
       />
       {showAi && (
         <div className={`min-h-0 flex-none overflow-hidden transition-[width] duration-150 ${aiCollapsed ? 'w-9' : 'w-[360px]'}`}>

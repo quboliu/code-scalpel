@@ -65,7 +65,7 @@ export function DiagramSetsToolbar({
                 <select
                     value={sort}
                     onChange={(event) => setSort(event.target.value as DiagramSetsFiltersState['sort'])}
-                    className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
+                    className="cs-select"
                 >
                     {sortOptions.map((option) => (
                         <option key={option.value} value={option.value}>

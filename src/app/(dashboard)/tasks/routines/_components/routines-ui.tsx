@@ -1,24 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Repeat, X } from 'lucide-react'
-import { AssetCard } from '@/components/hf/AssetCard'
-import { cn } from '@/lib/utils'
-
-export function KpiCard({ label, value, tone, zh }: { label: string; value: number; tone?: string; zh: boolean }) {
-    return (
-        <AssetCard
-            title={<span className={cn('text-2xl font-bold tabular-nums text-neutral-950', tone)}>{value}</span>}
-            titleText={String(value)}
-            description={label}
-            typeLabel={zh ? '指标' : 'Metric'}
-            typeIcon={<Repeat className="h-3.5 w-3.5" />}
-            typeIconClassName="border-emerald-100 bg-emerald-50 text-emerald-700"
-            updatedLabel={zh ? '例程' : 'Routines'}
-            tags={[{ key: 'label', label, variant: 'neutral' }]}
-        />
-    )
-}
+import { X } from 'lucide-react'
 
 export function FilterChip({
     children,

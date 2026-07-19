@@ -158,16 +158,20 @@ function DiagramTile({ diagram, onOpen, onReindex, selected, onToggleSelect }: {
                 >
                     <RefreshCcw className="h-3.5 w-3.5" />
                 </span>
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/25 to-transparent px-3 pb-2 pt-8 opacity-0 transition-opacity group-hover:opacity-100">
-                    <div className="truncate text-[13px] font-medium text-white">{diagram.name}</div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-white/80">
+            </div>
+            {/* 常驻 meta 底条：此前藏在 hover 黑渐变里，静息态卡片没有任何标题/引擎信息，
+                与 placeholder 卡形态割裂 —— 改为与卡面同语言的常驻 footer。 */}
+            {visual ? (
+                <div className="border-t border-gray-100 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
+                    <div className="truncate text-[13px] font-medium text-gray-900 dark:text-gray-100">{diagram.name}</div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-gray-400">
                         <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: engineDot(diagram.engine) }} />
                         {engineLabel(diagram.engine)}
-                        <span className="text-white/40">·</span>
+                        <span className="text-gray-300">·</span>
                         {sourceLabel(diagram.source_kind)}
                     </div>
                 </div>
-            </div>
+            ) : null}
             </button>
         </div>
     )

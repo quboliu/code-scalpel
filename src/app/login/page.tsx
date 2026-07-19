@@ -72,18 +72,9 @@ function LoginForm() {
                         </div>
 
                         <div>
-                            <div className="flex items-center justify-between">
-                                <label htmlFor="password" className="block text-sm font-medium text-gray-900 dark:text-gray-200">
-                                    {t('login.password')}
-                                </label>
-                                <a
-                                    href="#"
-                                    onClick={(event) => event.preventDefault()}
-                                    className="text-sm text-gray-500 underline hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-                                >
-                                    {t('login.forgot')}
-                                </a>
-                            </div>
+                            <label htmlFor="password" className="block text-sm font-medium text-gray-900 dark:text-gray-200">
+                                {t('login.password')}
+                            </label>
                             <input
                                 id="password"
                                 type="password"
@@ -99,7 +90,7 @@ function LoginForm() {
                         <button
                             type="submit"
                             disabled={isLoading}
-                            className="btn mt-2 w-full justify-center py-3 text-base font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                            className="btn-primary mt-2 w-full py-3 text-base"
                         >
                             {isLoading ? t('login.submitting') : t('login.submit')}
                         </button>
@@ -112,9 +103,6 @@ function LoginForm() {
                         </Link>
                     </p>
 
-                    <p className="mt-4 rounded-lg bg-gray-50 px-3 py-2 text-center text-xs text-gray-500 dark:bg-gray-800/50">
-                        {t('login.demoHint')}
-                    </p>
                 </div>
             </div>
         </div>

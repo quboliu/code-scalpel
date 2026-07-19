@@ -6,6 +6,7 @@ import { BookOpen, FolderGit2 } from 'lucide-react'
 
 import StudioShell from '@/components/studio/StudioShell'
 import type { StudioNode } from '@/lib/studio/store'
+import { useI18n } from '@/lib/i18n'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
 import type { PageResource } from '@/lib/cody/page-context'
 import { SpaceLexiconPanel } from './lexicon/SpaceLexiconPanel'
@@ -18,6 +19,8 @@ import { SpaceLexiconPanel } from './lexicon/SpaceLexiconPanel'
 
 export function SpaceStudioView({ projectId }: { projectId: string }) {
     const router = useRouter()
+    const { locale } = useI18n()
+    const zh = locale === 'zh'
     const [lexiconOpen, setLexiconOpen] = useState(false)
     const setCodyExtraResources = useCodyPageContextStore((s) => s.setExtraResources)
     const [selectedNode, setSelectedNode] = useState<StudioNode | null>(null)
@@ -49,7 +52,10 @@ export function SpaceStudioView({ projectId }: { projectId: string }) {
             <div className="flex flex-none items-center gap-2 border-b border-gray-100 px-4 py-1.5 text-[12px] text-gray-500 dark:border-gray-800">
                 <FolderGit2 size={13} className="flex-none text-emerald-600" />
                 <span className="truncate">
-                    项目空间 · 只读预览 —— 查看 / 上传 / 删除随时可用；改内容点文件右上「编辑」跳转 Studio
+                    {zh ? '项目空间 · 只读预览' : 'Project space · read-only preview'}
+                    <span className="text-gray-400">
+                        {zh ? ' — 点文件右上「编辑」在 Studio 中修改' : ' — click “Edit” on a file to modify it in Studio'}
+                    </span>
                 </span>
                 <button
                     onClick={() => setLexiconOpen((v) => !v)}

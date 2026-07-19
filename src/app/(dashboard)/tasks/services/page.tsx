@@ -6,7 +6,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Activity, AlertTriangle, ArrowUpRight, Cpu, Gauge, RefreshCw, Server, type LucideIcon } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { AssetCard } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
@@ -125,7 +124,9 @@ export default function TasksServicesPage() {
     const { data, isLoading, error, refetch, isFetching } = useQuery({
         queryKey: ['observability-overview'],
         queryFn: () => api.observability.get(),
-        refetchInterval: 5000,
+        // observability 端点共享后端限流桶（0.2 req/s + burst 6，按用户）：
+        // 5s 轮询单页即打满预算、零余量，焦点切回/多标签页必吃 429 —— 统一 15s。
+        refetchInterval: 15000,
     })
 
     const pageHeader = (
@@ -187,20 +188,31 @@ export default function TasksServicesPage() {
                 <Panel title={t('observability.serviceHealth')} icon={Server}>
                     <AssetGrid className="sm:grid-cols-2 lg:grid-cols-2">
                         {data.services.map((service) => (
-                            <AssetCard
+                            <article
                                 key={service.key}
-                                title={serviceName(service, t)}
-                                titleText={serviceName(service, t)}
-                                description={serviceDetail(service, t)}
-                                typeLabel={t('observability.serviceHealth')}
-                                typeIcon={<Server className="h-3.5 w-3.5" />}
-                                typeIconClassName={service.status === 'up' ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : service.status === 'down' ? 'border-red-100 bg-red-50 text-red-700' : 'border-rose-100 bg-rose-50 text-rose-700'}
-                                updatedLabel={serviceStatus(service.status, t)}
-                                tags={[{ key: 'status', label: serviceStatus(service.status, t), variant: 'neutral', className: serviceTone(service.status) }]}
-                                footer={
-                                    service.port ? (
+                                className="flex h-full flex-col justify-between rounded-xl border border-gray-200 bg-white p-4 shadow-[0_1px_2px_rgb(16,24,40,0.04)]"
+                            >
+                                <div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex min-w-0 items-center gap-2">
+                                            <span
+                                                className={cn(
+                                                    'h-2 w-2 flex-none rounded-full',
+                                                    service.status === 'up' ? 'bg-emerald-500' : service.status === 'down' ? 'bg-red-500' : 'bg-rose-400',
+                                                )}
+                                            />
+                                            <h3 className="truncate text-sm font-semibold text-gray-950">{serviceName(service, t)}</h3>
+                                        </div>
+                                        <span className={cn('rounded-full px-2 py-0.5 text-[10.5px] font-semibold', serviceTone(service.status))}>
+                                            {serviceStatus(service.status, t)}
+                                        </span>
+                                    </div>
+                                    <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-gray-500">{serviceDetail(service, t)}</p>
+                                </div>
+                                <div className="mt-3 border-t border-gray-100 pt-2.5">
+                                    {service.port ? (
                                         <a
-                                            className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-700 hover:text-neutral-950 hover:underline"
+                                            className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-600 transition-colors hover:text-gray-950"
                                             href={buildServiceUrl(service.port)}
                                             target="_blank"
                                             rel="noreferrer"
@@ -209,10 +221,10 @@ export default function TasksServicesPage() {
                                             <ArrowUpRight className="h-3.5 w-3.5" />
                                         </a>
                                     ) : (
-                                        <span>{t('common.notAvailable')}</span>
-                                    )
-                                }
-                            />
+                                        <span className="text-[11px] text-gray-400">{zh ? '内部服务' : 'Internal service'}</span>
+                                    )}
+                                </div>
+                            </article>
                         ))}
                     </AssetGrid>
                 </Panel>
@@ -225,24 +237,17 @@ export default function TasksServicesPage() {
                                 href={buildServiceUrl(link.port, link.path)}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="block rounded-xl outline-none transition focus-visible:ring-2 focus-visible:ring-black/[0.12]"
+                                className="group block rounded-xl border border-gray-200 bg-white p-4 shadow-[0_1px_2px_rgb(16,24,40,0.04)] outline-none transition hover:border-gray-300 hover:shadow-md focus-visible:ring-2 focus-visible:ring-black/[0.12]"
                             >
-                                <AssetCard
-                                    title={quickLinkLabel(link, t)}
-                                    titleText={quickLinkLabel(link, t)}
-                                    description={quickLinkDescription(link, t)}
-                                    typeLabel={t('observability.quickLinks')}
-                                    typeIcon={<ArrowUpRight className="h-3.5 w-3.5" />}
-                                    typeIconClassName="border-violet-100 bg-violet-50 text-violet-700"
-                                    updatedLabel={`:${link.port}`}
-                                    footerItems={[
-                                        {
-                                            key: 'open',
-                                            icon: <ArrowUpRight className="h-3 w-3" />,
-                                            label: t('observability.openService'),
-                                        },
-                                    ]}
-                                />
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="truncate text-sm font-semibold text-gray-950">{quickLinkLabel(link, t)}</h3>
+                                    <span className="flex-none rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[10.5px] text-gray-500">:{link.port}</span>
+                                </div>
+                                <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-gray-500">{quickLinkDescription(link, t)}</p>
+                                <div className="mt-3 inline-flex items-center gap-1 border-t border-gray-100 pt-2.5 text-[11px] font-medium text-gray-600 transition-colors group-hover:text-gray-950">
+                                    {t('observability.openService')}
+                                    <ArrowUpRight className="h-3 w-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                                </div>
                             </a>
                         ))}
                     </div>
@@ -273,27 +278,16 @@ export default function TasksServicesPage() {
             <Panel title={t('observability.metrics')} icon={Gauge}>
                 <AssetGrid className="sm:grid-cols-2 xl:grid-cols-3">
                     {data.metrics.map((metric) => (
-                        <AssetCard
+                        <StatTile
                             key={metric.key}
-                            title={
-                                <span className="text-2xl font-bold tabular-nums text-neutral-950">
-                                    {metric.available ? metric.value.toFixed(metric.unit === 's' || metric.unit === 'req/s' ? 2 : 0) : '--'}
-                                </span>
+                            icon={Activity}
+                            label={metricLabel(metric, t)}
+                            value={
+                                metric.available
+                                    ? `${metric.value.toFixed(metric.unit === 's' || metric.unit === 'req/s' ? 2 : 0)} ${metricUnit(metric.unit, t)}`
+                                    : '--'
                             }
-                            titleText={metric.available ? String(metric.value) : '--'}
-                            description={metricUnit(metric.unit, t)}
-                            typeLabel={metricLabel(metric, t)}
-                            typeIcon={<Activity className="h-3.5 w-3.5" />}
-                            typeIconClassName={metric.available ? 'border-cyan-100 bg-cyan-50 text-cyan-700' : 'border-black/[0.06] bg-neutral-50 text-neutral-500'}
-                            updatedLabel={metric.available ? t('observability.available') : t('observability.unavailable')}
-                            tags={[{ key: 'availability', label: metric.available ? t('observability.available') : t('observability.unavailable'), variant: 'neutral' }]}
-                            footer={
-                                metric.query ? (
-                                    <code className="block min-w-0 truncate font-mono text-[11px] text-neutral-500" title={metric.query}>
-                                        {metric.query}
-                                    </code>
-                                ) : undefined
-                            }
+                            hint={metric.query || (metric.available ? undefined : t('observability.unavailable'))}
                         />
                     ))}
                 </AssetGrid>

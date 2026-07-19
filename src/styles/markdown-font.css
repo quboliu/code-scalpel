@@ -516,13 +516,14 @@
 .hf-markdown.markdown-document-surface .markdown-rendered code {
     border-color: transparent;
     background: #f1f1ef;
-    color: #eb5757;
+    /* 曾是 Notion 粉 #eb5757：与全站蓝 accent 打架，统一走中性 code token */
+    color: var(--hf-md-code-text);
     font-size: 0.86em;
 }
 
 :root.dark .hf-markdown.markdown-document-surface .markdown-rendered code {
     background: #2a2925;
-    color: #ff8f8f;
+    color: var(--hf-md-code-text);
 }
 
 .hf-markdown.markdown-document-surface .markdown-rendered blockquote {

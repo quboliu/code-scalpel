@@ -117,7 +117,7 @@ export function ParadigmSpacePage({ kind }: Props) {
                         <select
                             value={sort}
                             onChange={(event) => setSort(event.target.value as ParadigmSpaceSort)}
-                            className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
+                            className="cs-select"
                         >
                             <option value="updated">{t('paradigms.filters.sortRecent')}</option>
                             <option value="links">{t('paradigms.filters.sortLinks')}</option>

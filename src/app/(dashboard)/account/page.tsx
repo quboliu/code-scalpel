@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { LogOut, RefreshCw } from 'lucide-react'
+import { LogOut, MonitorSmartphone, RefreshCw, TerminalSquare } from 'lucide-react'
 import { Avatar } from '@/components/Avatar'
 import { api, type AuthSession } from '@/lib/api'
 import { AVATAR_STYLES, DEFAULT_AVATAR_STYLE, getAvatarStyle, setAvatarStyle, type AvatarStyle } from '@/lib/avatar'
@@ -68,7 +68,7 @@ export default function AccountPage() {
                     <div className="mt-8 text-sm text-gray-400">{t('account.loading')}</div>
                 ) : (
                     <>
-                        <section className="mt-8 flex items-center gap-4 rounded-xl border border-gray-100 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+                        <section className="mt-8 flex items-center gap-4 rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:bg-gray-900 dark:ring-gray-800">
                             <Avatar email={user.email} name={user.display_name} style={style} size={64} />
                             <div className="min-w-0">
                                 <div className="truncate text-lg font-semibold">{user.display_name || user.email}</div>
@@ -110,32 +110,52 @@ export default function AccountPage() {
                                 </div>
                             ) : null}
 
-                            <div className="mt-4 divide-y divide-gray-100 overflow-hidden rounded-md border border-gray-100 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-900">
-                                {sessions.length === 0 && !sessionsLoading ? (
+                            <div className="mt-4 divide-y divide-gray-100 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:divide-gray-800 dark:bg-gray-900 dark:ring-gray-800">
+                                {sessionsLoading && sessions.length === 0 ? (
+                                    Array.from({ length: 3 }).map((_, index) => (
+                                        <div key={index} className="flex items-center gap-3 px-4 py-3.5">
+                                            <div className="h-8 w-8 flex-none animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />
+                                            <div className="min-w-0 flex-1 space-y-2">
+                                                <div className="h-3.5 w-40 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
+                                                <div className="h-3 w-24 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
+                                            </div>
+                                        </div>
+                                    ))
+                                ) : sessions.length === 0 && !sessionsLoading ? (
                                     <div className="px-4 py-5 text-sm text-gray-500">{t('account.noSessions')}</div>
-                                ) : sessions.map((session) => (
-                                    <div key={session.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[1fr_auto]">
-                                        <div className="min-w-0">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <span className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
-                                                    {session.user_agent || t('account.unknownDevice')}
+                                ) : sessions.map((session) => {
+                                    const device = describeUserAgent(session.user_agent, t)
+                                    return (
+                                        <div key={session.id} className="grid gap-2 px-4 py-3.5 sm:grid-cols-[1fr_auto] sm:items-center">
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                                                    {device.kind === 'api' ? <TerminalSquare className="h-4 w-4" /> : <MonitorSmartphone className="h-4 w-4" />}
                                                 </span>
-                                                {session.current ? (
-                                                    <span className="rounded-sm bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                                                        {t('account.currentSession')}
-                                                    </span>
-                                                ) : null}
+                                                <div className="min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className="truncate text-sm font-medium text-gray-900 dark:text-gray-100" title={session.user_agent || undefined}>
+                                                            {device.label}
+                                                        </span>
+                                                        {session.current ? (
+                                                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                                                {t('account.currentSession')}
+                                                            </span>
+                                                        ) : null}
+                                                    </div>
+                                                    <div className="mt-0.5 text-xs text-gray-500">
+                                                        {session.ip_address || t('account.unknownIp')}
+                                                    </div>
+                                                </div>
                                             </div>
-                                            <div className="mt-1 text-xs text-gray-500">
-                                                {session.ip_address || t('account.unknownIp')}
+                                            <div className="text-xs text-gray-500 sm:text-right">
+                                                <div title={formatSessionTime(session.last_seen_at, locale)}>
+                                                    {t('account.lastSeen', { time: relativeSessionTime(session.last_seen_at, locale) })}
+                                                </div>
+                                                <div className="mt-0.5 text-gray-400">{t('account.expiresAt', { time: formatSessionTime(session.expires_at, locale) })}</div>
                                             </div>
                                         </div>
-                                        <div className="text-xs text-gray-500 sm:text-right">
-                                            <div>{t('account.lastSeen', { time: formatSessionTime(session.last_seen_at, locale) })}</div>
-                                            <div>{t('account.expiresAt', { time: formatSessionTime(session.expires_at, locale) })}</div>
-                                        </div>
-                                    </div>
-                                ))}
+                                    )
+                                })}
                             </div>
                         </section>
 
@@ -192,4 +212,54 @@ function formatSessionTime(value: string, locale: Locale) {
         hour: '2-digit',
         minute: '2-digit',
     }).format(date)
+}
+
+// 「2 小时前」这类相对时间；超过 7 天退回绝对时间（相对时间在长跨度下反而难读）。
+function relativeSessionTime(value: string, locale: Locale) {
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return value
+    const diffMs = date.getTime() - Date.now()
+    const absSec = Math.abs(diffMs) / 1000
+    if (absSec > 7 * 86400) return formatSessionTime(value, locale)
+    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+    if (absSec < 60) return rtf.format(Math.round(diffMs / 1000), 'second')
+    if (absSec < 3600) return rtf.format(Math.round(diffMs / 60000), 'minute')
+    if (absSec < 86400) return rtf.format(Math.round(diffMs / 3600000), 'hour')
+    return rtf.format(Math.round(diffMs / 86400000), 'day')
+}
+
+// 轻量 UA 解析：只求「Chrome · macOS」级别的可读性，不引第三方解析库。
+// BFF 未透传 UA 的历史会话（记成 node/undici）归为「API 客户端」。
+function describeUserAgent(
+    ua: string | null | undefined,
+    t: (key: string) => string,
+): { label: string; kind: 'browser' | 'api' | 'unknown' } {
+    if (!ua) return { label: t('account.unknownDevice'), kind: 'unknown' }
+    if (/^(node|undici|node-fetch|got|axios|curl)\b/i.test(ua.trim()) || /node-fetch|undici/i.test(ua)) {
+        return { label: t('account.apiClient'), kind: 'api' }
+    }
+    const browser = /Edg\//.test(ua)
+        ? 'Edge'
+        : /OPR\//.test(ua)
+          ? 'Opera'
+          : /Chrome\//.test(ua)
+            ? 'Chrome'
+            : /Firefox\//.test(ua)
+              ? 'Firefox'
+              : /Safari\//.test(ua) && /Version\//.test(ua)
+                ? 'Safari'
+                : null
+    const os = /Windows NT/.test(ua)
+        ? 'Windows'
+        : /iPhone|iPad/.test(ua)
+          ? 'iOS'
+          : /Mac OS X/.test(ua)
+            ? 'macOS'
+            : /Android/.test(ua)
+              ? 'Android'
+              : /Linux/.test(ua)
+                ? 'Linux'
+                : null
+    if (browser || os) return { label: [browser, os].filter(Boolean).join(' · '), kind: 'browser' }
+    return { label: ua.length > 48 ? `${ua.slice(0, 48)}…` : ua, kind: 'unknown' }
 }

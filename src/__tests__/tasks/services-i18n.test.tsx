@@ -136,6 +136,11 @@ function expectTextVisible(text: string) {
     expect(screen.getAllByText(text).length).toBeGreaterThan(0)
 }
 
+// 指标卡改用 StatTile 后，单位与数值合并成单一文本（如「3.20 请求/秒」）——用子串匹配。
+function expectTextFragment(text: string) {
+    expect(screen.getAllByText((content) => content.includes(text)).length).toBeGreaterThan(0)
+}
+
 describe('/tasks/services i18n', () => {
     afterEach(() => {
         window.localStorage.clear()
@@ -155,7 +160,7 @@ describe('/tasks/services i18n', () => {
         expectTextVisible('Neo4j 浏览器')
         expectTextVisible('检查图数据并执行 Cypher 查询')
         expectTextVisible('API 请求速率')
-        expectTextVisible('请求/秒')
+        expectTextFragment('请求/秒')
 
         await waitFor(() => {
             expect(container.textContent).not.toContain('Current request served by API server')
@@ -176,6 +181,6 @@ describe('/tasks/services i18n', () => {
         expectTextVisible('Neo4j Browser')
         expectTextVisible('Inspect graph data and run Cypher queries')
         expectTextVisible('API request rate')
-        expectTextVisible('req/s')
+        expectTextFragment('req/s')
     })
 })

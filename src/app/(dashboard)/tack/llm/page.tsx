@@ -209,7 +209,7 @@ export default function LLMConfigPage() {
                     <SecretField label="API Key" masked={generation.api_key_masked} value={genDraft.api_key} onChange={(value) => setGenDraft((draft) => ({ ...draft, api_key: value }))} />
                     <NumberField label="Max Tokens" value={genDraft.max_tokens} onChange={(value) => setGenDraft((draft) => ({ ...draft, max_tokens: value }))} />
                     <NumberField label="Temperature" step="0.1" value={genDraft.temperature} onChange={(value) => setGenDraft((draft) => ({ ...draft, temperature: value }))} />
-                    <TextField label="Timeout" value={genDraft.timeout} onChange={(value) => setGenDraft((draft) => ({ ...draft, timeout: value }))} />
+                    <TextField label="Timeout" value={genDraft.timeout} hint={humanizeGoDuration(genDraft.timeout, zh) !== genDraft.timeout ? humanizeGoDuration(genDraft.timeout, zh) : undefined} onChange={(value) => setGenDraft((draft) => ({ ...draft, timeout: value }))} />
                     <NumberField label="Context Window" value={genDraft.context_window_size} onChange={(value) => setGenDraft((draft) => ({ ...draft, context_window_size: value }))} />
                 </ConfigPanel>
 
@@ -257,8 +257,8 @@ export default function LLMConfigPage() {
                 <ConfigSection icon={<Settings className="h-4 w-4" />} title={zh ? '执行参数' : 'Execution'} count={data?.config_updated_at ? new Date(data.config_updated_at).toLocaleString() : undefined}>
                     <div className="grid gap-2 sm:grid-cols-2">
                         <ReadOnlyRow label="Max Steps" value={String(data?.agent.max_steps ?? 0)} />
-                        <ReadOnlyRow label="Step Timeout" value={data?.agent.step_timeout ?? '-'} />
-                        <ReadOnlyRow label="Max Timeout" value={data?.agent.max_timeout ?? '-'} />
+                        <ReadOnlyRow label="Step Timeout" value={humanizeGoDuration(data?.agent.step_timeout, zh)} />
+                        <ReadOnlyRow label="Max Timeout" value={humanizeGoDuration(data?.agent.max_timeout, zh)} />
                         <ReadOnlyRow label="Max Parallel" value={String(data?.agent.max_parallel ?? 0)} />
                         <ReadOnlyRow label="Memory" value={data?.agent.memory_enabled ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} active={data?.agent.memory_enabled} />
                         <ReadOnlyRow label="Evaluation" value={data?.agent.enable_evaluation ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} active={data?.agent.enable_evaluation} />
@@ -362,13 +362,31 @@ function ConfigSection({ icon, title, count, children }: { icon: ReactNode; titl
     )
 }
 
-function TextField({ label, value, mono, onChange }: { label: string; value: string; mono?: boolean; onChange: (value: string) => void }) {
+function TextField({ label, value, mono, hint, onChange }: { label: string; value: string; mono?: boolean; hint?: string; onChange: (value: string) => void }) {
     return (
         <label className="grid gap-1.5">
-            <span className="text-xs text-gray-400">{label}</span>
+            <span className="flex items-baseline justify-between gap-2 text-xs text-gray-400">
+                {label}
+                {hint && <span className="truncate text-[11px] text-gray-400/80">{hint}</span>}
+            </span>
             <input value={value} onChange={(event) => onChange(event.target.value)} className={cn(inputClassName, mono && 'font-mono')} />
         </label>
     )
+}
+
+// 后端把 time.Duration 以 Go 字面量（如「5m0s」）直出；展示层转人话，提交值不动。
+function humanizeGoDuration(raw: string | undefined | null, zh: boolean): string {
+    if (!raw) return '-'
+    const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(raw.trim())
+    if (!match || (!match[1] && !match[2] && !match[3])) return raw
+    const hours = Number(match[1] ?? 0)
+    const minutes = Number(match[2] ?? 0)
+    const seconds = Number(match[3] ?? 0)
+    const parts: string[] = []
+    if (hours) parts.push(zh ? `${hours} 小时` : `${hours}h`)
+    if (minutes) parts.push(zh ? `${minutes} 分钟` : `${minutes} min`)
+    if (seconds) parts.push(zh ? `${seconds} 秒` : `${seconds}s`)
+    return parts.length ? parts.join(' ') : raw
 }
 
 function SecretField({ label, masked, value, onChange }: { label: string; masked: string; value: string; onChange: (value: string) => void }) {
@@ -397,7 +415,7 @@ function SelectField({ label, value, options, onChange }: { label: string; value
     return (
         <label className="grid gap-1.5">
             <span className="text-xs text-gray-400">{label}</span>
-            <select value={value} onChange={(event) => onChange(event.target.value)} className={inputClassName}>
+            <select value={value} onChange={(event) => onChange(event.target.value)} className={selectClassName}>
                 {options.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
@@ -430,7 +448,7 @@ function RouteRow({ name, label, currentProvider, currentModel, providers, pendi
                 <div className="truncate text-sm font-medium text-gray-950 dark:text-gray-100">{label}</div>
                 <div className="truncate font-mono text-[11px] text-gray-400">{name}</div>
             </div>
-            <select value={currentProvider} disabled={pending || availableProviders.length === 0} onChange={(event) => onUpdate(event.target.value)} className={inputClassName}>
+            <select value={currentProvider} disabled={pending || availableProviders.length === 0} onChange={(event) => onUpdate(event.target.value)} className={selectClassName}>
                 {availableProviders.map((provider) => (
                     <option key={provider.name} value={provider.name}>{provider.name} ({provider.model || currentModel})</option>
                 ))}
@@ -449,3 +467,4 @@ function ReadOnlyRow({ label, value, active }: { label: string; value: string; a
 }
 
 const inputClassName = 'h-8 w-full rounded-md border border-gray-200 bg-white px-2 text-sm text-gray-950 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100'
+const selectClassName = 'cs-select cs-select--block h-8 pl-2 text-gray-950 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 dark:text-gray-100'

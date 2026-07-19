@@ -518,6 +518,21 @@
   .btn {
     @apply inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gradient-to-b from-white to-gray-100 px-2.5 py-1.5 text-sm text-gray-700 transition hover:to-gray-200 dark:border-gray-800 dark:from-gray-900 dark:to-gray-950 dark:text-gray-200 dark:hover:to-gray-900;
   }
+  /* 主 CTA：黑实底（设计语言「黑只上组件」），.btn 保持幽灵/次级 */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-gray-950 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-gray-800 active:bg-black disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-gray-950 dark:hover:bg-gray-200;
+  }
+  /* 原生 select 统一重皮：药丸（列表工具栏）与块级（表单）两个变体，行为保持原生 */
+  .cs-select {
+    @apply h-9 cursor-pointer appearance-none rounded-full border border-gray-200 bg-white pl-3 pr-8 text-sm text-gray-700 transition hover:border-gray-300 focus:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-200/70 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 0.65rem center;
+    background-repeat: no-repeat;
+    background-size: 0.9em;
+  }
+  .cs-select--block {
+    @apply h-9 w-full rounded-lg;
+  }
   .overview-card-wrapper {
     @apply rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white shadow-sm transition hover:border-gray-200 hover:shadow-md dark:border-gray-800 dark:from-gray-900 dark:to-gray-950 dark:hover:border-gray-700;
   }
@@ -1223,13 +1238,5 @@
   color: #93c5fd;
 }
 
-/* 范式正文 inline code 中性化：全站 Notion 粉（markdown-font.css #eb5757，特异性 0,3,1 / 0,4,2）
-   与范式蓝紫身份打架；.paradigm-markdown 与 .hf-markdown 同层，组合类稳压其上。 */
-.hf-markdown.paradigm-markdown .markdown-rendered :not(pre) > code {
-  background: #f3f4f6;
-  color: #374151;
-}
-:root.dark .hf-markdown.paradigm-markdown.paradigm-markdown .markdown-rendered :not(pre) > code {
-  background: #1f2937;
-  color: #d1d5db;
-}
+/* 范式正文 inline code 补丁已退役：Notion 粉在声明源头
+   （markdown-font.css / studio-v2.css）统一改中性 token，无需再叠特异性。 */

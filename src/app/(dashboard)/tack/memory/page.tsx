@@ -245,11 +245,23 @@ export default function MemoryPage() {
                         ))}
                     </div>
                 ) : filtered.length === 0 ? (
-                    <EmptyState
-                        icon={<Brain className="h-10 w-10" />}
-                        title={zh ? '暂无匹配记忆' : 'No matching memories'}
-                        description={zh ? '尝试调整搜索关键词或筛选条件。' : 'Try another search term or filter set.'}
-                    />
+                    search.trim() || scopeFilters.size > 0 || kindFilters.size > 0 || sourceFilters.size > 0 ? (
+                        <EmptyState
+                            icon={<Brain className="h-10 w-10" />}
+                            title={zh ? '暂无匹配记忆' : 'No matching memories'}
+                            description={zh ? '尝试调整搜索关键词或筛选条件。' : 'Try another search term or filter set.'}
+                        />
+                    ) : (
+                        <EmptyState
+                            icon={<Brain className="h-10 w-10" />}
+                            title={zh ? '还没有记忆' : 'No memories yet'}
+                            description={
+                                zh
+                                    ? 'Agent 在会话中沉淀的洞见、偏好与备忘会出现在这里。'
+                                    : 'Insights, preferences and notes the agent accumulates across sessions will show up here.'
+                            }
+                        />
+                    )
                 ) : (
                     <div className="rounded-xl border border-gray-100 px-4 dark:border-gray-800">
                         {filtered.map((memory) => (
@@ -316,7 +328,7 @@ function MemoryRow({
                     <span>· {(memory.created_at || '').slice(0, 10)}</span>
                 </div>
             </div>
-            <div className="flex flex-none flex-col items-end gap-1.5">
+            <div className="flex flex-none items-start gap-1.5 self-start">
                 {source === 'auto' && (
                     <button
                         type="button"

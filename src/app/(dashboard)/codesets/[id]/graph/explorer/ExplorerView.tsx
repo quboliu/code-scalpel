@@ -699,6 +699,21 @@ function LeftRail({ projectId, onSeed }: { projectId: string; onSeed: (node: Gra
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Schema</p>
                 {schemaQuery.isLoading ? (
                     <Skeleton className="mt-2 h-16 rounded-lg" />
+                ) : schemaQuery.isError ? (
+                    <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-dashed border-gray-200 px-2.5 py-2">
+                        <p className="text-[11px] text-gray-400">{t('schemaLoadFailed')}</p>
+                        <button
+                            type="button"
+                            onClick={() => schemaQuery.refetch()}
+                            className="text-[11px] font-medium text-gray-600 underline-offset-2 hover:text-gray-950 hover:underline"
+                        >
+                            {t('schemaRetry')}
+                        </button>
+                    </div>
+                ) : labels.length === 0 && relationTypes.length === 0 ? (
+                    <p className="mt-2 rounded-lg border border-dashed border-gray-200 px-2.5 py-2 text-[11px] text-gray-400">
+                        {t('schemaEmpty')}
+                    </p>
                 ) : (
                     <>
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -855,8 +870,11 @@ function InspectorPanel({ projectId, selectedNode, onDrill }: { projectId: strin
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3">
                 {!selectedNode ? (
-                    <div className="rounded-lg border border-dashed border-gray-200 bg-white px-4 py-10 text-center text-xs leading-5 text-gray-500">
-                        {t('inspectorEmptyBody')}
+                    <div className="flex flex-col items-center rounded-lg border border-dashed border-gray-200 bg-white px-4 py-10 text-center">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gray-100 text-gray-400">
+                            <ScanSearch className="h-4 w-4" />
+                        </span>
+                        <p className="mt-3 max-w-[200px] text-xs leading-5 text-gray-500">{t('inspectorEmptyBody')}</p>
                     </div>
                 ) : selectedNode.kind === 'community' ? (
                     <div className="rounded-lg border border-gray-200 bg-white p-3 text-xs text-gray-600">

@@ -34,7 +34,7 @@
   --hf-md-highlight: #fff3bf;
   --hf-md-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
   --hf-md-inline-code-bg: #f1f1ef;
-  --hf-md-inline-code-text: #eb5757;
+  --hf-md-inline-code-text: var(--hf-md-code-text); /* 曾是 Notion 粉，统一中性 */
 }
 .dark {
   --hf-md-text: #d8d5cf;
@@ -54,7 +54,7 @@
   --hf-md-highlight: #5c4b16;
   --hf-md-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
   --hf-md-inline-code-bg: #2a2925;
-  --hf-md-inline-code-text: #ff8f8f;
+  --hf-md-inline-code-text: var(--hf-md-code-text);
 }
 
 /* Reader-preference variable system, ported from code-scalpel's

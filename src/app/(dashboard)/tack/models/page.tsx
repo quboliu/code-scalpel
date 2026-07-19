@@ -159,8 +159,8 @@ export default function ModelsPage() {
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
                     {zh
-                        ? '本页为配置蓝图：generation / Embedding 两条来自后端真实配置；新增条目、能力默认值与功能点绑定暂存在本地，后端落库接入在下一轮（已登记 docs/backend-requests）。'
-                        : 'Blueprint mode: the generation/embedding entries reflect live backend config; new entries, capability defaults and per-feature bindings are stored locally until backend persistence lands (tracked in docs/backend-requests).'}
+                        ? '生成与 Embedding 两条为当前生效配置；本页新增的条目与绑定先保存在本机浏览器，云端同步上线后自动迁移。'
+                        : 'The generation and embedding entries are live config. New entries and bindings you add here are saved in this browser for now, and will migrate automatically once cloud sync ships.'}
                 </span>
             </div>
 
@@ -272,7 +272,6 @@ export default function ModelsPage() {
                                                 </button>
                                             )
                                         })}
-                                        <span className="ml-1 text-[10px] text-gray-300">{zh ? '点能力标签 = 设为该能力默认' : 'click a tag to set default'}</span>
                                     </div>
                                 </div>
                             ))}
@@ -318,7 +317,7 @@ export default function ModelsPage() {
                                                                 <select
                                                                     value={binding.modelId ?? ''}
                                                                     onChange={(event) => updateBinding(fn.key, { modelId: event.target.value || undefined })}
-                                                                    className="h-8 max-w-[260px] rounded-lg border border-gray-300 bg-white px-2 font-mono text-xs font-medium text-gray-900 shadow-sm"
+                                                                    className="cs-select h-8 max-w-[260px] rounded-lg pl-2 font-mono text-xs font-medium text-gray-900"
                                                                 >
                                                                     <option value="">{fallbackDefault ? `${zh ? '默认' : 'default'} · ${fallbackDefault.provider}/${fallbackDefault.model}` : (zh ? '未绑定（跟随默认）' : 'unbound (follow default)')}</option>
                                                                     {candidates.map((entry) => (

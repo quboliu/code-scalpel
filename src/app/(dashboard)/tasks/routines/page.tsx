@@ -4,9 +4,9 @@
 // 「监控任务那里」的管理入口：列出我的例程、手动新建、启停/触发/删除/查看详情。
 // 也是「用户手动建」那条 origin 的入口（不一定走 Cody）。
 
-import { AlertTriangle, Plus, RefreshCw, Repeat, Search, SlidersHorizontal } from 'lucide-react'
+import { Activity, AlertTriangle, Plus, RefreshCw, Repeat, Search, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AssetGrid } from '@/components/hf/AssetGrid'
+import { StatTile } from '@/components/viz/StatTile'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail } from '@/components/hf/FilterRail'
@@ -16,7 +16,7 @@ import { useI18n } from '@/lib/i18n'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { CreateForm } from './_components/create-routine-form'
 import { routineKindLabel, routineOriginLabel, routineStateLabel } from './_components/routines-model'
-import { FilterChip, KpiCard } from './_components/routines-ui'
+import { FilterChip } from './_components/routines-ui'
 import { RoutineRow } from './_components/routine-row'
 import { useRoutines } from './_components/use-routines'
 
@@ -74,11 +74,11 @@ export default function RoutinesPage() {
                 }
             />
 
-            <AssetGrid className="sm:grid-cols-3 lg:grid-cols-3">
-                <KpiCard label={t('tasks.routines.kpi.active')} value={active} tone={active > 0 ? 'text-emerald-700' : undefined} zh={zh} />
-                <KpiCard label={t('tasks.routines.kpi.total')} value={routines.length} zh={zh} />
-                <KpiCard label={t('tasks.routines.kpi.failing')} value={failing} tone={failing > 0 ? 'text-rose-700' : undefined} zh={zh} />
-            </AssetGrid>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <StatTile label={t('tasks.routines.kpi.active')} value={String(active)} icon={Activity} tone={active > 0 ? 'good' : 'default'} />
+                <StatTile label={t('tasks.routines.kpi.total')} value={String(routines.length)} icon={Repeat} />
+                <StatTile label={t('tasks.routines.kpi.failing')} value={String(failing)} icon={AlertTriangle} tone={failing > 0 ? 'critical' : 'default'} />
+            </div>
 
             {showCreate && (
                 <CreateForm

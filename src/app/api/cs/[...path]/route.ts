@@ -59,6 +59,8 @@ async function proxy(method: string, req: NextRequest, path: string[]) {
       ...body,
       accept,
       requestId,
+      userAgent: req.headers.get('user-agent'),
+      forwardedFor: req.headers.get('x-forwarded-for'),
     })
     return new Response(hasNullBodyStatus(res.status) ? null : res.body, {
       status: res.status,

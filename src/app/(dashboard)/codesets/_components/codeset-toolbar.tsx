@@ -52,7 +52,7 @@ export function CodesetToolbar({ filters, projectsTotal, newProjectButton }: {
                         <select
                             value={sort}
                             onChange={(e) => setSort(e.target.value as SortKey)}
-                            className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
+                            className="cs-select"
                         >
                             <option value="updated">{picker('sortRecent')}</option>
                             <option value="size">{picker('sizeEntities')}</option>

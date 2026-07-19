@@ -27,7 +27,8 @@
     "subtitle": "管理你的资料与头像。",
     "title": "账户管理",
     "unknownDevice": "未知设备",
-    "unknownIp": "未知 IP"
+    "unknownIp": "未知 IP",
+    "apiClient": "API 客户端"
   },
   "agent": {
     "addStep": "添加步骤",
@@ -1450,7 +1451,10 @@
     "inspectorNoRelations": "暂无关系数据。",
     "communityWeight": "规模权重：{count}",
     "communityDrill": "展开成员（top-degree）",
-    "communityDrillHint": "或直接双击画布上的社区节点。"
+    "communityDrillHint": "或直接双击画布上的社区节点。",
+    "schemaLoadFailed": "结构加载失败",
+    "schemaRetry": "重试",
+    "schemaEmpty": "该项目还没有图谱数据，先运行一次分析。"
   },
   "home": {
     "anatomy": {
@@ -1695,13 +1699,11 @@
   "login": {
     "backToOverview": "返回首页",
     "createAccount": "去注册",
-    "demoHint": "测试阶段：已预填演示账号，直接点「登录」即可",
     "description": "使用你的 Code Scalpel 账户",
     "email": "用户名或邮箱",
     "emailPlaceholder": "you@company.com",
     "errorFallback": "登录失败，请重试。",
     "failed": "登录失败",
-    "forgot": "忘记密码？",
     "heroDescription": "在一个控制平面里访问项目操作、运行语言 worker、查看分析任务并浏览图结构。",
     "heroKicker": "语义分析工作台",
     "heroPoints": {

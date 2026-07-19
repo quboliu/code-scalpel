@@ -100,7 +100,12 @@ export default function DocCollectionsPage() {
                                 ) : null}
 
                                 <div className="min-w-0">
-                                    <div className="flex items-start gap-2"><DocToolbar library={library} locale={locale} isLoading={isLoading} /><Button size="sm" variant="outline" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{t(selectionMode ? 'paradigms.actions.cancel' : 'paradigms.actions.distill')}</Button></div>
+                                    <div className="flex items-start gap-2">
+                                        <div className="min-w-0 flex-1">
+                                            <DocToolbar library={library} locale={locale} isLoading={isLoading} />
+                                        </div>
+                                        <Button size="sm" variant="outline" className="mt-0.5 flex-none" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{t(selectionMode ? 'paradigms.actions.cancel' : 'paradigms.actions.distill')}</Button>
+                                    </div>
 
                                     <DocFilterChips library={library} locale={locale} />
 

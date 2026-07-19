@@ -130,7 +130,7 @@ export default function RegisterPage() {
                             <button
                                 type="submit"
                                 disabled={isLoading}
-                                className="btn mt-2 w-full justify-center py-3 text-base font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                                className="btn-primary mt-2 w-full py-3 text-base"
                             >
                                 {isLoading ? t('register.submitting') : t('register.submit')}
                             </button>

@@ -81,11 +81,23 @@ export default function HooksPage() {
                         ))}
                     </div>
                 ) : filtered.length === 0 ? (
-                    <EmptyState
-                        icon={<Webhook className="h-10 w-10" />}
-                        title={zh ? '暂无匹配 Hook' : 'No matching hooks'}
-                        description={zh ? '尝试调整搜索关键词。' : 'Try another search term.'}
-                    />
+                    search.trim() ? (
+                        <EmptyState
+                            icon={<Webhook className="h-10 w-10" />}
+                            title={zh ? '暂无匹配 Hook' : 'No matching hooks'}
+                            description={zh ? '尝试调整搜索关键词。' : 'Try another search term.'}
+                        />
+                    ) : (
+                        <EmptyState
+                            icon={<Webhook className="h-10 w-10" />}
+                            title={zh ? '还没有 Hook' : 'No hooks yet'}
+                            description={
+                                zh
+                                    ? 'Hook 由事件驱动触发 agent 自动化；后端注册后会出现在这里。'
+                                    : 'Hooks trigger agent automation on events. Once registered on the backend, they will show up here.'
+                            }
+                        />
+                    )
                 ) : (
                     <div className="rounded-xl border border-gray-100 px-4 dark:border-gray-800">
                         {filtered.map((hook) => (

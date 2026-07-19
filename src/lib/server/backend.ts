@@ -14,6 +14,15 @@ type ForwardOptions = {
   contentType?: string | null
   accept?: string | null
   requestId?: string
+  /* 客户端元数据透传（UA / XFF）：不传则后端把 BFF 自身当成客户端，
+     会话与审计里全是「node / docker 网桥 IP」。 */
+  userAgent?: string | null
+  forwardedFor?: string | null
+}
+
+function applyClientMetadata(headers: Record<string, string>, options: ForwardOptions) {
+  if (options.userAgent) headers['User-Agent'] = options.userAgent
+  if (options.forwardedFor) headers['X-Forwarded-For'] = options.forwardedFor
 }
 
 async function forward(
@@ -30,6 +39,7 @@ async function forward(
   if (options.contentType) headers['Content-Type'] = options.contentType
   if (options.accept) headers.Accept = options.accept
   if (options.requestId) headers['X-Request-Id'] = options.requestId
+  applyClientMetadata(headers, options)
 
   const res = await fetch(url, {
     method,
@@ -81,6 +91,7 @@ export function csRaw(
   if (options.contentType) headers['Content-Type'] = options.contentType
   if (options.accept) headers.Accept = options.accept
   if (options.requestId) headers['X-Request-Id'] = options.requestId
+  applyClientMetadata(headers, options)
 
   return fetch(url, {
     method,

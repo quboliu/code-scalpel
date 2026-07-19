@@ -16,7 +16,8 @@ export function DocToolbar({ library, locale, isLoading }: { library: DocLibrary
             />
             {hasDocuments ? (
                 <>
-                    <div className="relative min-w-0 flex-1 sm:max-w-xs">
+                    {/* basis+min-w 保证可用宽度：flex-1(basis 0) 在窄列里只会缩到 0 而不是换行 */}
+                    <div className="relative min-w-[10rem] flex-1 basis-44 sm:max-w-xs">
                         <svg className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" viewBox="0 0 32 32" aria-hidden="true">
                             <path d="M30 28.59L22.45 21A11 11 0 1 0 21 22.45L28.59 30zM5 14a9 9 0 1 1 9 9a9 9 0 0 1-9-9z" fill="currentColor" />
                         </svg>
@@ -37,7 +38,7 @@ export function DocToolbar({ library, locale, isLoading }: { library: DocLibrary
                         <select
                             value={sort}
                             onChange={(event) => setSort(event.target.value as DocSortKey)}
-                            className="h-9 cursor-pointer rounded-full border border-gray-200 bg-white px-3 text-sm outline-none dark:border-gray-700 dark:bg-gray-950"
+                            className="cs-select"
                         >
                             {sortOptions.map((option) => (
                                 <option key={option.key} value={option.key}>

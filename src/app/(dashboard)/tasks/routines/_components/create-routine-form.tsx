@@ -65,7 +65,7 @@ export function CreateForm({ onDone }: { onDone: () => void }) {
                 </Field>
                 <Field label={t('tasks.routines.form.kind')}>
                     <select
-                        className="h-9 w-full rounded-md border border-black/[0.08] bg-white px-2 text-sm outline-none focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
+                        className="cs-select cs-select--block pl-2 text-gray-950"
                         value={kind}
                         onChange={(e) => setKind(e.target.value as RoutineKind)}
                     >
@@ -87,7 +87,7 @@ export function CreateForm({ onDone }: { onDone: () => void }) {
             ) : (
                 <Field label={t('tasks.routines.form.handler')}>
                     <select
-                        className="h-9 w-full rounded-md border border-black/[0.08] bg-white px-2 text-sm outline-none focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
+                        className="cs-select cs-select--block pl-2 text-gray-950"
                         value={handlerKey}
                         onChange={(e) => setHandlerKey(e.target.value)}
                     >
@@ -104,7 +104,7 @@ export function CreateForm({ onDone }: { onDone: () => void }) {
             <div className="grid gap-3 md:grid-cols-3">
                 <Field label={t('tasks.routines.form.scheduleType')}>
                     <select
-                        className="h-9 w-full rounded-md border border-black/[0.08] bg-white px-2 text-sm outline-none focus:border-black/20 focus:ring-2 focus:ring-black/[0.05]"
+                        className="cs-select cs-select--block pl-2 text-gray-950"
                         value={scheduleKind}
                         onChange={(e) => setScheduleKind(e.target.value as RoutineScheduleKind)}
                     >

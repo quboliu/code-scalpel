@@ -37,9 +37,11 @@ export function Providers({ children }: { children: ReactNode }) {
                 defaultOptions: {
                     queries: {
                         staleTime: 60 * 1000,
-                        // 401 不重试（会话已失效，重试只浪费 + 延迟登出）；其余沿用 retry 1 次。
+                        // 401 不重试（会话已失效，重试只浪费 + 延迟登出）；
+                        // 429 不重试（限流桶已空，立刻重试必然再吃一个 429，由下一轮轮询自然恢复）；
+                        // 其余沿用 retry 1 次。
                         retry: (failureCount, error) => {
-                            if (error instanceof ApiError && error.status === 401) {
+                            if (error instanceof ApiError && (error.status === 401 || error.status === 429)) {
                                 return false
                             }
                             return failureCount < 1

@@ -37,7 +37,8 @@ export default function TasksAgentPage() {
     const { data, isLoading, error, refetch, isFetching } = useQuery({
         queryKey: ['observability-agent'],
         queryFn: () => api.observability.getAgent(),
-        refetchInterval: 5000,
+        // 与 useUnifiedTasks 同限流桶（0.2 req/s），5s 单页即超支 —— 统一 15s。
+        refetchInterval: 15000,
     })
 
     const pageHeader = (

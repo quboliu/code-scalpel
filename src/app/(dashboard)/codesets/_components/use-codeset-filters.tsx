@@ -424,7 +424,7 @@ function SizeRangeControl({
             <div className="relative flex h-5 w-full items-center">
                 <div className="absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-gray-200 dark:bg-gray-700" />
                 <div
-                    className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-black dark:bg-white"
+                    className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-[var(--cs-accent)]"
                     style={{ left: `${lowPct}%`, right: `${100 - highPct}%` }}
                 />
                 <input

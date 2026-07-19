@@ -29,7 +29,7 @@ import AnnotationOverlay from './AnnotationOverlay'
 import SelectionToChat from './SelectionToChat'
 import { lineRangeOfSlice, type SourceSelectionPayload, type SourceSelectionProvider } from '@/lib/studio/sourceSelection'
 import type { AnnotationMark, AnnotationTool, CanvasAnnotation } from '@/lib/studio/annotations'
-import { type StudioNode, fileTypeOf, familyOf, MODES, ENGINE_LABEL, ENGINE_COLOR } from '@/lib/studio/store'
+import { type StudioNode, type FileType, fileTypeOf, familyOf, MODES, ENGINE_LABEL, ENGINE_COLOR } from '@/lib/studio/store'
 import { useI18n } from '@/lib/i18n'
 import { CsvEditor } from '@/app/(dashboard)/codesets/[id]/space/_components/editors/CsvEditor'
 import { ImageViewer } from '@/app/(dashboard)/codesets/[id]/space/_components/editors/ImageViewer'
@@ -101,6 +101,7 @@ export default function CanvasPane({
   onRequestEdit,
   onAddSelectionReference,
   onSelectionProviderChange,
+  onCreateDraft,
 }: {
   node: StudioNode | null
   value: string
@@ -120,6 +121,8 @@ export default function CanvasPane({
   onAddSelectionReference?: (sel: SourceSelectionPayload) => void
   /** 把「当前活动选区」探针注册给壳层（⌘L 有选区加选区、无选区加整文件）。 */
   onSelectionProviderChange?: (provider: SourceSelectionProvider | null) => void
+  /** 空画布 CTA 直接新建草稿（复用 FileTree「+ New」同一条链路）；只读态不传。 */
+  onCreateDraft?: (parentId: string | null, type: FileType) => unknown
 }) {
   const { locale } = useI18n()
   const zh = locale === 'zh'
@@ -365,9 +368,42 @@ export default function CanvasPane({
   )
 
   if (!node || (!t && !spaceKind)) {
+    const quickTypes: { type: FileType; label: string }[] = [
+      { type: 'markdown', label: zh ? '新建文档' : 'New document' },
+      { type: 'mermaid', label: zh ? '新建 Mermaid 图' : 'New Mermaid diagram' },
+      { type: 'excalidraw', label: zh ? '新建白板' : 'New whiteboard' },
+    ]
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-gray-400">
-        {zh ? '从左侧选择文件，或新建一个草稿。' : 'Select a file on the left, or create a new draft.'}
+      <div className="flex min-h-0 flex-1 items-center justify-center px-6">
+        <div className="flex max-w-sm flex-col items-center text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gray-100/90 text-gray-400 dark:bg-gray-800">
+            <ListTree className="h-5 w-5" />
+          </span>
+          <h2 className="mt-4 text-[15px] font-semibold text-gray-900 dark:text-gray-100">
+            {zh ? '画布空着' : 'Nothing open yet'}
+          </h2>
+          <p className="mt-1 text-[13px] leading-6 text-gray-500">
+            {zh ? '从左侧选择一个文件继续，或者从一份新草稿开始。' : 'Pick a file on the left to continue, or start from a fresh draft.'}
+          </p>
+          {!readOnly && onCreateDraft && (
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              {quickTypes.map((item, index) => (
+                <button
+                  key={item.type}
+                  type="button"
+                  onClick={() => void onCreateDraft(null, item.type)}
+                  className={
+                    index === 0
+                      ? 'btn-primary px-3.5 py-1.5 text-[13px]'
+                      : 'btn px-3 py-1.5 text-[13px]'
+                  }
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     )
   }

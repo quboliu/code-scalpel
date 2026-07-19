@@ -57,7 +57,8 @@ export default function ToolsPage() {
     })
 
     const { data: obsData } = useQuery({
-        queryKey: ['tack-obs'],
+        // 与 tasks 系页面共用 queryKey，命中同一缓存，避免对共享限流桶重复请求。
+        queryKey: ['observability-agent'],
         queryFn: () => api.observability.getAgent(),
     })
 

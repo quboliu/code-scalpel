@@ -16,6 +16,19 @@ function jsonResponse(body: unknown, init: ResponseInit) {
   return NextResponse.json(body, init)
 }
 
+/* 会话元数据头透传：后端在 login/register/refresh 时落库 UserAgent + ClientIP。
+   BFF 用 Node fetch 重新发起请求，不透传这两个头的话，所有会话都会被记成
+   「node / docker 网桥 IP」（账号页会话列表因此全是垃圾数据）。
+   Caddy 边缘已把真实客户端 IP 追加进 x-forwarded-for，原样传给 gin 即可解析。 */
+export function clientMetadataHeaders(req: NextRequest): Record<string, string> {
+  const headers: Record<string, string> = {}
+  const userAgent = req.headers.get('user-agent')
+  if (userAgent) headers['User-Agent'] = userAgent
+  const forwardedFor = req.headers.get('x-forwarded-for')
+  if (forwardedFor) headers['X-Forwarded-For'] = forwardedFor
+  return headers
+}
+
 function copyUpstreamError(upstream: Response, text: string, contentType: string, requestId: string) {
   const headers = new Headers({ 'content-type': contentType })
   copyRequestTraceHeaders(upstream.headers, headers, requestId)
@@ -30,7 +43,7 @@ export async function forwardCredentialAuth(req: NextRequest, upstreamPath: 'aut
   const body = await req.text()
   const upstream = await fetch(`${BASE}/${upstreamPath}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'X-Request-Id': requestId },
+    headers: { 'content-type': 'application/json', 'X-Request-Id': requestId, ...clientMetadataHeaders(req) },
     body,
     cache: 'no-store',
   })
@@ -69,7 +82,7 @@ export async function forwardSessionRefresh(req: NextRequest) {
 
   const upstream = await fetch(`${BASE}/auth/sessions/refresh`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'X-Request-Id': requestId },
+    headers: { Authorization: `Bearer ${token}`, 'X-Request-Id': requestId, ...clientMetadataHeaders(req) },
     cache: 'no-store',
   })
   const contentType = upstream.headers.get('content-type') || 'application/json'
