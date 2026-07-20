@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { FolderGit2, Plus, Sparkles } from 'lucide-react'
+import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { AssetGrid } from '@/components/hf/AssetGrid'
@@ -13,6 +14,7 @@ import { FilterRail } from '@/components/hf/FilterRail'
 import { CODESETS_ANALYSIS_POLL_INTERVAL_MS, shouldPollCodesetsList } from '@/lib/codesets-list-refresh'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { buildDraftHref } from '@/modules/paradigms/draft-navigation'
 import { CodesetCard } from './_components/codeset-card'
 import { CodesetFilterChips } from './_components/codeset-filter-chips'
 import { CodesetToolbar } from './_components/codeset-toolbar'
@@ -49,6 +51,26 @@ function ProjectsPageContent() {
 
     const projects = useMemo(() => (data?.projects || []).map(enrichProject), [data?.projects])
     const filters = useCodesetFilters(projects)
+
+    const selectionBarVisible = selectionMode && selectedIds.size > 0
+    // T4-B：短选择走 ?assets= 深链，超 URL 预算走 selection_key handoff；
+    // storage 不可用时只报错，不导航、不清空已选项。
+    const extractParadigm = () => {
+        const assets = filters.filtered
+            .filter((project) => selectedIds.has(project.id))
+            .map((project) => ({
+                asset_kind: 'codeset' as const,
+                id: project.id,
+                name: project.name,
+                description: project.description ?? undefined,
+            }))
+        const result = buildDraftHref(assets, '/codesets')
+        if (result.ok) {
+            router.push(result.href)
+        } else if (result.error !== 'empty-selection') {
+            toast.error(t('paradigms.canvas.selectionHandoffError'))
+        }
+    }
 
     const newProjectButton = (
         <div className="ml-auto flex items-center gap-2">
@@ -124,7 +146,7 @@ function ProjectsPageContent() {
                 />
             ) : null}
 
-            <main className={cn('min-w-0', filters.hasProjects ? 'lg:col-span-9' : 'lg:col-span-12')}>
+            <main className={cn('min-w-0', filters.hasProjects ? 'lg:col-span-9' : 'lg:col-span-12', selectionBarVisible && 'pb-28')}>
                 <CodesetToolbar filters={filters} projectsTotal={projects.length} newProjectButton={newProjectButton} />
 
                 {filters.hasProjects && filters.filtersOpen && (
@@ -181,7 +203,7 @@ function ProjectsPageContent() {
                     </AssetGrid>
                 )}
             </main>
-            {selectionMode && selectedIds.size > 0 ? <div className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-lg"><span className="text-sm font-medium">{t('paradigms.canvas.selectedAssets', { count: selectedIds.size })}</span><Button size="sm" onClick={() => router.push(`/paradigms/draft?assets=${encodeURIComponent(JSON.stringify(filters.filtered.filter((project) => selectedIds.has(project.id)).map((project) => ({ asset_kind: 'codeset', id: project.id, name: project.name, description: project.description }))))}`)}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{t('paradigms.soulStrip.extract')}</Button></div> : null}
+            {selectionBarVisible ? <div className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-lg"><span className="text-sm font-medium">{t('paradigms.canvas.selectedAssets', { count: selectedIds.size })}</span><Button size="sm" onClick={extractParadigm}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{t('paradigms.soulStrip.extract')}</Button></div> : null}
         </div>
     )
 }

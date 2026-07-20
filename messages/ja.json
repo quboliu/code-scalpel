@@ -215,7 +215,15 @@
     "promoteSuccess": "Promoted to document successfully"
   },
   "paradigms": {
-    "moduleLabel": "パラダイム"
+    "moduleLabel": "パラダイム",
+    "canvas": {
+      "emptyTitle": "アセットが選択されていません",
+      "emptyDescription": "コードセット・図・ドキュメントの一覧から 1 つ以上のアセットを選んでから起草を始めてください。",
+      "handoffInvalid": "この選択は期限切れか復元できません。元のページに戻って再度選択してください。",
+      "backToSources": "アセット一覧に戻る",
+      "cancelDraft": "起草をキャンセル",
+      "selectionHandoffError": "選択内容が長すぎてローカルに一時保存できませんでした。選択を減らして再試行してください。"
+    }
   },
   "cards": {
     "common": {

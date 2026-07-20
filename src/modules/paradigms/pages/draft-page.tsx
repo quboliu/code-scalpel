@@ -2,25 +2,19 @@
 
 import { useSearchParams } from 'next/navigation'
 import { ParadigmDraftCanvas } from '@/components/paradigms/ParadigmDraftCanvas'
-import type { CanvasAssetReference } from '@/components/paradigms/canvas-model'
+import { safeRedirect } from '@/lib/safeRedirect'
+import { parseCanvasAssets, resolveDraftSelection } from '@/modules/paradigms/draft-navigation'
 
-export function parseCanvasAssets(value: string | null): CanvasAssetReference[] {
-    if (!value) return []
-    try {
-        const parsed: unknown = JSON.parse(value)
-        if (!Array.isArray(parsed)) return []
-        return parsed.filter((item): item is CanvasAssetReference => Boolean(
-            item && typeof item === 'object'
-            && ['codeset', 'document', 'diagram'].includes((item as CanvasAssetReference).asset_kind)
-            && typeof (item as CanvasAssetReference).id === 'string'
-            && typeof (item as CanvasAssetReference).name === 'string',
-        ))
-    } catch {
-        return []
-    }
-}
+// 保留旧导出路径，兼容既有引用与测试。
+export { parseCanvasAssets }
 
 export default function ParadigmDraftPage() {
     const searchParams = useSearchParams()
-    return <ParadigmDraftCanvas assets={parseCanvasAssets(searchParams.get('assets'))} />
+    // from 只接受站内相对路径；外链/伪协议/空值一律回落 /paradigms。
+    const backHref = safeRedirect(searchParams.get('from'), '/paradigms')
+    const { assets, handoffFailed } = resolveDraftSelection({
+        assets: searchParams.get('assets'),
+        selectionKey: searchParams.get('selection_key'),
+    })
+    return <ParadigmDraftCanvas assets={assets} backHref={backHref} handoffFailed={handoffFailed} />
 }

@@ -4,9 +4,11 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Sparkles } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { api, type DocumentItem, type DocumentTagCount } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
+import { buildDraftHref } from '@/modules/paradigms/draft-navigation'
 import { emptyMessage } from './_components/doc-collections-model'
 import { DocFilterChips } from './_components/doc-filter-chips'
 import { DocFilterRail } from './_components/doc-filter-rail'
@@ -53,6 +55,26 @@ export default function DocCollectionsPage() {
     const showLibraryControls = library.hasDocuments
     const showPreviewRail = library.hasDocuments && !hasError
 
+    const selectionBarVisible = selectionMode && selectedIds.size > 0
+    // T4-B：短选择走 ?assets= 深链，超 URL 预算走 selection_key handoff；
+    // storage 不可用时只报错，不导航、不清空已选项。
+    const extractParadigm = () => {
+        const assets = library.feed
+            .filter((entry) => selectedIds.has(entry.doc.id))
+            .map((entry) => ({
+                asset_kind: 'document' as const,
+                id: entry.doc.id,
+                name: entry.doc.title,
+                description: entry.doc.markdown?.slice(0, 240),
+            }))
+        const result = buildDraftHref(assets, '/doc-collections')
+        if (result.ok) {
+            router.push(result.href)
+        } else if (result.error !== 'empty-selection') {
+            toast.error(t('paradigms.canvas.selectionHandoffError'))
+        }
+    }
+
     return (
         <main className="flex h-full min-h-0 overflow-hidden bg-white dark:bg-gray-950">
             <div
@@ -61,7 +83,7 @@ export default function DocCollectionsPage() {
                     showPreviewRail ? (library.previewOpen ? 'xl:grid-cols-[minmax(0,1fr)_360px]' : 'xl:grid-cols-[minmax(0,1fr)_44px]') : '',
                 )}
             >
-                <section className="doc-collection-list-scroll min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white dark:bg-gray-950">
+                <section className={cn('doc-collection-list-scroll min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white dark:bg-gray-950', selectionBarVisible && 'pb-28')}>
                     <div className="pwc">
                         {hasError ? (
                             <div className="pwc-empty">
@@ -173,7 +195,7 @@ export default function DocCollectionsPage() {
                     />
                 ) : null}
             </div>
-            {selectionMode && selectedIds.size > 0 ? <div className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-lg"><span className="text-sm font-medium">{locale === 'zh' ? `已圈选 ${selectedIds.size} 个资产` : `${selectedIds.size} assets selected`}</span><Button size="sm" onClick={() => router.push(`/paradigms/draft?assets=${encodeURIComponent(JSON.stringify(library.feed.filter((entry) => selectedIds.has(entry.doc.id)).map((entry) => ({ asset_kind: 'document', id: entry.doc.id, name: entry.doc.title, description: entry.doc.markdown?.slice(0, 240) }))))}`)}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{locale === 'zh' ? '✦ 提取范式' : '✦ Extract paradigm'}</Button></div> : null}
+            {selectionBarVisible ? <div className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-lg"><span className="text-sm font-medium">{locale === 'zh' ? `已圈选 ${selectedIds.size} 个资产` : `${selectedIds.size} assets selected`}</span><Button size="sm" onClick={extractParadigm}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{locale === 'zh' ? '✦ 提取范式' : '✦ Extract paradigm'}</Button></div> : null}
         </main>
     )
 }

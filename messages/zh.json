@@ -347,7 +347,13 @@
       "linkedAssets": "已挂到 {count} 个资产",
       "draftError": "范式草稿生成失败",
       "saveError": "范式保存失败",
-      "titleRequired": "请先填写范式名称"
+      "titleRequired": "请先填写范式名称",
+      "emptyTitle": "还没有圈选任何资产",
+      "emptyDescription": "请先到 codeset、图或文档列表圈选至少 1 个资产，再从那里发起起草。",
+      "handoffInvalid": "这次圈选已失效或无法恢复，请返回来源页重新圈选。",
+      "backToSources": "返回资产列表",
+      "cancelDraft": "取消起草",
+      "selectionHandoffError": "圈选内容过长且无法暂存到本地，请减少圈选数量后重试。"
     },
     "fusion": {
       "title": "⇌ 融合范式",
