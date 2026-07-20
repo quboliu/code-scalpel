@@ -86,3 +86,10 @@
 | 82 | C 线显式 stage 十文件、cached 审计、commit、push并持续轮询 pre-push gate | 冻结并远端备份本轮第一份真实 Kimi 产品代码 | 通过；commit/push=`805a38ee23475b60e6a5d9933b6d547510b242bc`；全量 gate 161 files/839 tests + production build 全绿，Studio ST 按路径正常跳过 |
 | 83 | C 线精确 `unlink node_modules`；branch/remote hash/status 哨兵 | 清理测试支援物并确认远端一致 | 通过；Lane C 工作树干净，本地 HEAD 与远端均为 `805a38e` |
 | 84 | `apply_patch` 更新 #78 并回填 #80—#83 及本行 | 固化 Kimi 长窗口实绩与 Codex 验收证据 | 成功；仅集成分支任务日志变化，main 未动 |
+| 85 | 集成分支显式提交并推送 prompt/日志；等待 pre-push gate | 远端备份领域微批契约与 Kimi 节奏调整 | 通过；commit/push=`16712e7`；全量 gate 157 files/834 tests + production build 全绿，Studio ST 按路径正常跳过；main/origin-main 未动 |
+| 86 | 在集成分支依次 `git merge --no-ff` A/B/C 三条已验收 lane | 汇总账户、Studio 与 Tack 第一轮互斥微批 | 通过；merge commits=`3071fdd`、`f162082`、`7d4dc03`，无冲突；远端暂停在 `16712e7`，等待六语言归集后一起推送 |
+| 87 | 完整重读 `kimi-code-collaborator/SKILL.md`；并行执行 branch/status/log/main/远端差异、精确 Kimi 进程、六语言新增 key 与日志尾部审计；`apply_patch` 回填本行 | 向用户提供现场状态，并锁定集成推送前唯一缺口 | 通过；集成 worktree 干净且相对远端 ahead 6；main/origin-main 均为 `1e61a82`；无 Kimi 进程；17 个计划新增 key 尚未归集（仅命中无关的既有 paradigm `loadErrorTitle`） |
+| 88 | 定向读取六语言 account/studio/tack 结构与 package scripts；`apply_patch` 为六语各新增 17 个目标 key | 集中补齐三条 lane 的 i18n 请求，不改页面逻辑 | 成功；共新增 102 个非空文案值，覆盖账户全端登出、Studio 修订/取消确认、Tack Hooks/Memory/Skills/Tools 错误态 |
+| 89 | 首次 Node JSON/全仓 key 对称审计；基于 `HEAD` 重跑前后集合对账；修正数组深比较后再次重跑 | 区分本轮回归与既有 locale 债务，并验证写入边界 | 首次审计 fail-closed：ja/ko/ru/zh-TW 各存在既有 paradigms 165-key 缺口；首个前后脚本又因数组引用比较产生 9 个假阳性。改用 JSON 深比较后六语均仅变化目标 17 paths、全部非空，既有缺口 165→165 未扩大；en/zh 仍全量等键 |
+| 90 | `git diff --check/status/stat/name-only`；定向 Vitest；typecheck；14 个合入 TS/TSX 文件 ESLint | 验证首批三 lane 在集成分支上的行为与静态契约 | 通过；7 files/11 tests、typecheck 全绿；ESLint 0 error，仅 Artifact 1 条与 Tools 2 条既有 hook warnings；whitespace 检查通过 |
+| 91 | 完整读取六语言 diff；`rg` 对账 17 个新 key 的生产调用点；`apply_patch` 回填 #88—#91 | 最终人工审阅文案和 key 消费关系，准备集成提交 | 通过；六语 diff 仅目标新增项；所有 17 个 key 均由对应 7 个页面消费，无悬空 key、无遗漏调用点 |
