@@ -2218,6 +2218,7 @@
     },
     "llm": {
       "agentConfig": "Agent Execution",
+      "adminOnlyRuntimeConfig": "ランタイム設定を変更できるのはプラットフォーム管理者のみです。",
       "envNote": "Configuration is set via environment variables. Editing will be available in a future release.",
       "flags": "Feature Flags",
       "provider": "LLM Provider",

@@ -2415,6 +2415,7 @@
     },
     "llm": {
       "agentConfig": "Agent 执行配置",
+      "adminOnlyRuntimeConfig": "仅平台管理员可修改运行时配置。",
       "envNote": "配置通过环境变量设置，编辑功能将在后续版本中提供。",
       "flags": "功能开关",
       "provider": "LLM 提供商",

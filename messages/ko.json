@@ -2218,6 +2218,7 @@
     },
     "llm": {
       "agentConfig": "Agent Execution",
+      "adminOnlyRuntimeConfig": "플랫폼 관리자만 런타임 구성을 수정할 수 있습니다.",
       "envNote": "Configuration is set via environment variables. Editing will be available in a future release.",
       "flags": "Feature Flags",
       "provider": "LLM Provider",

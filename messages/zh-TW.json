@@ -2218,6 +2218,7 @@
     },
     "llm": {
       "agentConfig": "Agent Execution",
+      "adminOnlyRuntimeConfig": "僅平台管理員可修改執行階段設定。",
       "envNote": "Configuration is set via environment variables. Editing will be available in a future release.",
       "flags": "Feature Flags",
       "provider": "LLM Provider",

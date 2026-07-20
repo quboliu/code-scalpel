@@ -2218,6 +2218,7 @@
     },
     "llm": {
       "agentConfig": "Agent Execution",
+      "adminOnlyRuntimeConfig": "Изменять конфигурацию среды выполнения могут только администраторы платформы.",
       "envNote": "Configuration is set via environment variables. Editing will be available in a future release.",
       "flags": "Feature Flags",
       "provider": "LLM Provider",
