@@ -2638,6 +2638,9 @@
       "unavailable": "部分来源不可用：{sources}。相关任务可能暂未显示。",
       "stale": "以下来源刷新失败，正在显示上次成功数据：{sources}。"
     },
+    "dataHealth": {
+      "refreshFailedAt": "刷新失败，正在显示最后更新于 {date} 的数据。"
+    },
     "routines": {
       "action": {
         "delete": "删除",

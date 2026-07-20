@@ -2638,6 +2638,9 @@
       "unavailable": "Some sources are unavailable: {sources}. Related tasks may be missing.",
       "stale": "Showing the last successful data for: {sources}."
     },
+    "dataHealth": {
+      "refreshFailedAt": "Refresh failed. Showing data last updated at {date}."
+    },
     "routines": {
       "action": {
         "delete": "Delete",

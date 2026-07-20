@@ -19,6 +19,7 @@ import {
     taskKindLabel,
 } from '@/lib/tasks/task-kind-registry'
 import { TaskRow } from '@/components/tasks/task-row'
+import { UnifiedTaskSourceHealth } from '@/components/tasks/unified-task-source-health'
 
 const STATUS_OPTIONS: (NormalizedStatus | 'all')[] = [
     'all',
@@ -44,7 +45,7 @@ function AllTasksInner() {
     const initialKind = searchParams.get('kind')
     const taskKindMetas = getVisibleTaskKindMetas()
 
-    const { tasks, counts, isLoading, isFetching, error, refetch, stopTask } = useUnifiedTasks()
+    const { tasks, counts, isLoading, isFetching, error, refetch, stopTask, unavailableSources, staleSources } = useUnifiedTasks()
 
     const [filters, setFilters] = useState<TaskFilterState>(() => ({
         kinds: isVisibleTaskKind(initialKind) ? new Set<TaskKind>([initialKind]) : new Set<TaskKind>(),
@@ -192,6 +193,12 @@ function AllTasksInner() {
     return (
         <div>
             {header}
+
+            <UnifiedTaskSourceHealth
+                unavailableSources={unavailableSources}
+                staleSources={staleSources}
+                className="mb-5"
+            />
 
             <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
                 <FilterRail

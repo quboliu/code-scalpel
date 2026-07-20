@@ -2441,6 +2441,9 @@
       "unavailable": "部分來源無法使用：{sources}。相關任務可能暫未顯示。",
       "stale": "以下來源重新整理失敗，正在顯示上次成功的資料：{sources}。"
     },
+    "dataHealth": {
+      "refreshFailedAt": "重新整理失敗，正在顯示最後更新於 {date} 的資料。"
+    },
     "routines": {
       "action": {
         "delete": "Delete",
