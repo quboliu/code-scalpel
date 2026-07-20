@@ -21,6 +21,7 @@ import { DiagramDetailDrawer } from '../components/DiagramDetailDrawer'
 import { useI18n } from '@/lib/i18n'
 import { api, type SpaceFileItem } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { ErrorState } from '@/components/hf/ErrorState'
 import { FilterRail } from '@/components/hf/FilterRail'
 import { useDiagramSetsQuery } from './_components/use-diagram-sets-query'
 import { useDiagramSetsFacets } from './_components/use-diagram-sets-filters'
@@ -115,13 +116,13 @@ export default function DiagramSetsPage() {
                         {loading && items.length === 0 ? (
                             <DiagramSkeletonMasonry />
                         ) : error ? (
-                            <div className="rounded-xl border border-gray-100 bg-gray-50 p-6 dark:border-gray-800 dark:bg-gray-900">
-                                <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{zh ? '无法连接后端。' : 'Couldn’t reach the backend.'}</p>
-                                <p className="mt-1 break-all text-xs text-gray-400">{error}</p>
-                                <button onClick={refetch} className="mt-3 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                                    {zh ? '重试' : 'Retry'}
-                                </button>
-                            </div>
+                            <ErrorState
+                                variant="page"
+                                title={t('diagrams.backendError')}
+                                error={error}
+                                onRetry={refetch}
+                                retryLabel={t('diagrams.retry')}
+                            />
                         ) : items.length === 0 ? (
                             <EmptyMine locale={locale} hasSpaceFiles={spaceDiagramFiles.length > 0} />
                         ) : (

@@ -7,6 +7,7 @@ import { useParams } from 'next/navigation'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
+import { ErrorState } from '@/components/hf/ErrorState'
 import {
     currentParadigmVersionNo,
     fetchLinkedAssets,
@@ -234,6 +235,7 @@ export default function ParadigmDetailPage() {
                             assets={linkedAssetsQuery.data?.assets ?? []}
                             loading={linkedAssetsQuery.isLoading}
                             error={linkedAssetsQuery.isError}
+                            onRetry={() => { void linkedAssetsQuery.refetch() }}
                             t={t}
                         />
 
@@ -283,11 +285,13 @@ function BacklinksPanel({
     assets,
     loading,
     error,
+    onRetry,
     t,
 }: {
     assets: LinkedAsset[]
     loading: boolean
     error: boolean
+    onRetry: () => void
     t: (key: string, vars?: Record<string, string | number>) => string
 }) {
     const grouped = ASSET_KIND_ORDER.map((kind) => ({
@@ -309,7 +313,12 @@ function BacklinksPanel({
                 {loading ? (
                     <div className="space-y-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>
                 ) : error ? (
-                    <p className="text-[12px] leading-5 text-red-600">{t('paradigms.detail.backlinksError')}</p>
+                    <ErrorState
+                        variant="inline"
+                        title={t('paradigms.detail.backlinksError')}
+                        onRetry={onRetry}
+                        retryLabel={t('paradigms.actions.retry')}
+                    />
                 ) : grouped.length === 0 ? (
                     <p className="text-[12px] leading-5 text-gray-400">{t('paradigms.detail.backlinksEmpty')}</p>
                 ) : (
