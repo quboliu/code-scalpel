@@ -1230,6 +1230,7 @@
     "truncatedHint": "This preview was truncated on the server to keep the browser responsive."
   },
   "graph": {
+    "loadingAriaLabel": "그래프 보기를 불러오는 중입니다.",
     "title": "Graph Explorer",
     "subtitle": "Start from the community overview or a searched seed, then expand step by step.",
     "statsBadge": "{nodes} nodes · {edges} edges",
