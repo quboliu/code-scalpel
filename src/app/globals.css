@@ -29,6 +29,15 @@
     --cs-paradigm-to: #7c3aed;
     --cs-paradigm-gradient: linear-gradient(120deg, var(--cs-paradigm-from), var(--cs-paradigm-to));
     --cs-paradigm-soft: #f4f4ff;
+
+    /* ── Chrome 基础 token（foundation-chrome canonical 组件）──
+       --code-bg / --code-fg：页内局部暗色代码面（CodeBlock），亮/暗主题下统一保持暗面，
+       色值与既有 tiptap 代码面一致，故 .dark 不覆盖。
+       --topbar-h：顶部导航高度，对应既有 TopNavbar h-16（4rem），供 sticky 偏移/布局计算共用。 */
+    --code-bg: #1e1e2e;
+    --code-fg: #cdd6f4;
+    --topbar-h: 4rem;
+
     --cm-fg: #1f2937;
     --cm-comment: #6b7280;
     --cm-keyword: #1d4ed8;
