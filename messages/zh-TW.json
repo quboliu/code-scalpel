@@ -1841,6 +1841,7 @@
     "workerPools": "Worker Pools"
   },
   "projectOverview": {
+    "loadingAriaLabel": "正在載入程式碼集詳情。",
     "analyzeFallback": "Unable to trigger analysis. Please retry.",
     "browseFiles": "Browse Files",
     "failedJobs": "Failed/Timeout",

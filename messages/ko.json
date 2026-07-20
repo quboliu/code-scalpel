@@ -1841,6 +1841,7 @@
     "workerPools": "Worker Pools"
   },
   "projectOverview": {
+    "loadingAriaLabel": "코드셋 세부 정보를 불러오는 중입니다.",
     "analyzeFallback": "Unable to trigger analysis. Please retry.",
     "browseFiles": "Browse Files",
     "failedJobs": "Failed/Timeout",

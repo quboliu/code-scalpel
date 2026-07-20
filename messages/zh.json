@@ -2038,6 +2038,7 @@
     "workerPools": "Worker 池"
   },
   "projectOverview": {
+    "loadingAriaLabel": "正在加载代码集详情。",
     "analyzeFallback": "触发分析失败，请重试。",
     "browseFiles": "浏览文件",
     "failedJobs": "失败/超时",
