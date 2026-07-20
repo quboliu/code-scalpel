@@ -223,6 +223,27 @@
       "backToSources": "返回資產列表",
       "cancelDraft": "取消起草",
       "selectionHandoffError": "圈選內容過長且無法暫存到本機，請減少圈選數量後重試。"
+    },
+    "fusion": {
+      "title": "⇌ 融合範式",
+      "sourceCount": "{count} 份來源範式",
+      "sourceParadigms": "來源範式",
+      "aiDraft": "AI 融合草稿 · 衝突處待你裁決",
+      "inheritance": "雙鏈繼承 · 新範式將掛到",
+      "confirm": "確認建立融合範式",
+      "saved": "融合範式已建立",
+      "draftError": "融合草稿產生失敗",
+      "saveError": "融合範式儲存失敗",
+      "selectAtLeastTwo": "請從範式貨架選擇至少兩個同類型範式後再融合。",
+      "backToShelf": "返回範式貨架",
+      "backToSources": "返回來源頁",
+      "handoffInvalid": "這次圈選已失效或無法復原，請返回來源頁重新圈選。",
+      "selectionHandoffError": "圈選內容過長且無法暫存到本機，請減少圈選數量後重試。",
+      "cancelDraft": "取消起草",
+      "redraft": "重新產生草稿",
+      "loadingSources": "正在載入來源範式…",
+      "sourceErrorsTitle": "{count} 份來源範式載入失敗",
+      "sourceLoadFailed": "來源範式載入失敗"
     }
   },
   "cards": {

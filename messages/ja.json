@@ -223,6 +223,27 @@
       "backToSources": "アセット一覧に戻る",
       "cancelDraft": "起草をキャンセル",
       "selectionHandoffError": "選択内容が長すぎてローカルに一時保存できませんでした。選択を減らして再試行してください。"
+    },
+    "fusion": {
+      "title": "⇌ パラダイムを融合",
+      "sourceCount": "ソースパラダイム {count} 件",
+      "sourceParadigms": "ソースパラダイム",
+      "aiDraft": "AI 融合ドラフト · マークされた競合を解決してください",
+      "inheritance": "リンク継承 · 新しいパラダイムのリンク先",
+      "confirm": "融合パラダイムを作成",
+      "saved": "融合パラダイムを作成しました",
+      "draftError": "融合ドラフトを作成できませんでした",
+      "saveError": "融合パラダイムを保存できませんでした",
+      "selectAtLeastTwo": "シェルフから同じタイプのパラダイムを 2 つ以上選んで融合してください。",
+      "backToShelf": "パラダイムシェルフに戻る",
+      "backToSources": "元のページに戻る",
+      "handoffInvalid": "この選択は期限切れか復元できません。元のページに戻って再度選択してください。",
+      "selectionHandoffError": "選択内容が長すぎてローカルに一時保存できませんでした。選択を減らして再試行してください。",
+      "cancelDraft": "ドラフト作成をキャンセル",
+      "redraft": "ドラフトを再生成",
+      "loadingSources": "ソースパラダイムを読み込んでいます…",
+      "sourceErrorsTitle": "ソースパラダイム {count} 件の読み込みに失敗しました",
+      "sourceLoadFailed": "このソースパラダイムを読み込めませんでした"
     }
   },
   "cards": {

@@ -366,7 +366,15 @@
       "draftError": "Could not create a fusion draft",
       "saveError": "Could not save the fused paradigm",
       "selectAtLeastTwo": "Select at least two paradigms of the same type from the shelf to fuse them.",
-      "backToShelf": "Back to paradigm shelf"
+      "backToShelf": "Back to paradigm shelf",
+      "backToSources": "Back to the source page",
+      "handoffInvalid": "This selection has expired or can't be restored. Go back to the source page and select the paradigms again.",
+      "selectionHandoffError": "The selection is too large to be stored locally for handoff. Remove some paradigms and try again.",
+      "cancelDraft": "Cancel draft",
+      "redraft": "Regenerate draft",
+      "loadingSources": "Loading source paradigms…",
+      "sourceErrorsTitle": "{count} source paradigms failed to load",
+      "sourceLoadFailed": "Failed to load this source paradigm"
     },
     "detail": {
       "notFoundTitle": "Paradigm not found",
