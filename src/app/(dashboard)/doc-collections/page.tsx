@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useMemo, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Sparkles } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -19,8 +19,33 @@ import { useDocLibrary } from './_components/use-doc-library'
 import { Button } from '@/components/ui/button'
 
 export default function DocCollectionsPage() {
+    return (
+        <Suspense fallback={<DocCollectionsFallback />}>
+            <DocCollectionsInner />
+        </Suspense>
+    )
+}
+
+function DocCollectionsFallback() {
+    return (
+        <main className="flex h-full min-h-0 overflow-hidden bg-white dark:bg-gray-950">
+            <div className="pwc">
+                <div className="paper-list">
+                    {Array.from({ length: 5 }).map((_, index) => (
+                        <DocRowSkeleton key={index} />
+                    ))}
+                </div>
+            </div>
+        </main>
+    )
+}
+
+function DocCollectionsInner() {
     const { locale, t } = useI18n()
     const router = useRouter()
+    const searchParams = useSearchParams()
+    // 预览选中文档以 URL `?doc=` 为外部选择意图，交给 useDocLibrary 派生与回落。
+    const previewDocId = searchParams.get('doc')
     const [selectionMode, setSelectionMode] = useState(false)
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
@@ -49,7 +74,7 @@ export default function DocCollectionsPage() {
     const tags: DocumentTagCount[] = useMemo(() => tagsQuery.data?.tags || [], [tagsQuery.data?.tags])
     const isLoading = collectionsQuery.isLoading || documentsQuery.isLoading || tagsQuery.isLoading
 
-    const library = useDocLibrary(allDocuments, tags, locale)
+    const library = useDocLibrary(allDocuments, tags, locale, previewDocId)
 
     const hasError = collectionsQuery.isError || documentsQuery.isError || tagsQuery.isError
     const showLibraryControls = library.hasDocuments
