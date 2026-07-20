@@ -50,10 +50,11 @@ describe('writeSelection / readSelection', () => {
     })
 
     it('lazily deletes expired records', () => {
+        const now = 1_700_000_000_000
+        const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now)
         const uuid = writeSelection('draft-assets', ['a1'])
         const storageKey = `${SELECTION_STORAGE_PREFIX}${uuid}`
-        const now = Date.now()
-        const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now + SELECTION_TTL_MS + 1)
+        dateSpy.mockReturnValue(now + SELECTION_TTL_MS + 1)
 
         expect(readSelection(uuid)).toBeNull()
         expect(window.sessionStorage.getItem(storageKey)).toBeNull()
@@ -62,9 +63,10 @@ describe('writeSelection / readSelection', () => {
     })
 
     it('keeps records that are still within the TTL', () => {
+        const now = 1_700_000_000_000
+        const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now)
         const uuid = writeSelection('draft-assets', ['a1'])
-        const now = Date.now()
-        const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(now + SELECTION_TTL_MS)
+        dateSpy.mockReturnValue(now + SELECTION_TTL_MS)
 
         expect(readSelection(uuid)).not.toBeNull()
 

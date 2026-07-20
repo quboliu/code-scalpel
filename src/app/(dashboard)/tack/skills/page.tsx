@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Search, Wrench, Zap } from 'lucide-react'
 import { api, type Skill } from '@/lib/api'
@@ -19,6 +20,12 @@ const CATEGORY_ORDER = ['analysis', 'exploration', 'generation', 'custom'] as co
 
 type SkillNamespace = (typeof NAMESPACE_OPTIONS)[number]
 type NamespaceFilter = 'all' | SkillNamespace
+type SkillMode = 'all' | 'freeform' | 'strategy'
+
+// mode 的唯一真源是 URL ?mode=；白名单（freeform/strategy）之外一律回落 all，不做任何同步。
+function deriveSkillMode(param: string | null): SkillMode {
+    return param === 'freeform' || param === 'strategy' ? param : 'all'
+}
 
 function getSkillNamespace(skill: Skill): SkillNamespace {
     if (skill.namespace) return skill.namespace
@@ -77,18 +84,41 @@ function parseList(json: string): string[] {
 }
 
 export default function TackSkillsPage() {
+    return (
+        <Suspense
+            fallback={
+                <AssetGrid>
+                    {Array.from({ length: 6 }).map((_, index) => (
+                        <CardSkeleton key={index} />
+                    ))}
+                </AssetGrid>
+            }
+        >
+            <TackSkillsContent />
+        </Suspense>
+    )
+}
+
+function TackSkillsContent() {
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
+    const router = useRouter()
+    const searchParams = useSearchParams()
     const [search, setSearch] = useState('')
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [categoryFilters, setCategoryFilters] = useState<Set<string>>(new Set())
     const [namespaceFilters, setNamespaceFilters] = useState<Set<SkillNamespace>>(new Set())
-    // Skills 与 Workflows 已合并为一个一级 tab；执行模式成为纵向筛选维度（?mode= 深链接）。
-    const [mode, setMode] = useState<'all' | 'freeform' | 'strategy'>(() => {
-        if (typeof window === 'undefined') return 'all'
-        const initial = new URLSearchParams(window.location.search).get('mode')
-        return initial === 'strategy' || initial === 'freeform' ? initial : 'all'
-    })
+    // Skills 与 Workflows 已合并为一个一级 tab；执行模式成为纵向筛选维度，唯一真源为 URL ?mode= 深链接。
+    const mode = deriveSkillMode(searchParams.get('mode'))
+
+    // Pill 点击只改 URL：all 删除 mode 参数，其余写入 mode；其它 query 参数原样保留。
+    const handleModeChange = (value: SkillMode) => {
+        const params = new URLSearchParams(searchParams.toString())
+        if (value === 'all') params.delete('mode')
+        else params.set('mode', value)
+        const query = params.toString()
+        router.replace(query ? `/tack/skills?${query}` : '/tack/skills', { scroll: false })
+    }
 
     const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ['tack-skills'],
@@ -203,8 +233,8 @@ export default function TackSkillsPage() {
                     <div>
                         <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '执行模式' : 'Execution mode'}</p>
                         <div className="flex flex-col items-start gap-1.5">
-                            {([['all', zh ? '全部' : 'All', modeCounts.all], ['freeform', zh ? '自主式技能' : 'Freeform', modeCounts.freeform], ['strategy', zh ? '策略工作流' : 'Strategy', modeCounts.strategy]] as Array<['all' | 'freeform' | 'strategy', string, number]>).map(([value, label, count]) => (
-                                <Pill key={value} active={mode === value} count={count} onClick={() => setMode(value)}>
+                            {([['all', zh ? '全部' : 'All', modeCounts.all], ['freeform', zh ? '自主式技能' : 'Freeform', modeCounts.freeform], ['strategy', zh ? '策略工作流' : 'Strategy', modeCounts.strategy]] as Array<[SkillMode, string, number]>).map(([value, label, count]) => (
+                                <Pill key={value} active={mode === value} count={count} onClick={() => handleModeChange(value)}>
                                     {label}
                                 </Pill>
                             ))}
