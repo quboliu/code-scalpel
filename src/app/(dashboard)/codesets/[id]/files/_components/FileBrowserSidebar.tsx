@@ -3,6 +3,7 @@
 import { Files, List, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Locale } from '@/lib/i18n'
+import { ErrorState } from '@/components/hf/ErrorState'
 
 import {
     FileTree,
@@ -11,6 +12,7 @@ import {
 } from '@/components/file-browser'
 
 import type { FileBrowserPageState } from './use-file-browser-page'
+import { TreeLoadingSkeleton } from './FileBrowserLoadingStates'
 
 interface FileBrowserSidebarProps {
     t: (key: string) => string
@@ -21,6 +23,7 @@ interface FileBrowserSidebarProps {
     treeData: FileBrowserPageState['treeData']
     treeLoading: boolean
     treeError: unknown
+    treeRefetch: () => void
     expanded: Set<string>
     selectedPath: string | null
     filter: string
@@ -45,6 +48,7 @@ export function FileBrowserSidebar({
     treeData,
     treeLoading,
     treeError,
+    treeRefetch,
     expanded,
     selectedPath,
     filter,
@@ -91,9 +95,18 @@ export function FileBrowserSidebar({
             </div>
             {sidebarView === 'explorer' ? (
                 treeLoading ? (
-                    <div className="px-3 py-4 text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingTree')}</div>
+                    <TreeLoadingSkeleton ariaLabel={t('files.loadingTreeAriaLabel')} />
                 ) : treeError ? (
-                    <div className="px-3 py-4 text-[13px] text-red-400">{t('files.treeLoadError')}</div>
+                    <div className="p-2">
+                        <ErrorState
+                            variant="inline"
+                            title={t('files.treeLoadError')}
+                            description={t('files.treeLoadErrorDescription')}
+                            error={treeError}
+                            onRetry={treeRefetch}
+                            retryLabel={t('files.retry')}
+                        />
+                    </div>
                 ) : (
                     <FileTree
                         root={treeData?.root || null}

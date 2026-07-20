@@ -3,6 +3,7 @@
 import { Code2 } from 'lucide-react'
 import type { Locale } from '@/lib/i18n'
 import type { CodeSelectionRange } from '@/components/codeset-workspace/CodesetRightRail'
+import { ErrorState } from '@/components/hf/ErrorState'
 
 import {
     TabBar,
@@ -14,6 +15,7 @@ import {
 } from '@/components/file-browser'
 
 import type { FileBrowserPageState } from './use-file-browser-page'
+import { ContentLoadingSkeleton } from './FileBrowserLoadingStates'
 
 interface FileBrowserViewportProps {
     t: (key: string) => string
@@ -35,6 +37,7 @@ interface FileBrowserViewportProps {
     fileGraphData: FileBrowserPageState['fileGraphData']
     contentLoading: boolean
     contentError: unknown
+    contentRefetch: () => void
     contentData: FileBrowserPageState['contentData']
     targetLine: number | null
     targetColumn: number | null
@@ -74,6 +77,7 @@ export function FileBrowserViewport({
     fileGraphData,
     contentLoading,
     contentError,
+    contentRefetch,
     contentData,
     targetLine,
     targetColumn,
@@ -134,9 +138,20 @@ export function FileBrowserViewport({
                         </div>
                     )
                 ) : contentLoading ? (
-                    <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingContent')}</div>
+                    <ContentLoadingSkeleton ariaLabel={t('files.loadingContentAriaLabel')} />
                 ) : contentError ? (
-                    <div className="p-6 text-[13px] text-red-400">{t('files.contentLoadError')}</div>
+                    <div className="flex h-full items-center justify-center p-6">
+                        <div className="w-full max-w-md">
+                            <ErrorState
+                                variant="page"
+                                title={t('files.contentLoadError')}
+                                description={t('files.contentLoadErrorDescription')}
+                                error={contentError}
+                                onRetry={contentRefetch}
+                                retryLabel={t('files.retry')}
+                            />
+                        </div>
+                    </div>
                 ) : contentData ? (
                     contentData.is_binary ? (
                         <div className="flex h-full items-center justify-center">

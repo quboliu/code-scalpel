@@ -26,8 +26,8 @@ export default function FileBrowserPage() {
         expanded, filter, setFilter, graphFilterOn, setGraphFilterOn,
         rightRail, setRightRail, codeSelection, setCodeSelection,
         selectedPath, targetLine, targetColumn,
-        treeData, treeLoading, treeError,
-        contentData, contentLoading, contentError,
+        treeData, treeLoading, treeError, treeRefetch,
+        contentData, contentLoading, contentError, contentRefetch,
         declarationsData,
         fileGraphData, fileGraphLoading,
         graphFilePaths,
@@ -69,6 +69,7 @@ export default function FileBrowserPage() {
                         treeData={treeData}
                         treeLoading={treeLoading}
                         treeError={treeError}
+                        treeRefetch={treeRefetch}
                         expanded={expanded}
                         selectedPath={selectedPath}
                         filter={filter}
@@ -105,6 +106,7 @@ export default function FileBrowserPage() {
                     fileGraphData={fileGraphData}
                     contentLoading={contentLoading}
                     contentError={contentError}
+                    contentRefetch={contentRefetch}
                     contentData={contentData}
                     targetLine={targetLine}
                     targetColumn={targetColumn}

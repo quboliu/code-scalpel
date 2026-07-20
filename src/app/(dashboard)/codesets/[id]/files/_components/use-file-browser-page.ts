@@ -80,7 +80,7 @@ export function useFileBrowserPage() {
         staleTime: 10 * 60 * 1000,
     })
 
-    const { data: treeData, isLoading: treeLoading, error: treeError } = useQuery({
+    const { data: treeData, isLoading: treeLoading, error: treeError, refetch: treeQueryRefetch } = useQuery({
         queryKey: ['file-tree', projectId],
         queryFn: () => api.files.tree(projectId),
         staleTime: 10 * 60 * 1000,
@@ -92,12 +92,20 @@ export function useFileBrowserPage() {
         return paths
     }, [treeData])
 
-    const { data: contentData, isLoading: contentLoading, error: contentError } = useQuery({
+    const { data: contentData, isLoading: contentLoading, error: contentError, refetch: contentQueryRefetch } = useQuery({
         queryKey: ['file-content', projectId, selectedPath],
         queryFn: () => api.files.content(projectId, selectedPath || ''),
         enabled: !!selectedPath && (knownFilePaths.size === 0 || knownFilePaths.has(selectedPath)),
         staleTime: 5 * 60 * 1000,
     })
+
+    const treeRefetch = useCallback(() => {
+        void treeQueryRefetch()
+    }, [treeQueryRefetch])
+
+    const contentRefetch = useCallback(() => {
+        void contentQueryRefetch()
+    }, [contentQueryRefetch])
 
     const { data: declarationsData } = useQuery({
         queryKey: ['file-declarations', projectId, selectedPath],
@@ -515,8 +523,8 @@ export function useFileBrowserPage() {
         selectedPath, targetLine, targetColumn,
 
         // queries
-        treeData, treeLoading, treeError,
-        contentData, contentLoading, contentError,
+        treeData, treeLoading, treeError, treeRefetch,
+        contentData, contentLoading, contentError, contentRefetch,
         declarationsData,
         fileGraphData, fileGraphLoading,
         graphFilePaths,
