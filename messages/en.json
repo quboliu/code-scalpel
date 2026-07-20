@@ -347,7 +347,13 @@
       "linkedAssets": "Linked to {count} assets",
       "draftError": "Could not create a paradigm draft",
       "saveError": "Could not save the paradigm",
-      "titleRequired": "Enter a paradigm name first"
+      "titleRequired": "Enter a paradigm name first",
+      "emptyTitle": "No assets selected yet",
+      "emptyDescription": "Pick at least one asset from a codeset, diagram, or document list, then start the draft from there.",
+      "handoffInvalid": "This selection has expired or could not be restored. Go back and select the assets again.",
+      "backToSources": "Back to asset list",
+      "cancelDraft": "Stop drafting",
+      "selectionHandoffError": "The selection is too large for a link and could not be staged locally. Deselect some assets and try again."
     },
     "fusion": {
       "title": "⇌ Fuse paradigms",

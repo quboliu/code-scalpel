@@ -215,7 +215,15 @@
     "promoteSuccess": "Promoted to document successfully"
   },
   "paradigms": {
-    "moduleLabel": "範式"
+    "moduleLabel": "範式",
+    "canvas": {
+      "emptyTitle": "尚未圈選任何資產",
+      "emptyDescription": "請先到 codeset、圖或文件列表圈選至少 1 個資產，再從那裡發起起草。",
+      "handoffInvalid": "這次圈選已失效或無法復原，請返回來源頁重新圈選。",
+      "backToSources": "返回資產列表",
+      "cancelDraft": "取消起草",
+      "selectionHandoffError": "圈選內容過長且無法暫存到本機，請減少圈選數量後重試。"
+    }
   },
   "cards": {
     "common": {
