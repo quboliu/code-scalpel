@@ -16,6 +16,7 @@ export function RoutineRow({
     onFork,
     forkPending,
     onTrigger,
+    triggerPending,
     onToggleState,
     statePending,
     onDelete,
@@ -28,6 +29,7 @@ export function RoutineRow({
     onFork: () => void
     forkPending: boolean
     onTrigger: () => void
+    triggerPending: boolean
     onToggleState: () => void
     statePending: boolean
     onDelete: () => void
@@ -74,7 +76,7 @@ export function RoutineRow({
                         <GitFork className="h-4 w-4" />
                     </IconButton>
                 ) : null}
-                <IconButton title={t('tasks.routines.action.trigger')} onClick={onTrigger}>
+                <IconButton title={t('tasks.routines.action.trigger')} onClick={onTrigger} disabled={triggerPending}>
                     <Zap className="h-4 w-4" />
                 </IconButton>
                 <IconButton

@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Check, Repeat } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,6 +22,7 @@ import {
 
 export function useRoutines() {
     const { t } = useI18n()
+    const router = useRouter()
     const qc = useQueryClient()
     const [showCreate, setShowCreate] = useState(false)
     const [filtersOpen, setFiltersOpen] = useState(false)
@@ -58,26 +60,48 @@ export function useRoutines() {
 
     const invalidate = () => qc.invalidateQueries({ queryKey: ['routines'] })
 
+    // 错误文案：优先服务端返回的 message，否则用指定 i18n fallback。
+    const errorMessage = (err: unknown, fallbackKey: string) =>
+        err instanceof Error && err.message ? err.message : t(fallbackKey)
+
     const setState = useMutation({
         mutationFn: ({ id, state }: { id: string; state: 'enabled' | 'paused' }) =>
             api.routines.update(id, { state }),
         onSuccess: invalidate,
+        onError: (err) => {
+            toast.error(errorMessage(err, 'tasks.routines.stateUpdateFailed'))
+        },
     })
     const trigger = useMutation({
         mutationFn: (id: string) => api.routines.trigger(id),
+        onSuccess: async () => {
+            await qc.invalidateQueries({ queryKey: ['routine-recent-runs'] })
+            toast.success(t('tasks.routines.triggerSuccess'))
+        },
+        onError: (err) => {
+            toast.error(errorMessage(err, 'tasks.routines.triggerFailed'))
+        },
     })
     const remove = useMutation({
         mutationFn: (id: string) => api.routines.remove(id),
         onSuccess: invalidate,
+        onError: (err) => {
+            toast.error(errorMessage(err, 'tasks.routines.deleteFailed'))
+        },
     })
     const fork = useMutation({
         mutationFn: (routine: Routine) => api.routines.fork(routine.id),
         onSuccess: (forked) => {
             invalidate()
-            toast.success(t('tasks.routines.forkSuccess', { name: forked.name }))
+            toast.success(t('tasks.routines.forkSuccess', { name: forked.name }), {
+                action: {
+                    label: t('tasks.routines.forkView'),
+                    onClick: () => router.push(`/tasks/routines/${forked.id}`),
+                },
+            })
         },
         onError: (err) => {
-            toast.error(err instanceof Error && err.message ? err.message : t('tasks.routines.forkFailed'))
+            toast.error(errorMessage(err, 'tasks.routines.forkFailed'))
         },
     })
 
