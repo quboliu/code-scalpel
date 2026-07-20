@@ -2627,6 +2627,17 @@
     "profileCardsDesc": "跟踪 Profile Card 生成任务、陈旧尝试和恢复状态。",
     "qaDesc": "查看实时问答任务状态和最新活动。",
     "routineDesc": "跟踪周期性例程、触发和运行结果。",
+    "source": {
+      "overview": "分析与生成",
+      "agent": "Agent 历史",
+      "profileCards": "Profile Card",
+      "activeSessions": "实时 Agent 会话",
+      "routineRuns": "例程运行"
+    },
+    "sourceHealth": {
+      "unavailable": "部分来源不可用：{sources}。相关任务可能暂未显示。",
+      "stale": "以下来源刷新失败，正在显示上次成功数据：{sources}。"
+    },
     "routines": {
       "action": {
         "delete": "删除",

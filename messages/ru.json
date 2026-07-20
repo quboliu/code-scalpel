@@ -2430,6 +2430,17 @@
     "profileCardsDesc": "Track generated Profile Card jobs, stale attempts, and recovery state.",
     "qaDesc": "Review live Q&A task status and recent activity.",
     "routineDesc": "Track recurring routines, triggers, and run results.",
+    "source": {
+      "overview": "Анализ и генерация",
+      "agent": "История Agent",
+      "profileCards": "Profile Card",
+      "activeSessions": "Активные сеансы Agent",
+      "routineRuns": "Запуски процедур"
+    },
+    "sourceHealth": {
+      "unavailable": "Некоторые источники недоступны: {sources}. Связанные задачи могут не отображаться.",
+      "stale": "Для источников {sources} показаны последние успешно полученные данные."
+    },
     "routines": {
       "action": {
         "delete": "Delete",

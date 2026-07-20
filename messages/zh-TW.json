@@ -2430,6 +2430,17 @@
     "profileCardsDesc": "Track generated Profile Card jobs, stale attempts, and recovery state.",
     "qaDesc": "Review live Q&A task status and recent activity.",
     "routineDesc": "Track recurring routines, triggers, and run results.",
+    "source": {
+      "overview": "分析與生成",
+      "agent": "Agent 歷史",
+      "profileCards": "Profile Card",
+      "activeSessions": "即時 Agent 工作階段",
+      "routineRuns": "例程執行"
+    },
+    "sourceHealth": {
+      "unavailable": "部分來源無法使用：{sources}。相關任務可能暫未顯示。",
+      "stale": "以下來源重新整理失敗，正在顯示上次成功的資料：{sources}。"
+    },
     "routines": {
       "action": {
         "delete": "Delete",
