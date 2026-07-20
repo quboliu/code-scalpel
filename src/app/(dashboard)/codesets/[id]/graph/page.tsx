@@ -12,29 +12,28 @@ import dynamic from 'next/dynamic'
 import { useParams, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { ErrorBoundary, type ErrorBoundaryLabels } from '@/components/common/ErrorBoundary'
+import { GraphLoadingShell, type GraphLoadingVariant } from './_components/GraphLoadingShell'
 
 type PublicGraphTarget = 'graph' | 'map' | 'cards'
 
 // dynamic import：各自打包、按需加载、ssr:false（MapLibre/React Flow/G6 均依赖 window/WebGL）。
+// loading fallback 全部同源到 GraphLoadingShell，按视图传 variant，
+// 深链 map/cards 不再先看到错误的形状。
 const MapLibreView = dynamic(() => import('./map/_map/MapLibreView'), {
     ssr: false,
-    loading: () => <GraphPageLoading />,
+    loading: () => <GraphPageLoading variant="map" />,
 })
 const CardsGraphPage = dynamic(() => import('./cards/CardsGraphPage'), {
     ssr: false,
-    loading: () => <GraphPageLoading />,
+    loading: () => <GraphPageLoading variant="cards" />,
 })
 const ExplorerView = dynamic(() => import('./explorer/ExplorerView').then((mod) => mod.ExplorerView), {
     ssr: false,
-    loading: () => <GraphPageLoading />,
+    loading: () => <GraphPageLoading variant="graph" />,
 })
 
-function GraphPageLoading() {
-    return (
-        <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-background">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-muted border-t-primary" />
-        </div>
-    )
+function GraphPageLoading({ variant }: { variant: GraphLoadingVariant }) {
+    return <GraphLoadingShell variant={variant} />
 }
 
 export default function GraphPage() {

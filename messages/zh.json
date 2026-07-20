@@ -1427,6 +1427,7 @@
     "truncatedHint": "该预览已在服务端截断，以避免浏览器渲染大文件时卡顿。"
   },
   "graph": {
+    "loadingAriaLabel": "正在加载图谱视图。",
     "title": "图谱探索器",
     "subtitle": "从社区总览或搜索种子出发，逐步拓展探索项目图谱。",
     "statsBadge": "{nodes} 节点 · {edges} 边",

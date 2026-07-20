@@ -1230,6 +1230,7 @@
     "truncatedHint": "This preview was truncated on the server to keep the browser responsive."
   },
   "graph": {
+    "loadingAriaLabel": "正在載入圖譜檢視。",
     "title": "Graph Explorer",
     "subtitle": "Start from the community overview or a searched seed, then expand step by step.",
     "statsBadge": "{nodes} nodes · {edges} edges",
