@@ -2038,6 +2038,7 @@
     "workerPools": "Worker Pools"
   },
   "projectOverview": {
+    "loadingAriaLabel": "Loading codeset details.",
     "analyzeFallback": "Unable to trigger analysis. Please retry.",
     "browseFiles": "Browse Files",
     "failedJobs": "Failed/Timeout",

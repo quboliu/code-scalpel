@@ -5,9 +5,9 @@ import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
 
 import { ApiError, api } from '@/lib/api'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/lib/i18n'
 
+import { CodesetDetailLoadingShell } from './_components/CodesetDetailLoadingShell'
 import { ProfileCardReader } from './_components/ProfileCardReader'
 import { ProfileEmptyState } from './_components/ProfileEmptyState'
 import { SourceUploadCard } from './_components/SourceUploadCard'
@@ -55,16 +55,7 @@ export default function ProjectDetailPage() {
     })
 
     if (projectLoading) {
-        return (
-            <div className="mx-auto grid w-full max-w-[1600px] gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-                <Skeleton className="h-[720px] rounded-none" />
-                <div className="space-y-3">
-                    {Array.from({ length: 8 }).map((_, index) => (
-                        <Skeleton key={index} className="h-14 rounded-lg" />
-                    ))}
-                </div>
-            </div>
-        )
+        return <CodesetDetailLoadingShell />
     }
 
     if (!project) {
