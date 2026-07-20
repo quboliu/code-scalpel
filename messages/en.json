@@ -2415,6 +2415,7 @@
     },
     "llm": {
       "agentConfig": "Agent Execution",
+      "adminOnlyRuntimeConfig": "Only platform administrators can modify runtime configuration.",
       "envNote": "Configuration is set via environment variables. Editing will be available in a future release.",
       "flags": "Feature Flags",
       "provider": "LLM Provider",
