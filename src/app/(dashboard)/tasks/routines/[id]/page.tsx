@@ -4,14 +4,17 @@
 
 import { use } from 'react'
 import Link from 'next/link'
-import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, Bot, Clock3, History, Repeat } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, ArrowLeft, Bot, Clock3, History, Pause, Play, RefreshCw, Repeat, Zap } from 'lucide-react'
+import { toast } from 'sonner'
 import { api, type RoutineKind, type RoutineOrigin, type RoutineRun, type RoutineState } from '@/lib/api'
 import { AssetCard } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { TaskDataHealthNotice } from '@/components/tasks/task-data-health-notice'
+import { Button } from '@/components/ui/button'
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { statusTone, normalizeStatus } from '@/lib/tasks/types'
@@ -27,17 +30,63 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
 
-    const { data: routine, isLoading: routineLoading, error: routineError } = useQuery({
+    const {
+        data: routine,
+        isLoading: routineLoading,
+        isFetching: routineFetching,
+        error: routineError,
+        dataUpdatedAt: routineUpdatedAt,
+        refetch: refetchRoutine,
+    } = useQuery({
         queryKey: ['routine', id],
         queryFn: () => api.routines.get(id),
         refetchInterval: 15000,
     })
-    const { data: runsData, isLoading: runsLoading, error: runsError } = useQuery({
+    const {
+        data: runsData,
+        isLoading: runsLoading,
+        isFetching: runsFetching,
+        error: runsError,
+        dataUpdatedAt: runsUpdatedAt,
+        refetch: refetchRuns,
+    } = useQuery({
         queryKey: ['routine-runs', id],
         queryFn: () => api.routines.runs(id, 50),
         refetchInterval: 10000,
     })
     const runs: RoutineRun[] = runsData?.runs ?? []
+
+    const qc = useQueryClient()
+    // 错误文案：优先服务端返回的 message，否则用指定 i18n fallback（与 P39 列表一致）。
+    const errorMessage = (err: unknown, fallbackKey: string) =>
+        err instanceof Error && err.message ? err.message : t(fallbackKey)
+
+    const trigger = useMutation({
+        mutationFn: () => api.routines.trigger(id),
+        onSuccess: async () => {
+            await Promise.all([
+                qc.invalidateQueries({ queryKey: ['routine-runs', id] }),
+                qc.invalidateQueries({ queryKey: ['routine', id] }),
+            ])
+            toast.success(t('tasks.routines.triggerSuccess'))
+        },
+        onError: (err) => {
+            toast.error(errorMessage(err, 'tasks.routines.triggerFailed'))
+        },
+    })
+    const setState = useMutation({
+        mutationFn: (state: 'enabled' | 'paused') => api.routines.update(id, { state }),
+        onSuccess: () => qc.invalidateQueries({ queryKey: ['routine', id] }),
+        onError: (err) => {
+            toast.error(errorMessage(err, 'tasks.routines.stateUpdateFailed'))
+        },
+    })
+    // enabled → paused；paused/completed → enabled。
+    const nextState: 'enabled' | 'paused' | null = routine
+        ? routine.state === 'enabled'
+            ? 'paused'
+            : 'enabled'
+        : null
 
     return (
         <div className="space-y-5">
@@ -50,6 +99,34 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
                 title={routine?.name ?? t('tasks.routines.detail.title')}
                 count={`${runs.length} ${zh ? '次运行' : runs.length === 1 ? 'run' : 'runs'}`}
                 description={routine?.description || t('tasks.routines.detail.subtitle')}
+                action={
+                    routine && nextState ? (
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => trigger.mutate()}
+                                isLoading={trigger.isPending}
+                                className="gap-1.5"
+                            >
+                                <Zap className="h-3.5 w-3.5" />
+                                {t('tasks.routines.action.trigger')}
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setState.mutate(nextState)}
+                                isLoading={setState.isPending}
+                                className="gap-1.5"
+                            >
+                                {routine.state === 'enabled' ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                                {routine.state === 'enabled' ? t('tasks.routines.action.pause') : t('tasks.routines.action.enable')}
+                            </Button>
+                        </div>
+                    ) : undefined
+                }
             />
 
             {routineLoading ? (
@@ -58,14 +135,31 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
                         <CardSkeleton key={index} />
                     ))}
                 </AssetGrid>
-            ) : routineError ? (
+            ) : routineError && !routine ? (
                 <EmptyState
                     icon={<AlertTriangle className="h-10 w-10" />}
                     title={t('tasks.routines.detail.loadError')}
                     description={routineError instanceof Error ? routineError.message : undefined}
+                    action={
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => refetchRoutine()}
+                            isLoading={routineFetching}
+                            className="gap-1.5 rounded-full px-3.5"
+                        >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            {t('common.retry')}
+                        </Button>
+                    }
                 />
             ) : routine ? (
                 <>
+                    {routineError ? (
+                        <TaskDataHealthNotice variant="stale" testId="routine-detail-data-stale">
+                            <p>{t('tasks.dataHealth.refreshFailedAt', { date: formatDate(new Date(routineUpdatedAt).toISOString(), locale) })}</p>
+                        </TaskDataHealthNotice>
+                    ) : null}
                     <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
                         <InfoCard label={t('tasks.routines.detail.state')} value={routineStateLabel(routine.state, t)} tone={stateTone(routine.state)} zh={zh} />
                         <InfoCard label={t('tasks.routines.detail.kind')} value={routineKindDetail(routine.kind, routine.handler_key, t)} zh={zh} />
@@ -106,26 +200,52 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
                             <CardSkeleton key={index} className="h-20" />
                         ))}
                     </div>
-                ) : runsError ? (
+                ) : runsError && !runsData ? (
                     <EmptyState
                         icon={<AlertTriangle className="h-10 w-10" />}
                         title={t('tasks.routines.detail.runsLoadError')}
                         description={runsError instanceof Error ? runsError.message : undefined}
+                        action={
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => refetchRuns()}
+                                isLoading={runsFetching}
+                                className="gap-1.5 rounded-full px-3.5"
+                            >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                                {t('common.retry')}
+                            </Button>
+                        }
                         className="py-10"
                     />
                 ) : runs.length === 0 ? (
-                    <EmptyState
-                        icon={<Clock3 className="h-10 w-10" />}
-                        title={t('tasks.routines.detail.noRuns')}
-                        description={t('tasks.routines.detail.noRunsDesc')}
-                        className="py-10"
-                    />
+                    <>
+                        {runsError ? (
+                            <TaskDataHealthNotice variant="stale" testId="routine-runs-data-stale">
+                                <p>{t('tasks.dataHealth.refreshFailedAt', { date: formatDate(new Date(runsUpdatedAt).toISOString(), locale) })}</p>
+                            </TaskDataHealthNotice>
+                        ) : null}
+                        <EmptyState
+                            icon={<Clock3 className="h-10 w-10" />}
+                            title={t('tasks.routines.detail.noRuns')}
+                            description={t('tasks.routines.detail.noRunsDesc')}
+                            className="py-10"
+                        />
+                    </>
                 ) : (
-                    <div className="flex flex-col divide-y divide-black/[0.06] overflow-hidden rounded-xl border border-black/[0.08]">
-                        {runs.map((run) => (
-                            <RunRow key={run.id} run={run} locale={locale} />
-                        ))}
-                    </div>
+                    <>
+                        {runsError ? (
+                            <TaskDataHealthNotice variant="stale" testId="routine-runs-data-stale">
+                                <p>{t('tasks.dataHealth.refreshFailedAt', { date: formatDate(new Date(runsUpdatedAt).toISOString(), locale) })}</p>
+                            </TaskDataHealthNotice>
+                        ) : null}
+                        <div className="flex flex-col divide-y divide-black/[0.06] overflow-hidden rounded-xl border border-black/[0.08]">
+                            {runs.map((run) => (
+                                <RunRow key={run.id} run={run} locale={locale} />
+                            ))}
+                        </div>
+                    </>
                 )}
             </section>
         </div>
