@@ -8,6 +8,7 @@ import { AssetCard, type AssetCardTag } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
+import { ErrorState } from '@/components/hf/ErrorState'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
 import { Pill } from '@/components/tack/Pill'
@@ -89,7 +90,7 @@ export default function TackSkillsPage() {
         return initial === 'strategy' || initial === 'freeform' ? initial : 'all'
     })
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ['tack-skills'],
         queryFn: () => api.agent.listSkills(),
     })
@@ -245,6 +246,14 @@ export default function TackSkillsPage() {
                             <CardSkeleton key={index} />
                         ))}
                     </AssetGrid>
+                ) : isError ? (
+                    <ErrorState
+                        title={t('tack.skills.loadErrorTitle')}
+                        description={t('tack.skills.loadErrorDescription')}
+                        error={error}
+                        onRetry={() => void refetch()}
+                        retryLabel={t('common.retry')}
+                    />
                 ) : freeformSkills.length === 0 ? (
                     <EmptyState
                         icon={<Zap className="h-10 w-10" />}

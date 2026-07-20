@@ -7,17 +7,17 @@ import { toast } from 'sonner'
 import { api, type Hook } from '@/lib/api'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
+import { ErrorState } from '@/components/hf/ErrorState'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 
-const actionButtonClassName = 'rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-500 hover:border-gray-300 hover:text-gray-900 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300'
-
 export default function HooksPage() {
-    const { locale } = useI18n()
+    const { t, locale } = useI18n()
     const zh = locale === 'zh'
     const queryClient = useQueryClient()
     const [search, setSearch] = useState('')
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ['tack-hooks'],
         queryFn: () => api.hooks.list(),
     })
@@ -80,6 +80,14 @@ export default function HooksPage() {
                             <CardSkeleton key={index} className="h-16" />
                         ))}
                     </div>
+                ) : isError ? (
+                    <ErrorState
+                        title={t('tack.hooks.loadErrorTitle')}
+                        description={t('tack.hooks.loadErrorDescription')}
+                        error={error}
+                        onRetry={() => void refetch()}
+                        retryLabel={t('common.retry')}
+                    />
                 ) : filtered.length === 0 ? (
                     search.trim() ? (
                         <EmptyState
@@ -104,7 +112,7 @@ export default function HooksPage() {
                             <HookRow
                                 key={hook.id}
                                 hook={hook}
-                                pending={toggleMutation.isPending}
+                                pending={toggleMutation.isPending && toggleMutation.variables?.id === hook.id}
                                 onToggle={() => toggleMutation.mutate(hook)}
                                 zh={zh}
                             />
@@ -130,9 +138,9 @@ function HookRow({ hook, pending, onToggle, zh }: { hook: Hook; pending: boolean
                     {hook.filter && <span> · filter {hook.filter}</span>}
                 </p>
             </div>
-            <button type="button" onClick={onToggle} disabled={pending} className={actionButtonClassName}>
-                {pending ? '...' : hook.enabled ? (zh ? '停用' : 'Disable') : zh ? '启用' : 'Enable'}
-            </button>
+            <Button type="button" variant="outline" size="sm" onClick={onToggle} isLoading={pending}>
+                {hook.enabled ? (zh ? '停用' : 'Disable') : zh ? '启用' : 'Enable'}
+            </Button>
         </div>
     )
 }
