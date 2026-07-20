@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { TaskRow } from '@/components/tasks/task-row'
+import { UnifiedTaskSourceHealth } from '@/components/tasks/unified-task-source-health'
 import { BarRow } from '@/components/viz/BarRow'
 import { ColumnTrend, type TrendSeries } from '@/components/viz/ColumnTrend'
 import { Donut } from '@/components/viz/Donut'
@@ -179,6 +180,11 @@ export default function TasksOverviewPage() {
                         </Button>
                     </div>
                 }
+            />
+
+            <UnifiedTaskSourceHealth
+                unavailableSources={unified.unavailableSources}
+                staleSources={unified.staleSources}
             />
 
             {/* KPI 行（注册表渲染） */}

@@ -12,6 +12,18 @@ import {
     TASK_KINDS,
 } from './types'
 
+// 稳定的来源身份，顺序与下方 useQueries 五个 query 一一对应。
+export const UNIFIED_TASK_SOURCES = [
+    'overview',
+    'agent',
+    'profileCards',
+    'activeSessions',
+    'routineRuns',
+] as const
+
+export type UnifiedTaskSource = (typeof UNIFIED_TASK_SOURCES)[number]
+export type UnifiedTaskErrorsBySource = Partial<Record<UnifiedTaskSource, unknown>>
+
 export interface UnifiedTasksResult {
     tasks: UnifiedTask[]
     running: UnifiedTask[]
@@ -26,8 +38,14 @@ export interface UnifiedTasksResult {
     isLoading: boolean
     isFetching: boolean
     error: unknown
+    /** 按来源记录错误：仅当该来源 error != null 时写入 */
+    errorsBySource: UnifiedTaskErrorsBySource
+    /** 初次加载即失败（error != null 且无 data）的来源 */
+    unavailableSources: UnifiedTaskSource[]
+    /** 背景刷新失败但旧 data 仍可展示的来源 */
+    staleSources: UnifiedTaskSource[]
     generatedAt?: string
-    refetch: () => void
+    refetch: () => Promise<void>
     /** 按 kind 派发停止操作；返回 true 表示已发起 */
     stopTask: (task: UnifiedTask) => boolean
 }
@@ -254,8 +272,8 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
 
     const running = useMemo(() => tasks.filter((t) => isActiveStatus(t.status)), [tasks])
 
-    const refetch = useCallback(() => {
-        results.forEach((r) => r.refetch())
+    const refetch = useCallback(async () => {
+        await Promise.all(results.map((r) => r.refetch()))
     }, [results])
 
     const stopTask = useCallback(
@@ -280,6 +298,21 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
     // 避免单个端点 429 把整页打空（React Query 会保留上次成功数据）。
     const hasAnyData = results.some((r) => r.data !== undefined)
 
+    // 按来源的单一状态判定（canonical 顺序与 UNIFIED_TASK_SOURCES 一致）：
+    // - error == null：不进入任何错误集合；
+    // - error != null 且 data === undefined：初次加载失败 → unavailable；
+    // - error != null 且 data !== undefined：背景刷新失败、旧数据仍可展示 → stale。
+    const errorsBySource: UnifiedTaskErrorsBySource = {}
+    const unavailableSources: UnifiedTaskSource[] = []
+    const staleSources: UnifiedTaskSource[] = []
+    results.forEach((r, i) => {
+        if (r.error == null) return
+        const source = UNIFIED_TASK_SOURCES[i]
+        errorsBySource[source] = r.error
+        if (r.data === undefined) unavailableSources.push(source)
+        else staleSources.push(source)
+    })
+
     return {
         tasks,
         running,
@@ -287,6 +320,9 @@ export function useUnifiedTasks(options?: { refetchInterval?: number; liveInterv
         isLoading: !hasAnyData && results.some((r) => r.isLoading),
         isFetching: results.some((r) => r.isFetching),
         error: hasAnyData ? null : (results.find((r) => r.error)?.error ?? null),
+        errorsBySource,
+        unavailableSources,
+        staleSources,
         generatedAt: overview.data?.generated_at,
         refetch,
         stopTask,

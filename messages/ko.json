@@ -2430,6 +2430,17 @@
     "profileCardsDesc": "Track generated Profile Card jobs, stale attempts, and recovery state.",
     "qaDesc": "Review live Q&A task status and recent activity.",
     "routineDesc": "Track recurring routines, triggers, and run results.",
+    "source": {
+      "overview": "분석 및 생성",
+      "agent": "Agent 기록",
+      "profileCards": "Profile Card",
+      "activeSessions": "실시간 Agent 세션",
+      "routineRuns": "루틴 실행"
+    },
+    "sourceHealth": {
+      "unavailable": "일부 소스를 사용할 수 없습니다: {sources}. 관련 작업이 표시되지 않을 수 있습니다.",
+      "stale": "{sources} 새로고침에 실패하여 마지막으로 성공한 데이터를 표시합니다."
+    },
     "routines": {
       "action": {
         "delete": "Delete",
