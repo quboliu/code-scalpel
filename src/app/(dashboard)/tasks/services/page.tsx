@@ -10,6 +10,7 @@ import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { TaskDataHealthNotice } from '@/components/tasks/task-data-health-notice'
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import type { ObservabilityLink, ObservabilityMetric, ObservabilityServiceStatus } from '@/lib/api'
@@ -121,7 +122,7 @@ export default function TasksServicesPage() {
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
 
-    const { data, isLoading, error, refetch, isFetching } = useQuery({
+    const { data, isLoading, error, refetch, isFetching, dataUpdatedAt } = useQuery({
         queryKey: ['observability-overview'],
         queryFn: () => api.observability.get(),
         // observability 端点共享后端限流桶（0.2 req/s + burst 6，按用户）：
@@ -161,7 +162,7 @@ export default function TasksServicesPage() {
         )
     }
 
-    if (error || !data) {
+    if (!data) {
         return (
             <div className="space-y-5">
                 {pageHeader}
@@ -183,6 +184,12 @@ export default function TasksServicesPage() {
     return (
         <div className="space-y-5">
             {pageHeader}
+
+            {error ? (
+                <TaskDataHealthNotice variant="stale" testId="services-data-stale">
+                    <p>{t('tasks.dataHealth.refreshFailedAt', { date: formatDate(new Date(dataUpdatedAt).toISOString(), locale) })}</p>
+                </TaskDataHealthNotice>
+            ) : null}
 
             <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
                 <Panel title={t('observability.serviceHealth')} icon={Server}>

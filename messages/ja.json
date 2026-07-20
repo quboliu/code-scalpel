@@ -2441,6 +2441,9 @@
       "unavailable": "一部のソースを利用できません: {sources}。関連タスクが表示されない可能性があります。",
       "stale": "{sources} の更新に失敗したため、前回正常に取得したデータを表示しています。"
     },
+    "dataHealth": {
+      "refreshFailedAt": "更新に失敗しました。{date} に最後に更新されたデータを表示しています。"
+    },
     "routines": {
       "action": {
         "delete": "Delete",

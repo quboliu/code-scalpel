@@ -14,6 +14,7 @@ import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { TaskDataHealthNotice } from '@/components/tasks/task-data-health-notice'
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { normalizeStatus, statusTone } from '@/lib/tasks/types'
@@ -69,7 +70,7 @@ export default function TasksAgentPage() {
         )
     }
 
-    if (error || !data) {
+    if (!data) {
         return (
             <div className="space-y-5">
                 {pageHeader}
@@ -101,6 +102,12 @@ export default function TasksAgentPage() {
     return (
         <div className="space-y-5">
             {pageHeader}
+
+            {error ? (
+                <TaskDataHealthNotice variant="stale" testId="agent-data-stale">
+                    <p>{t('tasks.dataHealth.refreshFailedAt', { date: formatDate(data.generated_at, locale) })}</p>
+                </TaskDataHealthNotice>
+            ) : null}
 
             <AssetGrid className="sm:grid-cols-2 xl:grid-cols-5">
                 {summaryCards.map((item) => (
