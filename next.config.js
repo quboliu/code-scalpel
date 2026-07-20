@@ -85,12 +85,12 @@ const nextConfig = {
             },
             {
                 source: '/templates',
-                destination: '/doc-templates',
+                destination: '/diagram-sets',
                 permanent: true,
             },
             {
                 source: '/templates/:path*',
-                destination: '/doc-templates/:path*',
+                destination: '/diagram-sets/:path*',
                 permanent: true,
             },
             {

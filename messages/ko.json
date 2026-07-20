@@ -211,6 +211,9 @@
     "promoteError": "Failed to promote file",
     "promoteSuccess": "Promoted to document successfully"
   },
+  "paradigms": {
+    "moduleLabel": "패러다임"
+  },
   "cards": {
     "common": {
       "appName": "Code Scalpel Cards",
@@ -1628,6 +1631,15 @@
     "waitingFirstStep": "Waiting for the first step…",
     "workerBusy": "{busy}/{total} busy",
     "workerPools": "Worker pools"
+  },
+  "moduleDisabled": {
+    "backHome": "마케팅 홈으로 돌아가기",
+    "backToCodesets": "코드셋으로 돌아가기",
+    "description": "{module} 모듈은 현재 배포 기능 플래그로 인해 비활성화되어 있습니다. 활성화하려면 관리자 또는 배포 담당자에게 문의하세요.",
+    "genericModule": "이 모듈",
+    "requestedPath": "요청한 경로: {path}",
+    "retry": "액세스 재시도",
+    "title": "모듈이 비활성화되었습니다"
   },
   "nav": {
     "account": "Account",

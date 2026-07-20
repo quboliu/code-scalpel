@@ -1841,6 +1841,15 @@
     "workerBusy": "{busy}/{total} busy",
     "workerPools": "Worker pools"
   },
+  "moduleDisabled": {
+    "backHome": "Back to marketing home",
+    "backToCodesets": "Back to codesets",
+    "description": "{module} is currently disabled by a deployment feature flag. Contact your administrator or the deployment team to enable it.",
+    "genericModule": "This module",
+    "requestedPath": "Requested path: {path}",
+    "retry": "Retry access",
+    "title": "Module disabled"
+  },
   "nav": {
     "account": "Account",
     "articles": "Articles",

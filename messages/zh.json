@@ -1841,6 +1841,15 @@
     "workerBusy": "{busy}/{total} 忙碌",
     "workerPools": "工作池"
   },
+  "moduleDisabled": {
+    "backHome": "返回营销首页",
+    "backToCodesets": "返回代码集",
+    "description": "{module} 当前被部署功能开关关闭。如需启用，请联系管理员或部署方。",
+    "genericModule": "该模块",
+    "requestedPath": "原请求路径：{path}",
+    "retry": "重试访问",
+    "title": "模块未启用"
+  },
   "nav": {
     "account": "账户管理",
     "articles": "文章",

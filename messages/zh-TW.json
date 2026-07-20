@@ -211,6 +211,9 @@
     "promoteError": "Failed to promote file",
     "promoteSuccess": "Promoted to document successfully"
   },
+  "paradigms": {
+    "moduleLabel": "範式"
+  },
   "cards": {
     "common": {
       "appName": "Code Scalpel Cards",
@@ -1628,6 +1631,15 @@
     "waitingFirstStep": "Waiting for the first step…",
     "workerBusy": "{busy}/{total} busy",
     "workerPools": "Worker pools"
+  },
+  "moduleDisabled": {
+    "backHome": "返回行銷首頁",
+    "backToCodesets": "返回代碼集",
+    "description": "{module} 目前被部署功能開關關閉。如需啟用，請聯絡管理員或部署方。",
+    "genericModule": "該模組",
+    "requestedPath": "原請求路徑：{path}",
+    "retry": "重試存取",
+    "title": "模組未啟用"
   },
   "nav": {
     "account": "Account",

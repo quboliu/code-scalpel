@@ -211,6 +211,9 @@
     "promoteError": "Failed to promote file",
     "promoteSuccess": "Promoted to document successfully"
   },
+  "paradigms": {
+    "moduleLabel": "パラダイム"
+  },
   "cards": {
     "common": {
       "appName": "Code Scalpel Cards",
@@ -1628,6 +1631,15 @@
     "waitingFirstStep": "Waiting for the first step…",
     "workerBusy": "{busy}/{total} busy",
     "workerPools": "Worker pools"
+  },
+  "moduleDisabled": {
+    "backHome": "マーケティングホームへ戻る",
+    "backToCodesets": "コードセットへ戻る",
+    "description": "{module} は現在、デプロイのフィーチャーフラグによって無効化されています。有効にするには、管理者またはデプロイ担当者にお問い合わせください。",
+    "genericModule": "このモジュール",
+    "requestedPath": "リクエストされたパス：{path}",
+    "retry": "アクセスを再試行",
+    "title": "モジュールは無効です"
   },
   "nav": {
     "account": "Account",

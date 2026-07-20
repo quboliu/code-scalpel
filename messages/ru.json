@@ -211,6 +211,9 @@
     "promoteError": "Failed to promote file",
     "promoteSuccess": "Promoted to document successfully"
   },
+  "paradigms": {
+    "moduleLabel": "Парадигмы"
+  },
   "cards": {
     "common": {
       "appName": "Code Scalpel Cards",
@@ -1628,6 +1631,15 @@
     "waitingFirstStep": "Waiting for the first step…",
     "workerBusy": "{busy}/{total} busy",
     "workerPools": "Worker pools"
+  },
+  "moduleDisabled": {
+    "backHome": "Вернуться на маркетинговую главную",
+    "backToCodesets": "Вернуться к кодсетам",
+    "description": "Модуль «{module}» сейчас отключён фиче-флагом развёртывания. Чтобы включить его, обратитесь к администратору или команде развёртывания.",
+    "genericModule": "Этот модуль",
+    "requestedPath": "Запрошенный путь: {path}",
+    "retry": "Повторить доступ",
+    "title": "Модуль отключён"
   },
   "nav": {
     "account": "Account",
