@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { api, type AgentMemoryEntry, type MemoryKind, type MemoryScope, type MemorySource } from '@/lib/api'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
+import { ErrorState } from '@/components/hf/ErrorState'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { Pill } from '@/components/tack/Pill'
 import { useI18n } from '@/lib/i18n'
@@ -69,7 +70,7 @@ export default function MemoryPage() {
     const [kindFilters, setKindFilters] = useState<Set<MemoryKind>>(new Set())
     const [sourceFilters, setSourceFilters] = useState<Set<MemorySource>>(new Set())
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ['tack-memory-all'],
         queryFn: () => api.agent.listAllMemories({ limit: 300 }),
     })
@@ -244,6 +245,14 @@ export default function MemoryPage() {
                             <CardSkeleton key={index} className="h-16" />
                         ))}
                     </div>
+                ) : isError ? (
+                    <ErrorState
+                        title={t('tack.memory.loadErrorTitle')}
+                        description={t('tack.memory.loadErrorDescription')}
+                        error={error}
+                        onRetry={() => void refetch()}
+                        retryLabel={t('common.retry')}
+                    />
                 ) : filtered.length === 0 ? (
                     search.trim() || scopeFilters.size > 0 || kindFilters.size > 0 || sourceFilters.size > 0 ? (
                         <EmptyState

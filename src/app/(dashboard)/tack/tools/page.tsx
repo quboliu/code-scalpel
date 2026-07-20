@@ -7,6 +7,7 @@ import { api, type AgentToolMeta } from '@/lib/api'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
+import { ErrorState } from '@/components/hf/ErrorState'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { Pill } from '@/components/tack/Pill'
 import { useI18n } from '@/lib/i18n'
@@ -51,7 +52,7 @@ export default function ToolsPage() {
     const [readOnlyOnly, setReadOnlyOnly] = useState(false)
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ['tack-tools-detail'],
         queryFn: () => api.agent.listTools(),
     })
@@ -169,6 +170,14 @@ export default function ToolsPage() {
                             <CardSkeleton key={index} />
                         ))}
                     </AssetGrid>
+                ) : isError ? (
+                    <ErrorState
+                        title={t('tack.tools.loadErrorTitle')}
+                        description={t('tack.tools.loadErrorDescription')}
+                        error={error}
+                        onRetry={() => void refetch()}
+                        retryLabel={t('common.retry')}
+                    />
                 ) : filtered.length === 0 ? (
                     <EmptyState
                         icon={<Wrench className="h-10 w-10" />}
