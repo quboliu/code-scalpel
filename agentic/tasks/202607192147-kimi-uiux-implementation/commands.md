@@ -93,3 +93,4 @@
 | 89 | 首次 Node JSON/全仓 key 对称审计；基于 `HEAD` 重跑前后集合对账；修正数组深比较后再次重跑 | 区分本轮回归与既有 locale 债务，并验证写入边界 | 首次审计 fail-closed：ja/ko/ru/zh-TW 各存在既有 paradigms 165-key 缺口；首个前后脚本又因数组引用比较产生 9 个假阳性。改用 JSON 深比较后六语均仅变化目标 17 paths、全部非空，既有缺口 165→165 未扩大；en/zh 仍全量等键 |
 | 90 | `git diff --check/status/stat/name-only`；定向 Vitest；typecheck；14 个合入 TS/TSX 文件 ESLint | 验证首批三 lane 在集成分支上的行为与静态契约 | 通过；7 files/11 tests、typecheck 全绿；ESLint 0 error，仅 Artifact 1 条与 Tools 2 条既有 hook warnings；whitespace 检查通过 |
 | 91 | 完整读取六语言 diff；`rg` 对账 17 个新 key 的生产调用点；`apply_patch` 回填 #88—#91 | 最终人工审阅文案和 key 消费关系，准备集成提交 | 通过；六语 diff 仅目标新增项；所有 17 个 key 均由对应 7 个页面消费，无悬空 key、无遗漏调用点 |
+| 92 | 显式 stage 六语言与命令日志；cached whitespace/scope 审计；commit | 冻结首批 A/B/C 集成后的 i18n 闭环 | 通过；commit=`2dd28d1`，7 files/121 insertions；只含六语言目标文案与本任务审计日志，main 未动 |
