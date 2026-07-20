@@ -2453,6 +2453,8 @@
         "trigger": "Trigger now"
       },
       "createFailed": "Failed to create routine",
+      "deleteDialogTitle": "루틴을 삭제할까요?",
+      "deleteFailed": "루틴을 삭제하지 못했습니다. 다시 시도해 주세요.",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
         "back": "Back to routines",
@@ -2496,6 +2498,7 @@
       },
       "forkFailed": "Fork failed. Please try again.",
       "forkSuccess": "Forked \"{name}\"",
+      "forkView": "복사본 보기",
       "form": {
         "chooseHandler": "Choose a handler",
         "constraints": "Limits: AI routines minimum interval 1 hour; rule routines 5 minutes; at most 20 active routines per user; 3 consecutive failures auto-pauses a routine.",
@@ -2536,6 +2539,9 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "stateUpdateFailed": "루틴 상태를 업데이트하지 못했습니다. 다시 시도해 주세요.",
+      "triggerFailed": "루틴을 실행하지 못했습니다. 다시 시도해 주세요.",
+      "triggerSuccess": "루틴을 실행했습니다.",
       "schedule": {
         "interval": "Interval",
         "once": "Once"

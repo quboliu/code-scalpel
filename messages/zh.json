@@ -2650,6 +2650,8 @@
         "trigger": "立即触发"
       },
       "createFailed": "创建例程失败",
+      "deleteDialogTitle": "删除例程？",
+      "deleteFailed": "删除例程失败，请稍后再试。",
       "deleteConfirm": "删除例程《{name}》？不可恢复。",
       "detail": {
         "back": "返回例程列表",
@@ -2693,6 +2695,7 @@
       },
       "forkFailed": "fork 失败，请稍后再试。",
       "forkSuccess": "已 fork「{name}」",
+      "forkView": "查看副本",
       "form": {
         "chooseHandler": "选择一个 handler",
         "constraints": "约束：AI 例程最小间隔 1 小时、规则例程 5 分钟；每人最多 20 条活跃；连续失败 3 次自动暂停。",
@@ -2733,6 +2736,9 @@
       },
       "removeFilter": "移除筛选",
       "removeSearch": "移除搜索",
+      "stateUpdateFailed": "更新例程状态失败，请稍后再试。",
+      "triggerFailed": "触发例程失败，请稍后再试。",
+      "triggerSuccess": "已触发例程。",
       "schedule": {
         "interval": "间隔",
         "once": "一次性"

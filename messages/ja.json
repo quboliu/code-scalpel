@@ -2453,6 +2453,8 @@
         "trigger": "Trigger now"
       },
       "createFailed": "Failed to create routine",
+      "deleteDialogTitle": "ルーチンを削除しますか？",
+      "deleteFailed": "ルーチンを削除できませんでした。もう一度お試しください。",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
         "back": "Back to routines",
@@ -2496,6 +2498,7 @@
       },
       "forkFailed": "Fork failed. Please try again.",
       "forkSuccess": "Forked \"{name}\"",
+      "forkView": "コピーを表示",
       "form": {
         "chooseHandler": "Choose a handler",
         "constraints": "Limits: AI routines minimum interval 1 hour; rule routines 5 minutes; at most 20 active routines per user; 3 consecutive failures auto-pauses a routine.",
@@ -2536,6 +2539,9 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "stateUpdateFailed": "ルーチンの状態を更新できませんでした。もう一度お試しください。",
+      "triggerFailed": "ルーチンを実行できませんでした。もう一度お試しください。",
+      "triggerSuccess": "ルーチンを実行しました。",
       "schedule": {
         "interval": "Interval",
         "once": "Once"

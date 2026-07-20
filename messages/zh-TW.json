@@ -2453,6 +2453,8 @@
         "trigger": "Trigger now"
       },
       "createFailed": "Failed to create routine",
+      "deleteDialogTitle": "刪除例程？",
+      "deleteFailed": "刪除例程失敗，請稍後再試。",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
         "back": "Back to routines",
@@ -2496,6 +2498,7 @@
       },
       "forkFailed": "Fork failed. Please try again.",
       "forkSuccess": "Forked \"{name}\"",
+      "forkView": "查看副本",
       "form": {
         "chooseHandler": "Choose a handler",
         "constraints": "Limits: AI routines minimum interval 1 hour; rule routines 5 minutes; at most 20 active routines per user; 3 consecutive failures auto-pauses a routine.",
@@ -2536,6 +2539,9 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "stateUpdateFailed": "更新例程狀態失敗，請稍後再試。",
+      "triggerFailed": "觸發例程失敗，請稍後再試。",
+      "triggerSuccess": "已觸發例程。",
       "schedule": {
         "interval": "Interval",
         "once": "Once"

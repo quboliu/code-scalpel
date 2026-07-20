@@ -2650,6 +2650,8 @@
         "trigger": "Trigger now"
       },
       "createFailed": "Failed to create routine",
+      "deleteDialogTitle": "Delete routine?",
+      "deleteFailed": "Failed to delete routine. Please try again.",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
         "back": "Back to routines",
@@ -2693,6 +2695,7 @@
       },
       "forkFailed": "Fork failed. Please try again.",
       "forkSuccess": "Forked \"{name}\"",
+      "forkView": "View copy",
       "form": {
         "chooseHandler": "Choose a handler",
         "constraints": "Limits: AI routines minimum interval 1 hour; rule routines 5 minutes; at most 20 active routines per user; 3 consecutive failures auto-pauses a routine.",
@@ -2733,6 +2736,9 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "stateUpdateFailed": "Failed to update routine state. Please try again.",
+      "triggerFailed": "Failed to trigger routine. Please try again.",
+      "triggerSuccess": "Routine triggered.",
       "schedule": {
         "interval": "Interval",
         "once": "Once"
