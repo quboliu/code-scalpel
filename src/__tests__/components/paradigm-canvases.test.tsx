@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ConflictAnnotations } from '@/components/paradigms/FusionParadigmCanvas'
 import {
+    isConflictLine,
     serializeFusionCreate,
     serializeHandmadeCreate,
 } from '@/components/paradigms/canvas-model'
@@ -55,5 +56,29 @@ describe('paradigm canvases', () => {
         render(<ConflictAnnotations markdown={'## 架构\n\n⚠ 冲突：源范式对模块边界结论不同'} />)
         expect(screen.getByTestId('fusion-conflicts')).toBeTruthy()
         expect(screen.getByText('冲突：源范式对模块边界结论不同')).toBeTruthy()
+    })
+
+    it('exposes the conflict container as role="note" for assistive technology', () => {
+        render(<ConflictAnnotations markdown={'- conflict: divergent ownership'} />)
+        expect(screen.getByRole('note')).toBeTruthy()
+        expect(screen.getByRole('note').getAttribute('data-testid')).toBe('fusion-conflicts')
+    })
+})
+
+describe('isConflictLine', () => {
+    it('matches the icon, English and Chinese conflict forms', () => {
+        expect(isConflictLine('⚠ 冲突：源范式对模块边界结论不同')).toBe(true)
+        expect(isConflictLine('- conflict: divergent ownership')).toBe(true)
+        expect(isConflictLine('> Conflict about layering')).toBe(true)
+        expect(isConflictLine('两源范式在冲突点上的结论不同')).toBe(true)
+        expect(isConflictLine('CONFLICT: uppercase marker')).toBe(true)
+    })
+
+    it('does not misfire on ordinary words or unrelated lines', () => {
+        expect(isConflictLine('')).toBe(false)
+        expect(isConflictLine('## 架构分层')).toBe(false)
+        expect(isConflictLine('conflicted feelings are not markers')).toBe(false)
+        expect(isConflictLine('nonconflict settings stay silent')).toBe(false)
+        expect(isConflictLine('突发的流量高峰')).toBe(false)
     })
 })

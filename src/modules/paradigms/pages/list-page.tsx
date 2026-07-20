@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { AlertCircle, ArrowRight, GitCompareArrows, LibraryBig } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 
 import {
     ParadigmGlyph,
@@ -27,6 +28,7 @@ import {
 import { useI18n } from '@/lib/i18n'
 
 import { hydrateShelfItem } from '../model'
+import { buildFusionHref } from '../fusion-navigation'
 
 type TargetKindFilter = 'all' | ParadigmTargetKind
 
@@ -149,7 +151,7 @@ export default function ParadigmShelfPage() {
                         <Button size="sm" variant="outline" className="h-8 rounded-full px-3.5" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}>
                             <GitCompareArrows className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.actions.fuse')}
                         </Button>
-                        {selectionMode ? <Button size="sm" className="h-8 rounded-full px-3.5" disabled={selectedIds.size < 2} onClick={() => router.push(`/paradigms/fuse?ids=${Array.from(selectedIds).map(encodeURIComponent).join(',')}`)}>
+                        {selectionMode ? <Button size="sm" className="h-8 rounded-full px-3.5" disabled={selectedIds.size < 2} onClick={() => { const result = buildFusionHref(Array.from(selectedIds), '/paradigms'); if (result.ok) { router.push(result.href) } else if (result.error !== 'empty-selection') { toast.error(t('paradigms.fusion.selectionHandoffError')) } }}>
                             {t('paradigms.shelf.fuseSelected', { count: selectedIds.size })}
                         </Button> : null}
                     </div>

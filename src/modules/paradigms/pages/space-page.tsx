@@ -5,6 +5,7 @@ import { AlertCircle, GitCompareArrows, Search } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { toast } from 'sonner'
 
 import {
     instanceListHref,
@@ -21,6 +22,7 @@ import { api, type ParadigmAssetKind } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
 import { hydrateShelfItem } from '../model'
+import { buildFusionHref } from '../fusion-navigation'
 import {
     useParadigmSpaceFilters,
     type ParadigmSpaceSort,
@@ -129,7 +131,7 @@ export function ParadigmSpacePage({ kind }: Props) {
                         <Button size="sm" variant="outline" className="h-8 rounded-full px-3.5" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}>
                             <GitCompareArrows className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.actions.fuse')}
                         </Button>
-                        {selectionMode ? <Button size="sm" className="h-8 rounded-full px-3.5" disabled={selectedIds.size < 2} onClick={() => router.push(`/paradigms/fuse?ids=${Array.from(selectedIds).map(encodeURIComponent).join(',')}`)}>
+                        {selectionMode ? <Button size="sm" className="h-8 rounded-full px-3.5" disabled={selectedIds.size < 2} onClick={() => { const result = buildFusionHref(Array.from(selectedIds), `/paradigms/${kind}`); if (result.ok) { router.push(result.href) } else if (result.error !== 'empty-selection') { toast.error(t('paradigms.fusion.selectionHandoffError')) } }}>
                             {t('paradigms.shelf.fuseSelected', { count: selectedIds.size })}
                         </Button> : null}
                     </div>

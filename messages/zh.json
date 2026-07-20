@@ -366,7 +366,15 @@
       "draftError": "融合草稿生成失败",
       "saveError": "融合范式保存失败",
       "selectAtLeastTwo": "请从范式货架选择至少两个同类型范式后再融合。",
-      "backToShelf": "返回范式货架"
+      "backToShelf": "返回范式货架",
+      "backToSources": "返回来源页",
+      "handoffInvalid": "这次圈选已失效或无法恢复，请返回来源页重新圈选。",
+      "selectionHandoffError": "圈选内容过长且无法暂存到本机，请减少圈选数量后重试。",
+      "cancelDraft": "取消起草",
+      "redraft": "重新生成草稿",
+      "loadingSources": "正在加载源范式…",
+      "sourceErrorsTitle": "{count} 份源范式加载失败",
+      "sourceLoadFailed": "源范式加载失败"
     },
     "detail": {
       "notFoundTitle": "没有找到这条范式",
