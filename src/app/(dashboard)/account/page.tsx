@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { LogOut, MonitorSmartphone, RefreshCw, TerminalSquare } from 'lucide-react'
 import { Avatar } from '@/components/Avatar'
+import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
+import { Button } from '@/components/ui/button'
 import { api, type AuthSession } from '@/lib/api'
 import { AVATAR_STYLES, DEFAULT_AVATAR_STYLE, getAvatarStyle, setAvatarStyle, type AvatarStyle } from '@/lib/avatar'
 import { useI18n, type Locale } from '@/lib/i18n'
@@ -16,6 +18,7 @@ export default function AccountPage() {
     const [sessions, setSessions] = useState<AuthSession[]>([])
     const [sessionsLoading, setSessionsLoading] = useState(false)
     const [sessionsError, setSessionsError] = useState('')
+    const [logoutAllOpen, setLogoutAllOpen] = useState(false)
     const [logoutAllPending, setLogoutAllPending] = useState(false)
 
     useEffect(() => {
@@ -53,6 +56,7 @@ export default function AccountPage() {
         setLogoutAllPending(true)
         try {
             await logoutAll()
+            setLogoutAllOpen(false)
         } finally {
             setLogoutAllPending(false)
         }
@@ -83,24 +87,24 @@ export default function AccountPage() {
                                     <p className="mt-1 text-sm text-gray-500">{t('account.sessionsSubtitle')}</p>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <button
+                                    <Button
                                         type="button"
                                         onClick={() => void loadSessions()}
-                                        disabled={sessionsLoading}
-                                        className="inline-flex h-9 items-center gap-2 rounded-md border border-gray-200 px-3 text-sm text-gray-700 transition hover:border-gray-300 hover:bg-gray-50 disabled:opacity-60 dark:border-gray-800 dark:text-gray-200 dark:hover:border-gray-700 dark:hover:bg-gray-900"
+                                        variant="outline"
+                                        isLoading={sessionsLoading}
                                     >
-                                        <RefreshCw className={`h-4 w-4 ${sessionsLoading ? 'animate-spin' : ''}`} />
+                                        {!sessionsLoading ? <RefreshCw className="h-4 w-4" /> : null}
                                         {t('account.sessionsRefresh')}
-                                    </button>
-                                    <button
+                                    </Button>
+                                    <Button
                                         type="button"
-                                        onClick={() => void handleLogoutAll()}
+                                        onClick={() => setLogoutAllOpen(true)}
                                         disabled={logoutAllPending}
-                                        className="inline-flex h-9 items-center gap-2 rounded-md border border-red-200 px-3 text-sm text-red-700 transition hover:border-red-300 hover:bg-red-50 disabled:opacity-60 dark:border-red-900/60 dark:text-red-300 dark:hover:bg-red-950/30"
+                                        variant="destructive"
                                     >
                                         <LogOut className="h-4 w-4" />
                                         {t('account.logoutAll')}
-                                    </button>
+                                    </Button>
                                 </div>
                             </div>
 
@@ -199,6 +203,17 @@ export default function AccountPage() {
                     </>
                 )}
             </main>
+            <ConfirmDialog
+                open={logoutAllOpen}
+                title={t('account.logoutAllConfirmTitle')}
+                description={t('account.logoutAllConfirmDescription')}
+                confirmLabel={t('account.logoutAllConfirmAction')}
+                cancelLabel={t('common.cancel')}
+                danger
+                pending={logoutAllPending}
+                onConfirm={() => void handleLogoutAll()}
+                onCancel={() => setLogoutAllOpen(false)}
+            />
         </div>
     )
 }
