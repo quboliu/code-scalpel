@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -8,6 +9,7 @@ import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { useI18n } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
@@ -29,6 +31,7 @@ export default function StudioRunDetailPage() {
     const projectId = params.id as string
     const runId = params.runId as string
     const queryClient = useQueryClient()
+    const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false)
 
     const runQuery = useQuery({
         queryKey: ['generation-run', runId],
@@ -52,6 +55,7 @@ export default function StudioRunDetailPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['generation-run', runId] })
             queryClient.invalidateQueries({ queryKey: ['generation-runs', projectId] })
+            setCancelConfirmOpen(false)
         },
     })
 
@@ -137,7 +141,7 @@ export default function StudioRunDetailPage() {
                     className="rounded-full"
                     disabled={!canCancelRun(run.status)}
                     isLoading={cancelRunMutation.isPending}
-                    onClick={() => cancelRunMutation.mutate(run.id)}
+                    onClick={() => setCancelConfirmOpen(true)}
                 >
                     {t('studio.cancelAction')}
                 </Button>
@@ -223,6 +227,17 @@ export default function StudioRunDetailPage() {
                 </div>
                 </div>
             </div>
+            <ConfirmDialog
+                open={cancelConfirmOpen}
+                title={t('studio.cancelConfirmTitle')}
+                description={t('studio.cancelConfirmDescription')}
+                confirmLabel={t('studio.cancelConfirmAction')}
+                cancelLabel={t('common.cancel')}
+                danger
+                pending={cancelRunMutation.isPending}
+                onConfirm={() => cancelRunMutation.mutate(run.id)}
+                onCancel={() => setCancelConfirmOpen(false)}
+            />
         </div>
     )
 }

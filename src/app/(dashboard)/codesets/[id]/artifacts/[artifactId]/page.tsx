@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
@@ -41,6 +42,7 @@ export default function StudioArtifactDetailPage() {
     const [feedbackRating, setFeedbackRating] = useState('4')
     const [feedbackComment, setFeedbackComment] = useState('')
     const [revisionComment, setRevisionComment] = useState('')
+    const [revisionConfirmOpen, setRevisionConfirmOpen] = useState(false)
 
     const artifactQuery = useQuery({
         queryKey: ['artifact', artifactId],
@@ -100,6 +102,7 @@ export default function StudioArtifactDetailPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['artifacts', projectId] })
             setRevisionComment('')
+            setRevisionConfirmOpen(false)
             toast.success(t('studio.revisionSuccess'))
         },
         onError: (error) => {
@@ -407,7 +410,7 @@ export default function StudioArtifactDetailPage() {
                                             onChange={(event) => setRevisionComment(event.target.value)}
                                             placeholder={t('studio.revisionPlaceholder')}
                                         />
-                                        <Button className="w-full rounded-full" isLoading={revisionMutation.isPending} onClick={() => revisionMutation.mutate()}>
+                                        <Button className="w-full rounded-full" isLoading={revisionMutation.isPending} onClick={() => setRevisionConfirmOpen(true)}>
                                             {t('studio.revisionAction')}
                                         </Button>
                                     </CardContent>
@@ -418,6 +421,16 @@ export default function StudioArtifactDetailPage() {
                 </Tabs>
             </div>
             </div>
+            <ConfirmDialog
+                open={revisionConfirmOpen}
+                title={t('studio.revisionConfirmTitle')}
+                description={t('studio.revisionConfirmDescription')}
+                confirmLabel={t('studio.revisionConfirmAction')}
+                cancelLabel={t('common.cancel')}
+                pending={revisionMutation.isPending}
+                onConfirm={() => revisionMutation.mutate()}
+                onCancel={() => setRevisionConfirmOpen(false)}
+            />
         </div>
     )
 }
