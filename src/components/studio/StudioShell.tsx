@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { CircleHelp, FolderTree, MessageSquare, PenSquare, X } from 'lucide-react'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -102,6 +102,9 @@ export type StudioShellProps = {
   enableDeepLink?: boolean
   /** 选中叶子变化回调（Space 页借此向 Cody 注入 space_file 页面上下文）。 */
   onSelectedNodeChange?: (node: StudioNode | null) => void
+  /** T5-D：壳层工具扩展槽。桌面渲染在资产区 header 右侧，窄屏渲染在画布上方工具条；
+      Space 页借此插入 Lexicon 触发器，不挤压树搜索与上传入口。 */
+  toolbarActions?: ReactNode
 }
 
 export default function StudioShell({
@@ -114,6 +117,7 @@ export default function StudioShell({
   hideAi = false,
   enableDeepLink = false,
   onSelectedNodeChange,
+  toolbarActions,
 }: StudioShellProps = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -629,6 +633,14 @@ export default function StudioShell({
       onAddReference={addReference}
       onCollapse={narrowViewport ? undefined : collapseAssets}
       header={lockScope ? undefined : <SpaceSwitcher scope={scope} onChange={setScope} />}
+      headerActions={
+        // 窄屏下工具动作改由画布上方工具条承载（见 narrowViewport 分支），抽屉里不重复渲染。
+        !narrowViewport && toolbarActions ? (
+          <span data-testid="studio-toolbar-actions" className="flex flex-none items-center gap-1">
+            {toolbarActions}
+          </span>
+        ) : undefined
+      }
       readOnly={readOnly}
       allowDelete={canDelete}
       onUpload={uploadEnabled ? onUpload : undefined}
@@ -790,6 +802,15 @@ export default function StudioShell({
         data-project-id={scope.kind === 'codeset' ? scope.projectId : undefined}
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
+        {toolbarActions && (
+          // T5-D：窄屏工具条（如 Space 页 Lexicon 触发器）——不藏进抽屉，直接可达。
+          <div
+            data-testid="studio-toolbar-actions"
+            className="flex flex-none items-center justify-end gap-2 border-b border-gray-100 px-3 py-1.5 dark:border-gray-800"
+          >
+            {toolbarActions}
+          </div>
+        )}
         <div className="flex min-h-0 flex-1 overflow-hidden">{canvas}</div>
         <nav
           data-testid="studio-mobile-tabbar"

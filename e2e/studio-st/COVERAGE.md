@@ -143,6 +143,23 @@
 | S-CONTENT-4 | UI | aiBusy：画布角标可见；busy 切文件轻提示但仍立即切换（D-1 abort 机制不变） | 🔜 已登记（T5-C 只登记不加 spec） |
 | S-CONTENT-5 | UI | Canvas/AiPanel 视图级 ErrorBoundary：单侧崩溃另一侧仍在，切文件（resetKeys）后恢复 | 🔜 已登记（T5-C 只登记不加 spec） |
 
+### S 组 · Space 只读页与 Lexicon（T5-D，同批次登记）
+
+> 覆盖 codeset Space 只读页：i18n 只读信息条、StudioShell `toolbarActions` 扩展槽、
+> Lexicon 桌面 panel / 移动 drawer（ResponsivePaneDrawer）、FileTree 删除确认迁共享
+> ConfirmDialog、readOnly + allowUpload/allowDelete 例外能力回归。组件级契约已由
+> `src/__tests__/space/space-studio-view.test.tsx`、
+> `src/__tests__/studio/file-tree-delete-confirm.test.tsx`、
+> `src/__tests__/studio/studio-shell-responsive.test.tsx`（vitest）钉住；下表登记真实浏览器 smoke 需求。
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| S-SPACE-1 | UI | Space 只读信息条：i18n 文案明示「项目空间 · 只读预览」与「上传/删除仍是 Space 管理动作，内容编辑去 Studio」；点文件「编辑」跳 `/studio?space=<id>&path=<path>` | 🔜 已登记（T5-D 只登记不加 spec） |
+| S-SPACE-2 | UI | Lexicon 触发器在 StudioShell toolbarActions：桌面位于资产区 header，窄屏位于画布上方工具条；带 `data-testid="space-lexicon-toggle"` + aria-pressed/aria-controls | 🔜 已登记 |
+| S-SPACE-3 | UI | Lexicon 面板复用：桌面右侧 sidebar panel；窄屏经 ResponsivePaneDrawer（Radix Dialog，ESC/overlay 可关），同一面板内容两种容器 | 🔜 已登记 |
+| S-SPACE-4 | UI | FileTree 删除确认：共享 ConfirmDialog 危险确认（描述含节点名），确认才调 onDelete，取消/ESC 不调 | 🔜 已登记 |
+| S-SPACE-5 | UI | Space readOnly 例外能力回归：allowUpload 上传入口可用、allowDelete 删除可用；hideAi 无 AI 面板且不请求 vision capability | 🔜 已登记 |
+
 ## 判定器（lib/validators.ts）
 
 - mermaid：`mermaid.parse()`（仓内依赖）

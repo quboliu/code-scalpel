@@ -7,10 +7,8 @@ import {
   ChevronRight,
   Plus,
   Search,
-  X,
   Pencil,
   Trash2,
-  Check,
   AtSign,
   ChevronsLeft,
   FileQuestion,
@@ -23,11 +21,13 @@ import { type StudioNode, type FileType, fileTypeOf, ENGINE_EXT } from '@/lib/st
 import { useI18n } from '@/lib/i18n'
 import { canMoveNode, childrenOf, pathForNode } from '@/lib/studio/tree'
 import { FileTypeIcon } from '@/components/studio/FileTypeIcon'
+import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
 
 /* Left pane: the per-user Workspace tree (folders + mixed-type drafts) with a storage
    quota footer. All naming is INLINE (no system dialogs): creating a file/folder drops you
-   straight into an inline rename; ✎ renames; deletion asks for inline confirmation; @ adds
-   the file to the AI chat context (⌘L). Mirrors the prototype's 资产 tree, HF-native. */
+   straight into an inline rename; ✎ renames; deletion asks via the shared danger
+   ConfirmDialog (T5-D, carries the node name); @ adds the file to the AI chat context (⌘L).
+   Mirrors the prototype's 资产 tree, HF-native. */
 
 type Props = {
   nodes: StudioNode[]
@@ -43,6 +43,8 @@ type Props = {
   onCollapse?: () => void
   /** task 202607050629：树顶插槽（Space 切换器）。 */
   header?: ReactNode
+  /** T5-D：资产区 header 右侧的工具动作插槽（如 Space 页 Lexicon 触发器）。 */
+  headerActions?: ReactNode
   /** 只读模式：无新建/重命名/移动/拖拽（Space 页）。 */
   readOnly?: boolean
   /** 只读模式下是否仍允许删除（Space 页开）。 */
@@ -433,32 +435,6 @@ export default function FileTree(props: Props) {
             </span>
           )}
 
-          {!editing && confirming && (
-            <span className="flex flex-none items-center gap-0.5">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setConfirmDeleteId(null)
-                  props.onDelete(node.id)
-                }}
-                className="rounded p-0.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                title={zh ? '确认删除' : 'Confirm delete'}
-              >
-                <Check size={13} />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setConfirmDeleteId(null)
-                }}
-                className="rounded p-0.5 text-gray-400 hover:text-gray-700"
-                title={zh ? '取消' : 'Cancel'}
-              >
-                <X size={13} />
-              </button>
-            </span>
-          )}
-
           {!editing && !confirming && (
             <span className="hidden flex-none items-center gap-0.5 group-hover:flex">
               {!isFolder && showReference && (
@@ -525,18 +501,21 @@ export default function FileTree(props: Props) {
           <span className="text-[13px] font-semibold tracking-wide">{zh ? '资产' : 'Assets'}</span>
           <span className="font-mono text-[11px] text-gray-400">{nodes.length} {zh ? '项' : 'items'}</span>
         </span>
-        {props.onCollapse && (
-          <button
-            onClick={props.onCollapse}
-            aria-expanded={true}
-            aria-controls="studio-assets-pane"
-            aria-label={t('studio.shell.collapseAssets')}
-            className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-            title={t('studio.shell.collapseAssets')}
-          >
-            <ChevronsLeft size={14} />
-          </button>
-        )}
+        <span className="flex items-center gap-1">
+          {props.headerActions}
+          {props.onCollapse && (
+            <button
+              onClick={props.onCollapse}
+              aria-expanded={true}
+              aria-controls="studio-assets-pane"
+              aria-label={t('studio.shell.collapseAssets')}
+              className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+              title={t('studio.shell.collapseAssets')}
+            >
+              <ChevronsLeft size={14} />
+            </button>
+          )}
+        </span>
       </div>
 
       {props.header}
@@ -753,6 +732,26 @@ export default function FileTree(props: Props) {
           )}
         </div>
       )}
+
+      {/* T5-D：删除确认迁共享 ConfirmDialog（危险样式，描述含节点名）。确认才调
+          props.onDelete；ESC/overlay/取消键等所有关闭路径只关对话框，不触发删除。 */}
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title={t('studio.fileTree.deleteConfirmTitle')}
+        description={
+          confirmDeleteId
+            ? t('studio.fileTree.deleteConfirmDescription', { name: nodeById.get(confirmDeleteId)?.name ?? '' })
+            : undefined
+        }
+        confirmLabel={t('studio.fileTree.deleteConfirmAction')}
+        cancelLabel={t('common.cancel')}
+        danger
+        onConfirm={() => {
+          if (confirmDeleteId) props.onDelete(confirmDeleteId)
+          setConfirmDeleteId(null)
+        }}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
 
       <div className="flex-none border-t border-gray-100 px-3.5 py-2.5 dark:border-gray-800">
         <div className="flex items-center justify-between text-[11px] text-gray-400">
