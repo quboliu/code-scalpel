@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, type LexiconTerm } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type EntryKind = 'concept' | 'symbol'
@@ -17,22 +18,16 @@ type ScopeFilter = 'all' | 'project' | 'module' | 'file'
 
 const PAGE_SIZE = 80
 
-const scopeOptions: Array<{ key: ScopeFilter; label: string }> = [
-    { key: 'all', label: 'All' },
-    { key: 'project', label: 'Project' },
-    { key: 'module', label: 'Module' },
-    { key: 'file', label: 'File' },
-]
-
 function termScopeLabel(term: LexiconTerm) {
     if (!term.scope_ref) return term.scope
     return `${term.scope} · ${term.scope_ref}`
 }
 
 function EvidenceLinks({ projectId, term }: { projectId: string; term: LexiconTerm }) {
+    const { t } = useI18n()
     const evidence = term.evidence.filter((item) => item.file).slice(0, 4)
     if (evidence.length === 0) {
-        return <span className="text-[11px] text-muted-foreground">无源码证据</span>
+        return <span className="text-[11px] text-muted-foreground">{t('studio.lexicon.noEvidence')}</span>
     }
 
     return (
@@ -59,6 +54,7 @@ function EvidenceLinks({ projectId, term }: { projectId: string; term: LexiconTe
 }
 
 function TermCard({ projectId, term }: { projectId: string; term: LexiconTerm }) {
+    const { t } = useI18n()
     const isSymbol = term.entry_kind === 'symbol'
     return (
         <article className="rounded-lg border border-gray-200 bg-white p-3 shadow-sm">
@@ -68,7 +64,7 @@ function TermCard({ projectId, term }: { projectId: string; term: LexiconTerm })
                     <p className="mt-1 truncate text-[11px] text-gray-500">{termScopeLabel(term)}</p>
                 </div>
                 <span className="shrink-0 rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[10px] font-medium text-gray-600">
-                    {isSymbol ? 'symbol' : term.category || 'concept'}
+                    {isSymbol ? t('studio.lexicon.symbol') : term.category || t('studio.lexicon.concept')}
                 </span>
             </div>
 
@@ -103,14 +99,29 @@ function TermCard({ projectId, term }: { projectId: string; term: LexiconTerm })
 export function SpaceLexiconPanel({
     projectId,
     onClose,
+    variant = 'sidebar',
+    id,
 }: {
     projectId: string
     onClose: () => void
+    /** T5-D：sidebar = 桌面右侧栏（自带定宽与边框）；drawer = 移动端 ResponsivePaneDrawer
+        内容（宽度/滚动由抽屉容器控制，标题与关闭由 Dialog 头承担）。 */
+    variant?: 'sidebar' | 'drawer'
+    /** Lexicon 触发器的 aria-controls 目标。 */
+    id?: string
 }) {
+    const { t } = useI18n()
     const [entryKind, setEntryKind] = useState<EntryKind>('concept')
     const [query, setQuery] = useState('')
     const [scope, setScope] = useState<ScopeFilter>('all')
     const [domain, setDomain] = useState('')
+
+    const scopeOptions: Array<{ key: ScopeFilter; label: string }> = [
+        { key: 'all', label: t('studio.lexicon.scopeAll') },
+        { key: 'project', label: t('studio.lexicon.scopeProject') },
+        { key: 'module', label: t('studio.lexicon.scopeModule') },
+        { key: 'file', label: t('studio.lexicon.scopeFile') },
+    ]
 
     const lexiconQuery = useQuery({
         queryKey: ['space-lexicon', projectId, entryKind, query, scope, domain],
@@ -133,33 +144,53 @@ export function SpaceLexiconPanel({
     const total = lexiconQuery.data?.total || 0
 
     return (
-        <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-gray-50/80">
+        <aside
+            id={id}
+            className={cn(
+                'flex min-h-0 flex-col',
+                variant === 'sidebar'
+                    ? 'w-[380px] shrink-0 border-l border-border bg-gray-50/80'
+                    : 'h-full w-full bg-gray-50/80',
+            )}
+        >
             <div className="border-b border-border bg-white px-3 py-3">
-                <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                            <BookOpenText className="h-4 w-4 text-gray-700" />
-                            <h2 className="text-sm font-semibold text-gray-950">Lexicon</h2>
+                {variant === 'sidebar' ? (
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <BookOpenText className="h-4 w-4 text-gray-700" />
+                                <h2 className="text-sm font-semibold text-gray-950">{t('studio.lexicon.title')}</h2>
+                            </div>
+                            <p className="mt-1 text-[11px] text-gray-500">{t('studio.lexicon.termsCount', { count: total.toLocaleString() })}</p>
                         </div>
-                        <p className="mt-1 text-[11px] text-gray-500">{total.toLocaleString()} terms in Space context</p>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={onClose}
+                            aria-label={t('studio.lexicon.closeLabel')}
+                            title={t('studio.lexicon.closeLabel')}
+                            className="h-7 w-7 shrink-0"
+                        >
+                            <X className="h-4 w-4" />
+                        </Button>
                     </div>
-                    <Button type="button" size="icon" variant="ghost" onClick={onClose} className="h-7 w-7 shrink-0">
-                        <X className="h-4 w-4" />
-                    </Button>
-                </div>
+                ) : (
+                    <p className="text-[11px] text-gray-500">{t('studio.lexicon.termsCount', { count: total.toLocaleString() })}</p>
+                )}
 
                 <div className="mt-3">
                     <AnimatedSegmentedSwitch
                         items={[
-                            { key: 'concept', label: 'Concept', icon: BookOpenText },
-                            { key: 'symbol', label: 'Symbol', icon: Braces },
+                            { key: 'concept', label: t('studio.lexicon.concept'), icon: BookOpenText },
+                            { key: 'symbol', label: t('studio.lexicon.symbol'), icon: Braces },
                         ]}
                         activeKey={entryKind}
                         onChange={(key) => {
                             setEntryKind(key as EntryKind)
                             setDomain('')
                         }}
-                        ariaLabel="Lexicon entry type"
+                        ariaLabel={t('studio.lexicon.entryTypeLabel')}
                         variant="label"
                         className="w-full"
                     />
@@ -171,7 +202,7 @@ export function SpaceLexiconPanel({
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         className="h-9 rounded-lg border-gray-200 bg-gray-50 pl-9 text-xs"
-                        placeholder={entryKind === 'concept' ? 'Search concepts, definitions, aliases' : 'Search symbols, files, definitions'}
+                        placeholder={entryKind === 'concept' ? t('studio.lexicon.searchConceptPlaceholder') : t('studio.lexicon.searchSymbolPlaceholder')}
                     />
                 </div>
 
@@ -205,7 +236,7 @@ export function SpaceLexiconPanel({
                         onChange={(event) => setDomain(event.target.value)}
                         className="mt-3 h-8 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-700 outline-none focus:border-gray-300"
                     >
-                        <option value="">All domains</option>
+                        <option value="">{t('studio.lexicon.allDomains')}</option>
                         {domains.map((item) => (
                             <option key={item} value={item}>{item}</option>
                         ))}
@@ -222,13 +253,13 @@ export function SpaceLexiconPanel({
                     </div>
                 ) : lexiconQuery.error ? (
                     <div className="rounded-lg border border-red-100 bg-red-50 p-3 text-xs leading-5 text-red-700">
-                        {lexiconQuery.error instanceof Error ? lexiconQuery.error.message : 'Lexicon load failed'}
+                        {lexiconQuery.error instanceof Error ? lexiconQuery.error.message : t('studio.lexicon.loadFailed')}
                     </div>
                 ) : terms.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-gray-200 bg-white px-4 py-10 text-center">
                         <BookOpenText className="mx-auto h-8 w-8 text-gray-300" />
-                        <p className="mt-3 text-sm font-medium text-gray-900">No lexicon entries</p>
-                        <p className="mt-1 text-xs leading-5 text-gray-500">Generate analysis artifacts to populate project concepts and symbols.</p>
+                        <p className="mt-3 text-sm font-medium text-gray-900">{t('studio.lexicon.emptyTitle')}</p>
+                        <p className="mt-1 text-xs leading-5 text-gray-500">{t('studio.lexicon.emptyHint')}</p>
                     </div>
                 ) : (
                     <div className="space-y-3">

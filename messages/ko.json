@@ -2080,7 +2080,10 @@
       "referenceDocs": "Reference Documents (optional, up to 5)"
     },
     "fileTree": {
-      "treeLabel": "Workspace file tree"
+      "treeLabel": "Workspace file tree",
+      "deleteConfirmTitle": "Delete this item?",
+      "deleteConfirmDescription": "“{name}” will be permanently deleted. This action cannot be undone.",
+      "deleteConfirmAction": "Delete"
     },
     "generateError": "Failed to create generation run.",
     "generateSuccess": "Generation run created successfully.",
@@ -2211,6 +2214,31 @@
       "tabAssets": "Assets",
       "tabCanvas": "Canvas",
       "uploadDisabledPersonal": "Uploads aren't available in your personal space yet."
+    },
+    "space": {
+      "readOnlyTitle": "Project space · Read-only preview",
+      "readOnlyHint": "Upload and delete remain Space management actions; edit content in Studio.",
+      "lexiconLabel": "Lexicon",
+      "lexiconToggleTitle": "Toggle Lexicon panel"
+    },
+    "lexicon": {
+      "title": "Lexicon",
+      "termsCount": "{count} terms in Space context",
+      "entryTypeLabel": "Lexicon entry type",
+      "concept": "Concept",
+      "symbol": "Symbol",
+      "searchConceptPlaceholder": "Search concepts, definitions, aliases",
+      "searchSymbolPlaceholder": "Search symbols, files, definitions",
+      "scopeAll": "All",
+      "scopeProject": "Project",
+      "scopeModule": "Module",
+      "scopeFile": "File",
+      "allDomains": "All domains",
+      "noEvidence": "No source evidence",
+      "emptyTitle": "No lexicon entries",
+      "emptyHint": "Generate analysis artifacts to populate project concepts and symbols.",
+      "loadFailed": "Lexicon load failed",
+      "closeLabel": "Close Lexicon panel"
     },
     "status": {
       "cancelled": "Cancelled",

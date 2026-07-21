@@ -2080,7 +2080,10 @@
       "referenceDocs": "Reference Documents (optional, up to 5)"
     },
     "fileTree": {
-      "treeLabel": "空間檔案樹"
+      "treeLabel": "空間檔案樹",
+      "deleteConfirmTitle": "確認刪除",
+      "deleteConfirmDescription": "將永久刪除「{name}」，此操作無法復原。",
+      "deleteConfirmAction": "刪除"
     },
     "generateError": "Failed to create generation run.",
     "generateSuccess": "Generation run created successfully.",
@@ -2211,6 +2214,31 @@
       "tabAssets": "資產",
       "tabCanvas": "畫布",
       "uploadDisabledPersonal": "個人空間暫不支援上傳檔案。"
+    },
+    "space": {
+      "readOnlyTitle": "專案空間 · 唯讀預覽",
+      "readOnlyHint": "上傳與刪除仍是 Space 管理動作；內容編輯請在 Studio 中進行。",
+      "lexiconLabel": "Lexicon",
+      "lexiconToggleTitle": "切換 Lexicon 面板"
+    },
+    "lexicon": {
+      "title": "Lexicon",
+      "termsCount": "{count} 個詞條 · Space 上下文",
+      "entryTypeLabel": "Lexicon 詞條類型",
+      "concept": "概念",
+      "symbol": "符號",
+      "searchConceptPlaceholder": "搜尋概念、定義、別名",
+      "searchSymbolPlaceholder": "搜尋符號、檔案、定義",
+      "scopeAll": "全部",
+      "scopeProject": "專案",
+      "scopeModule": "模組",
+      "scopeFile": "檔案",
+      "allDomains": "全部領域",
+      "noEvidence": "無原始碼證據",
+      "emptyTitle": "暫無 Lexicon 詞條",
+      "emptyHint": "生成分析產物後，專案概念與符號會顯示在這裡。",
+      "loadFailed": "Lexicon 載入失敗",
+      "closeLabel": "關閉 Lexicon 面板"
     },
     "status": {
       "cancelled": "Cancelled",

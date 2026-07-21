@@ -2262,7 +2262,10 @@
       "referenceDocs": "参考文档（可选，最多 5 个）"
     },
     "fileTree": {
-      "treeLabel": "空间文件树"
+      "treeLabel": "空间文件树",
+      "deleteConfirmTitle": "确认删除",
+      "deleteConfirmDescription": "将永久删除「{name}」，此操作不可撤销。",
+      "deleteConfirmAction": "删除"
     },
     "generateError": "创建生成运行失败。",
     "generateSuccess": "生成运行已创建。",
@@ -2393,6 +2396,31 @@
       "tabAssets": "资产",
       "tabCanvas": "画布",
       "uploadDisabledPersonal": "个人空间暂不支持上传文件。"
+    },
+    "space": {
+      "readOnlyTitle": "项目空间 · 只读预览",
+      "readOnlyHint": "上传与删除仍是 Space 管理动作；内容编辑请在 Studio 中进行。",
+      "lexiconLabel": "Lexicon",
+      "lexiconToggleTitle": "切换 Lexicon 面板"
+    },
+    "lexicon": {
+      "title": "Lexicon",
+      "termsCount": "{count} 个词条 · Space 上下文",
+      "entryTypeLabel": "Lexicon 词条类型",
+      "concept": "概念",
+      "symbol": "符号",
+      "searchConceptPlaceholder": "搜索概念、定义、别名",
+      "searchSymbolPlaceholder": "搜索符号、文件、定义",
+      "scopeAll": "全部",
+      "scopeProject": "项目",
+      "scopeModule": "模块",
+      "scopeFile": "文件",
+      "allDomains": "全部领域",
+      "noEvidence": "无源码证据",
+      "emptyTitle": "暂无 Lexicon 词条",
+      "emptyHint": "生成分析产物后，项目概念与符号会显示在这里。",
+      "loadFailed": "Lexicon 加载失败",
+      "closeLabel": "关闭 Lexicon 面板"
     },
     "status": {
       "cancelled": "已取消",

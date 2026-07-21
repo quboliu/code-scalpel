@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -175,6 +175,34 @@ describe('T5-B 深链失效 toast', () => {
         await new Promise((r) => setTimeout(r, 100))
         expect(toastError).toHaveBeenCalledTimes(1)
         expect(screen.queryByTestId('studio-selected-path')).toBeNull()
+    })
+})
+
+describe('T5-D toolbarActions 扩展槽', () => {
+    const action = <button type="button" data-testid="tb-action">Lexicon</button>
+
+    it('桌面：toolbarActions 渲染在资产区 header 的工具槽内', async () => {
+        renderShell({ lockScope: true, toolbarActions: action })
+        expect(await screen.findByTestId('studio-desktop-panels')).toBeTruthy()
+        const slot = screen.getByTestId('studio-toolbar-actions')
+        expect(within(slot).getByTestId('tb-action')).toBeTruthy()
+    })
+
+    it('窄屏：toolbarActions 渲染在画布上方工具条，不藏进抽屉', async () => {
+        stubMatchMedia(true)
+        renderShell({ lockScope: true, toolbarActions: action })
+        expect(await screen.findByTestId('studio-mobile-tabbar')).toBeTruthy()
+        const slot = screen.getByTestId('studio-toolbar-actions')
+        expect(within(slot).getByTestId('tb-action')).toBeTruthy()
+        // 未打开抽屉时工具动作已可达（无 dialog 在场）。
+        expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('hideAi=true 不影响 toolbarActions 渲染', async () => {
+        renderShell({ lockScope: true, hideAi: true, toolbarActions: action })
+        expect(await screen.findByTestId('studio-desktop-panels')).toBeTruthy()
+        expect(screen.getByTestId('tb-action')).toBeTruthy()
+        expect(fetchVision).not.toHaveBeenCalled()
     })
 })
 
