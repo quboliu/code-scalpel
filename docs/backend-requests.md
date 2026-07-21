@@ -33,3 +33,18 @@ TODO-004 前端已新增 `e2e/commercial-smoke.spec.ts`，其中 Market fork/ref
 - `internal/models/diagram_template.go`：沿用 `public + owner_id` 平台资产语义；
 - `pkg/api/market/service_test.go`：保留 `type=diagram_paradigm` 行为期望；
 - 部署后用 `E2E_REQUIRE_MARKET_REFERENCE=1` 复跑 `e2e/commercial-smoke.spec.ts -g diagram_paradigm`。
+
+## B3 · Generation Run 关联产物服务端过滤（202607192147 T7-C 登记）
+
+`GET /projects/{id}/artifacts` 目前只接受 `page` / `page_size`，响应为 `{ artifacts, total, page, page_size }`，没有按生成运行过滤的参数。Run Detail 页（`/codesets/[id]/runs/[runId]`）需要"本次运行关联的全部产物"，前端 v1 只能翻页拉全项目产物后在客户端按 `generation_run_id === run.id` 过滤——这只是过渡方案：项目产物量增长后，每次打开运行详情都要拉全量列表，浪费带宽且分页抖动期可能漏匹配。
+
+请后端为 `GET /projects/{id}/artifacts` 增加可选查询参数：
+
+- `generation_run_id`（string，可选）：传入时只返回 `generation_run_id` 等于该值的产物。
+
+语义要求：
+
+- 分页／`total` 语义不变：`total` 指过滤后的匹配总数，`page` / `page_size` 在过滤结果上生效；不传该参数时行为与现状完全一致。
+- 与现有排序保持一致（当前默认排序不变），前端按首页第一条作为"最新产物"入口。
+
+后端落地后，前端切换方式：Run Detail 页的 `listAllProjectArtifacts` 翻页拉全 helper 替换为 `api.artifacts.list(projectId, { page: 1, page_size: 20, generation_run_id: runId })`（API client 同步加可选参数），删除客户端过滤与"已扫描全量产物"完整性口径文案，UI 其余部分不动。

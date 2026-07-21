@@ -46,6 +46,7 @@ vi.mock('@/app/(dashboard)/codesets/[id]/_components', () => ({
     WorkflowStepTimeline: () => null,
     canCancelRun: (status: string) => status === 'pending' || status === 'running',
     canRetryRun: (status: string) => status === 'success' || status === 'failed' || status === 'cancelled',
+    getTranslatedRunStatus: (_t: (key: string) => string, status: string) => status,
     parseWorkflowSteps: () => [],
     summarizeWorkflowSteps: () => ({}),
 }))

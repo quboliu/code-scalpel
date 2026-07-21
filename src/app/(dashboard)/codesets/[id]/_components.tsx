@@ -280,7 +280,7 @@ export function WorkflowStepTimeline({
                         {t('studio.workflowEmpty')}
                     </div>
                 ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-3" aria-live="polite">
                         {summary.steps.map((step, index) => {
                             const metaItems = workflowMetaLabels(t, step)
                             return (
@@ -433,10 +433,13 @@ export function RunSummaryBanner({
     t,
     locale,
     run,
+    isActive,
 }: {
     t: (key: string, params?: Record<string, string | number>) => string
     locale: Locale
     run: GenerationRun
+    /** 运行处于活跃态（轮询进行中）时显示低干扰刷新微指示。 */
+    isActive?: boolean
 }) {
     return (
         <Card className="border-black/[0.07] bg-white shadow-sm">
@@ -445,6 +448,12 @@ export function RunSummaryBanner({
                     <div>
                         <p className="text-lg font-semibold text-neutral-950">{run.diagram_set?.name || run.target_kind}</p>
                         <p className="mt-1 text-sm text-neutral-500">{run.id}</p>
+                        {isActive ? (
+                            <p aria-live="polite" className="mt-2 inline-flex items-center gap-1.5 text-xs text-neutral-500">
+                                <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                                {t('studio.runRefreshing')}
+                            </p>
+                        ) : null}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                         <Badge variant={getWorkflowBadgeVariant(run.status)} className="gap-1.5">
