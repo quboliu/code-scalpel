@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Search, Wrench, Zap } from 'lucide-react'
+import { ChevronDown, ChevronRight, Wrench, Zap } from 'lucide-react'
 import { api, type Skill } from '@/lib/api'
 import { AssetCard, type AssetCardTag } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
@@ -11,6 +11,7 @@ import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { ErrorState } from '@/components/hf/ErrorState'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { SearchInput } from '@/components/hf/SearchInput'
 import { Tag } from '@/components/hf/Tag'
 import { Pill } from '@/components/tack/Pill'
 import { useI18n } from '@/lib/i18n'
@@ -19,8 +20,26 @@ const NAMESPACE_OPTIONS = ['doc', 'common', 'code', 'draw', 'system'] as const
 const CATEGORY_ORDER = ['analysis', 'exploration', 'generation', 'custom'] as const
 
 type SkillNamespace = (typeof NAMESPACE_OPTIONS)[number]
-type NamespaceFilter = 'all' | SkillNamespace
 type SkillMode = 'all' | 'freeform' | 'strategy'
+// owner_id 为空/缺失 = 内置技能；有值 = 用户技能。
+type SkillSource = 'builtin' | 'user'
+// parseList 的稳定返回形状：非法 JSON 或非数组落 error，绝不静默吞成空数组伪装「无限制／无步骤」。
+type ParsedList = { items: unknown[]; error: boolean }
+
+const NAMESPACE_LABEL_KEYS: Record<SkillNamespace, string> = {
+    doc: 'tack.skills.namespaceDoc',
+    common: 'tack.skills.namespaceCommon',
+    code: 'tack.skills.namespaceCode',
+    draw: 'tack.skills.namespaceDraw',
+    system: 'tack.skills.namespaceSystem',
+}
+
+const CATEGORY_LABEL_KEYS: Record<string, string> = {
+    analysis: 'tack.skills.categoryAnalysis',
+    exploration: 'tack.skills.categoryExploration',
+    generation: 'tack.skills.categoryGeneration',
+    custom: 'tack.skills.categoryCustom',
+}
 
 // mode 的唯一真源是 URL ?mode=；白名单（freeform/strategy）之外一律回落 all，不做任何同步。
 function deriveSkillMode(param: string | null): SkillMode {
@@ -32,28 +51,9 @@ function getSkillNamespace(skill: Skill): SkillNamespace {
     return !skill.owner_id ? 'system' : 'common'
 }
 
-function namespaceLabel(namespace: NamespaceFilter, zh: boolean) {
-    const labels: Record<NamespaceFilter, { zh: string; en: string }> = {
-        all: { zh: '全部', en: 'All' },
-        doc: { zh: '文档', en: 'Docs' },
-        common: { zh: '通用', en: 'Common' },
-        code: { zh: '代码', en: 'Code' },
-        draw: { zh: '绘图', en: 'Draw' },
-        system: { zh: '系统', en: 'System' },
-    }
-    return zh ? labels[namespace].zh : labels[namespace].en
-}
-
-function categoryLabel(category: string, zh: boolean) {
-    const labels: Record<string, { zh: string; en: string }> = {
-        analysis: { zh: '分析', en: 'Analysis' },
-        generation: { zh: '生成', en: 'Generation' },
-        exploration: { zh: '探索', en: 'Exploration' },
-        custom: { zh: '自定义', en: 'Custom' },
-    }
-    const item = labels[category]
-    if (!item) return category
-    return zh ? item.zh : item.en
+function categoryLabel(category: string, t: (key: string) => string) {
+    const key = CATEGORY_LABEL_KEYS[category]
+    return key ? t(key) : category
 }
 
 function categoryDot(category: string) {
@@ -74,13 +74,19 @@ function namespaceIconClass(namespace: SkillNamespace) {
     return 'border-slate-200 bg-slate-50 text-slate-700'
 }
 
-function parseList(json: string): string[] {
+// 空串/null 视为「未设置」= 合法空列表（保持既有语义）；非法 JSON 或合法但非数组均为 error。
+function parseList(json: string | null | undefined): ParsedList {
+    if (json == null || json.trim() === '') return { items: [], error: false }
     try {
-        const value = JSON.parse(json || '[]')
-        return Array.isArray(value) ? value : []
+        const value: unknown = JSON.parse(json)
+        return Array.isArray(value) ? { items: value, error: false } : { items: [], error: true }
     } catch {
-        return []
+        return { items: [], error: true }
     }
+}
+
+function renderListItem(item: unknown): string {
+    return typeof item === 'string' ? item : JSON.stringify(item)
 }
 
 export default function TackSkillsPage() {
@@ -100,14 +106,14 @@ export default function TackSkillsPage() {
 }
 
 function TackSkillsContent() {
-    const { t, locale } = useI18n()
-    const zh = locale === 'zh'
+    const { t } = useI18n()
     const router = useRouter()
     const searchParams = useSearchParams()
     const [search, setSearch] = useState('')
     const [expanded, setExpanded] = useState<Set<string>>(new Set())
     const [categoryFilters, setCategoryFilters] = useState<Set<string>>(new Set())
     const [namespaceFilters, setNamespaceFilters] = useState<Set<SkillNamespace>>(new Set())
+    const [sourceFilter, setSourceFilter] = useState<SkillSource | null>(null)
     // Skills 与 Workflows 已合并为一个一级 tab；执行模式成为纵向筛选维度，唯一真源为 URL ?mode= 深链接。
     const mode = deriveSkillMode(searchParams.get('mode'))
 
@@ -153,6 +159,13 @@ function TackSkillsContent() {
         return counts
     }, [freeformSkills])
 
+    // 内置/用户计数基于当前 mode 数据集（freeformSkills），与其它 facet 计数口径一致。
+    const sourceCounts = useMemo(() => {
+        const counts: Record<SkillSource, number> = { builtin: 0, user: 0 }
+        for (const skill of freeformSkills) counts[skill.owner_id ? 'user' : 'builtin'] += 1
+        return counts
+    }, [freeformSkills])
+
     const orderedCategories = useMemo(() => {
         const extras = Array.from(categoryCounts.keys()).filter((category) => !CATEGORY_ORDER.includes(category as (typeof CATEGORY_ORDER)[number]))
         return [...CATEGORY_ORDER.filter((category) => categoryCounts.has(category)), ...extras]
@@ -165,10 +178,12 @@ function TackSkillsContent() {
         return freeformSkills.filter((skill) => {
             if (categoryFilters.size > 0 && !categoryFilters.has(skill.category)) return false
             if (namespaceFilters.size > 0 && !namespaceFilters.has(getSkillNamespace(skill))) return false
+            if (sourceFilter === 'builtin' && skill.owner_id) return false
+            if (sourceFilter === 'user' && !skill.owner_id) return false
             if (!q) return true
             return [skill.name, skill.slug, skill.description || '', skill.category, getSkillNamespace(skill)].some((value) => value.toLowerCase().includes(q))
         })
-    }, [categoryFilters, freeformSkills, namespaceFilters, search])
+    }, [categoryFilters, freeformSkills, namespaceFilters, search, sourceFilter])
 
     const toggleCategory = (category: string) => {
         setCategoryFilters((prev) => {
@@ -186,6 +201,11 @@ function TackSkillsContent() {
         })
     }
 
+    // 同一来源重复点击即取消该 facet。
+    const toggleSource = (source: SkillSource) => {
+        setSourceFilter((prev) => (prev === source ? null : source))
+    }
+
     const toggle = (slug: string) => {
         setExpanded((prev) => {
             const next = new Set(prev)
@@ -195,45 +215,35 @@ function TackSkillsContent() {
         })
     }
 
-    const activeFilterCount = categoryFilters.size + namespaceFilters.size
+    const activeFilterCount = categoryFilters.size + namespaceFilters.size + (sourceFilter ? 1 : 0)
     const clearFilters = () => {
         setCategoryFilters(new Set<string>())
         setNamespaceFilters(new Set<SkillNamespace>())
+        setSourceFilter(null)
     }
 
-    const countLabel = `${skills.length}${skills.length !== freeformSkills.length ? ` / ${freeformSkills.length}` : ''} ${
-        zh ? '个自主式技能' : skills.length === 1 ? 'freeform skill' : 'freeform skills'
-    }`
+    const countLabel =
+        skills.length !== freeformSkills.length
+            ? t('tack.skills.countFiltered', { shown: skills.length, total: freeformSkills.length })
+            : t('tack.skills.countAll', { count: skills.length })
 
     return (
         <div className="space-y-5">
-            <PageHeader
-                title={t('tack.skills.title')}
-                count={countLabel}
-                description={
-                    zh
-                        ? '自主式技能拥有专属角色定义、限定工具集和自主决策能力。'
-                        : 'Freeform skills carry a role prompt, allowed tools, and autonomous decision-making behavior.'
-                }
-            />
+            <PageHeader title={t('tack.skills.title')} count={countLabel} description={t('tack.skills.subtitle')} />
 
             <main className="min-w-0 lg:grid lg:grid-cols-[230px_minmax(0,1fr)] lg:items-start lg:gap-6">
                 <aside className="mb-4 space-y-4 lg:sticky lg:top-6 lg:mb-0 lg:self-start">
-                    <div className="relative">
-                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                        <input
-                            type="search"
-                            aria-label={zh ? '搜索技能' : 'Search skills'}
-                            placeholder={zh ? '搜索技能...' : 'Search skills...'}
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
-                        />
-                    </div>
+                    <SearchInput
+                        value={search}
+                        onChange={setSearch}
+                        aria-label={t('tack.skills.searchAriaLabel')}
+                        placeholder={t('tack.skills.searchPlaceholder')}
+                        clearLabel={t('tack.skills.searchClear')}
+                    />
                     <div>
-                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '执行模式' : 'Execution mode'}</p>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{t('tack.skills.modeHeading')}</p>
                         <div className="flex flex-col items-start gap-1.5">
-                            {([['all', zh ? '全部' : 'All', modeCounts.all], ['freeform', zh ? '自主式技能' : 'Freeform', modeCounts.freeform], ['strategy', zh ? '策略工作流' : 'Strategy', modeCounts.strategy]] as Array<[SkillMode, string, number]>).map(([value, label, count]) => (
+                            {([['all', t('tack.skills.modeAll'), modeCounts.all], ['freeform', t('tack.skills.modeFreeform'), modeCounts.freeform], ['strategy', t('tack.skills.modeStrategy'), modeCounts.strategy]] as Array<[SkillMode, string, number]>).map(([value, label, count]) => (
                                 <Pill key={value} active={mode === value} count={count} onClick={() => handleModeChange(value)}>
                                     {label}
                                 </Pill>
@@ -241,22 +251,39 @@ function TackSkillsContent() {
                         </div>
                     </div>
                     <div>
-                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '分类' : 'Category'}</p>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{t('tack.skills.categoryHeading')}</p>
                         <div className="flex flex-col items-start gap-1.5">
                             {orderedCategories.map((category) => (
                                 <Pill key={category} active={categoryFilters.has(category)} count={categoryCounts.get(category) || 0} dot={categoryDot(category)} onClick={() => toggleCategory(category)}>
-                                    {categoryLabel(category, zh)}
+                                    {categoryLabel(category, t)}
                                 </Pill>
                             ))}
                         </div>
                     </div>
+                    {(sourceCounts.builtin > 0 || sourceCounts.user > 0) && (
+                        <div>
+                            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{t('tack.skills.sourceHeading')}</p>
+                            <div className="flex flex-col items-start gap-1.5">
+                                {sourceCounts.builtin > 0 && (
+                                    <Pill active={sourceFilter === 'builtin'} count={sourceCounts.builtin} onClick={() => toggleSource('builtin')}>
+                                        {t('tack.skills.sourceBuiltin')}
+                                    </Pill>
+                                )}
+                                {sourceCounts.user > 0 && (
+                                    <Pill active={sourceFilter === 'user'} count={sourceCounts.user} onClick={() => toggleSource('user')}>
+                                        {t('tack.skills.sourceUser')}
+                                    </Pill>
+                                )}
+                            </div>
+                        </div>
+                    )}
                     {orderedNamespaces.length > 0 && (
                         <div>
-                            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Namespace</p>
+                            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{t('tack.skills.namespaceHeading')}</p>
                             <div className="flex flex-col items-start gap-1.5">
                                 {orderedNamespaces.map((namespace) => (
                                     <Pill key={namespace} active={namespaceFilters.has(namespace)} count={namespaceCounts[namespace]} onClick={() => toggleNamespace(namespace)}>
-                                        {namespaceLabel(namespace, zh)}
+                                        {t(NAMESPACE_LABEL_KEYS[namespace])}
                                     </Pill>
                                 ))}
                             </div>
@@ -264,7 +291,7 @@ function TackSkillsContent() {
                     )}
                     {activeFilterCount > 0 && (
                         <button type="button" onClick={clearFilters} className="text-xs text-blue-600 hover:underline dark:text-blue-400">
-                            {zh ? `清除筛选 (${activeFilterCount})` : `Clear (${activeFilterCount})`}
+                            {t('tack.skills.clearFilters', { count: activeFilterCount })}
                         </button>
                     )}
                 </aside>
@@ -287,18 +314,14 @@ function TackSkillsContent() {
                 ) : freeformSkills.length === 0 ? (
                     <EmptyState
                         icon={<Zap className="h-10 w-10" />}
-                        title={zh ? '尚无自主式技能' : 'No freeform skills yet'}
-                        description={
-                            zh
-                                ? '自主式技能即「执行模式 = 自主式」的技能，包含内置技能和用户自建技能。'
-                                : 'Freeform skills are skills whose execution mode is freeform, including built-in and user-created skills.'
-                        }
+                        title={t('tack.skills.emptyNoneTitle')}
+                        description={t('tack.skills.emptyNoneDescription')}
                     />
                 ) : skills.length === 0 ? (
                     <EmptyState
                         icon={<Zap className="h-10 w-10" />}
-                        title={zh ? '当前筛选下暂无自主式技能' : 'No freeform skills match these filters'}
-                        description={zh ? '调整搜索、分类或 namespace。' : 'Adjust search, category, or namespace filters.'}
+                        title={t('tack.skills.emptyFilteredTitle')}
+                        description={t('tack.skills.emptyFilteredDescription')}
                     />
                 ) : (
                     <AssetGrid>
@@ -308,7 +331,6 @@ function TackSkillsContent() {
                                 skill={skill}
                                 expanded={expanded.has(skill.slug)}
                                 onToggle={() => toggle(skill.slug)}
-                                zh={zh}
                             />
                         ))}
                     </AssetGrid>
@@ -323,95 +345,124 @@ function SkillCard({
     skill,
     expanded,
     onToggle,
-    zh,
 }: {
     skill: Skill
     expanded: boolean
     onToggle: () => void
-    zh: boolean
 }) {
+    const { t } = useI18n()
     const namespace = getSkillNamespace(skill)
+    // allowed_tools 与 steps 各解析一次；error 时详情区诚实降级，绝不伪装成「全部工具可用／无步骤」。
     const tools = parseList(skill.allowed_tools)
+    const steps = parseList(skill.steps)
     const isSystem = !skill.owner_id
+    const detailsId = `skill-${skill.slug}-details`
     const tags: AssetCardTag[] = [
-        { key: 'category', label: categoryLabel(skill.category, zh), variant: 'category', value: skill.category },
-        { key: 'namespace', label: namespaceLabel(namespace, zh), variant: 'neutral' },
+        { key: 'category', label: categoryLabel(skill.category, t), variant: 'category', value: skill.category },
+        { key: 'namespace', label: t(NAMESPACE_LABEL_KEYS[namespace]), variant: 'neutral' },
     ]
-    if (isSystem) tags.push({ key: 'system', label: zh ? '内置' : 'System', variant: 'neutral' })
+    if (isSystem) tags.push({ key: 'system', label: t('tack.skills.builtinTag'), variant: 'neutral' })
 
     return (
-        <div className="min-w-0 space-y-2">
-            <AssetCard
-                title={skill.name}
-                titleText={skill.name}
-                description={skill.description || skill.slug}
-                typeLabel={skill.execution_mode === 'strategy' ? (zh ? '策略工作流' : 'Strategy workflow') : (zh ? '自主式技能' : 'Freeform skill')}
-                typeIcon={<Zap className="h-3.5 w-3.5" />}
-                typeIconClassName={namespaceIconClass(namespace)}
-                updatedLabel={skill.slug}
-                updatedTitle={skill.slug}
-                tags={tags}
-                footer={
-                    <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <AssetCard
+            title={skill.name}
+            titleText={skill.name}
+            description={skill.description || skill.slug}
+            typeLabel={skill.execution_mode === 'strategy' ? t('tack.skills.typeStrategy') : t('tack.skills.typeFreeform')}
+            typeIcon={<Zap className="h-3.5 w-3.5" />}
+            typeIconClassName={namespaceIconClass(namespace)}
+            updatedLabel={skill.slug}
+            updatedTitle={skill.slug}
+            tags={tags}
+            footer={
+                <div className="flex w-full min-w-0 flex-col gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <span>
-                            {zh ? '限定工具' : 'Allowed tools'}: <strong className="font-semibold text-neutral-700">{tools.length || (zh ? '全部' : 'all')}</strong>
+                            {t('tack.skills.allowedToolsLabel')}:{' '}
+                            <strong
+                                className="font-semibold text-neutral-700"
+                                title={tools.error ? t('tack.skills.allowedToolsInvalid') : undefined}
+                            >
+                                {tools.error ? '—' : tools.items.length || t('tack.skills.allTools')}
+                            </strong>
                         </span>
                         <span className="text-neutral-300">•</span>
                         <span>{skill.status}</span>
                         <button
                             type="button"
                             onClick={onToggle}
+                            aria-expanded={expanded}
+                            aria-controls={expanded ? detailsId : undefined}
                             className="ml-auto inline-flex items-center gap-1 rounded-full border border-black/[0.06] bg-white px-2 py-0.5 text-[11px] font-medium text-neutral-600 transition-colors hover:border-black/15 hover:text-neutral-950"
                         >
                             {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                            {zh ? '详情' : 'Details'}
+                            {t('tack.skills.detailsToggle')}
                         </button>
                     </div>
-                }
-            />
 
-            {expanded && (
-                <div className="space-y-3 rounded-xl border border-black/[0.07] bg-white p-3 shadow-sm">
-                    <section>
-                        <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-neutral-900">
-                            <Wrench className="h-3.5 w-3.5 text-neutral-500" />
-                            {zh ? '限定工具集' : 'Allowed tools'} ({tools.length})
-                        </h4>
-                        {tools.length > 0 ? (
-                            <div className="flex flex-wrap gap-1.5">
-                                {tools.map((tool) => (
-                                    <Tag key={tool} label={tool} variant="neutral" className="font-mono" />
-                                ))}
-                            </div>
-                        ) : (
-                            <p className="text-[12px] text-neutral-500">{zh ? '未限定工具，可调用全部工具。' : 'No allow-list is set; all tools are available.'}</p>
-                        )}
-                    </section>
+                    {expanded && (
+                        <div
+                            id={detailsId}
+                            role="region"
+                            aria-label={t('tack.skills.detailsRegion', { name: skill.name })}
+                            className="space-y-3 rounded-lg border border-black/[0.06] bg-neutral-50/60 p-3"
+                        >
+                            <section>
+                                <h4 className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-neutral-900">
+                                    <Wrench className="h-3.5 w-3.5 text-neutral-500" />
+                                    {t('tack.skills.allowedToolsHeading', { count: tools.error ? '—' : tools.items.length })}
+                                </h4>
+                                {tools.error ? (
+                                    <p role="status" className="text-[12px] text-amber-700">
+                                        {t('tack.skills.allowedToolsInvalid')}
+                                    </p>
+                                ) : tools.items.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {tools.items.map((tool, index) => (
+                                            <Tag key={index} label={renderListItem(tool)} variant="neutral" className="font-mono" />
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-[12px] text-neutral-500">{t('tack.skills.allowedToolsNone')}</p>
+                                )}
+                            </section>
 
-                    {skill.execution_mode === 'strategy' && parseList(skill.steps).length > 0 && (
-                        <section>
-                            <h4 className="mb-2 text-[12px] font-semibold text-neutral-900">{zh ? '步骤序列' : 'Steps'}</h4>
-                            <ol className="space-y-1">
-                                {parseList(skill.steps).map((step, index) => (
-                                    <li key={index} className="flex gap-2 text-[12px] text-neutral-600">
-                                        <span className="shrink-0 font-mono text-neutral-400">{index + 1}.</span>
-                                        <span className="min-w-0 break-words">{typeof step === 'string' ? step : JSON.stringify(step)}</span>
-                                    </li>
-                                ))}
-                            </ol>
-                        </section>
-                    )}
+                            {skill.execution_mode === 'strategy' && (steps.error || steps.items.length > 0) && (
+                                <section>
+                                    <h4 className="mb-2 text-[12px] font-semibold text-neutral-900">{t('tack.skills.stepsHeading')}</h4>
+                                    {steps.error ? (
+                                        <p role="status" className="text-[12px] text-amber-700">
+                                            {t('tack.skills.stepsInvalid')}
+                                        </p>
+                                    ) : (
+                                        <ol className="space-y-1">
+                                            {steps.items.map((step, index) => (
+                                                <li key={index} className="flex gap-2 text-[12px] text-neutral-600">
+                                                    <span className="shrink-0 font-mono text-neutral-400">{index + 1}.</span>
+                                                    <span className="min-w-0 break-words">{renderListItem(step)}</span>
+                                                </li>
+                                            ))}
+                                        </ol>
+                                    )}
+                                </section>
+                            )}
 
-                    {skill.prompt && (
-                        <section>
-                            <h4 className="mb-2 text-[12px] font-semibold text-neutral-900">{zh ? '角色定义' : 'Role prompt'}</h4>
-                            <pre className="max-h-[300px] overflow-auto whitespace-pre-wrap rounded-lg border border-black/[0.06] bg-neutral-50 p-3 text-xs leading-5 text-neutral-700">
-                                {skill.prompt}
-                            </pre>
-                        </section>
+                            {skill.prompt && (
+                                <section>
+                                    <h4 className="mb-2 text-[12px] font-semibold text-neutral-900">{t('tack.skills.promptHeading')}</h4>
+                                    <pre
+                                        tabIndex={0}
+                                        aria-label={t('tack.skills.promptAriaLabel', { name: skill.name })}
+                                        className="max-h-[300px] overflow-auto whitespace-pre-wrap rounded-lg border border-black/[0.06] bg-white p-3 text-xs leading-5 text-neutral-700"
+                                    >
+                                        {skill.prompt}
+                                    </pre>
+                                </section>
+                            )}
+                        </div>
                     )}
                 </div>
-            )}
-        </div>
+            }
+        />
     )
 }
