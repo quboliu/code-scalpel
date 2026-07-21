@@ -53,7 +53,8 @@ interface Props {
     //   (a) silently lose the user's keystrokes when content arrives + we
     //       remount on key change, or
     //   (b) display a permanently blank document if remount never fires.
-    // SpaceEditorHost wires this in from use-space-file's isLoading.
+    // Wired in by the host from the file fetch's isLoading (originally
+    // SpaceEditorHost + use-space-file; that host has since been removed).
     isLoading?: boolean
     // task 202605242145-space-autosave-data-loss-fix: server-side revision id
     // is used as part of the MarkdownLiveBody remount key. Plate v48's
@@ -74,8 +75,8 @@ export interface MarkdownEditorHandle {
 
 // 保留最小必要样式：容器布局与编辑光标处理；其余由 HF Markdown 主题接管。
 // task 202605242300-space-editor-padding-control: 水平 padding 改用
-// CSS variable `--space-editor-pad-x`（由 SpaceShell 注入到 <section>），
-// 用户在 toolbar 的 EditorPaddingControl 滑块上拖动时实时更新。
+// CSS variable `--space-editor-pad-x`：若宿主提供该变量则生效，否则回退
+// 默认 12px（原写入方 SpaceShell/EditorPaddingControl 已随旧壳删除）。
 // 垂直 padding 仍保留 Tailwind py-1（用户没要求动 vertical）。
 const PLATE_STYLES = 'plate-editor min-h-[480px] w-full py-1 outline-none'
 const EDITOR_PAD_X_STYLE: React.CSSProperties = {
@@ -228,7 +229,7 @@ export const MarkdownEditor = memo(forwardRef<MarkdownEditorHandle, Props>(funct
         // task 202605241200-space-ux-polish (round 3 — actually fixes it):
         //
         // The previous patch (isLoading-only guard) still showed empty
-        // because `draft` lives in use-space-file as
+        // because `draft` lived in the (now removed) use-space-file hook as
         //     const [draft, setDraft] = useState('')
         //     useEffect(() => setDraft(contentData.content), [content])
         // so the timing is:

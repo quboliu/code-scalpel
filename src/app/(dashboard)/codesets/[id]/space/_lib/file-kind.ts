@@ -33,8 +33,8 @@ export const imageKinds = ['image', 'svg'] as const
 export const canRenderWithCanvas = ['drawio', 'excalidraw'] as const;
 
 // task 202605241200-space-ux-polish: graphviz joins the diagram family —
-// SpaceEditorHost now routes it through DiagramEditor with a rendered
-// canvas (was a raw CodeEditorPanel before).
+// diagram kinds are rendered through DiagramEditor with a rendered canvas
+// (was a raw CodeEditorPanel before).
 export const spaceDiagramKinds = ['drawio', 'excalidraw', 'd2', 'graphviz'] as const
 
 export type SpaceDiagramKind = typeof spaceDiagramKinds[number]
