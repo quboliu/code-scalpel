@@ -61,6 +61,8 @@
 
 禁止切换/污染 `main` 分支；禁止启动、停止或修改 `:3000` 服务；禁止部署；禁止删除数据；禁止使用 `--no-verify` 或跳过 gate。
 
+禁止委派/转包：不要启动、调用或指派任何 coder/subagent/后台代理来代写本轮任务；本轮必须由当前 Kimi K3 session 自己读取、实现、自测并写报告。
+
 ## Codex 对 T5-C 计划矛盾的裁决
 
 计划表 T5-C 的“文件白名单”漏写了 `StudioShell.tsx`，但 #3 折叠轨、#7 `?` 帮助浮层、#8 aiBusy 切文件提示的真实接线都在 `StudioShell.tsx`。本轮允许写 `StudioShell.tsx`，但只允许改：
