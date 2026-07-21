@@ -2169,6 +2169,19 @@
     "runTemplate": "Template",
     "runUpdatedAt": "Updated",
     "runVersion": "Version",
+    "shell": {
+      "deepLinkNotFound": "找不到連結指向的檔案，可能已被移動或刪除。",
+      "drawerAiTitle": "AI 助手",
+      "drawerAssetsTitle": "資產",
+      "scopePersonal": "個人",
+      "scopeProject": "專案",
+      "scopeTooltipPersonal": "個人空間：你的私人草稿區，不綁定任何專案。",
+      "scopeTooltipProject": "專案空間：目前 codeset 專案的檔案區。",
+      "tabAi": "AI",
+      "tabAssets": "資產",
+      "tabCanvas": "畫布",
+      "uploadDisabledPersonal": "個人空間暫不支援上傳檔案。"
+    },
     "status": {
       "cancelled": "Cancelled",
       "failed": "Failed",

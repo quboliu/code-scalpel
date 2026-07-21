@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, FolderTree, MessageSquare, PenSquare } from 'lucide-react'
+import { Group, Panel, Separator, type Layout, type PanelImperativeHandle } from 'react-resizable-panels'
+import { toast } from 'sonner'
 
 import { getStudioStore } from '@/lib/studio/getStore'
 import { PERSONAL_SCOPE, scopeKey, type StudioScope } from '@/lib/studio/scope'
@@ -20,6 +22,7 @@ import {
   type SourceSelectionProvider,
 } from '@/lib/studio/sourceSelection'
 import { useI18n } from '@/lib/i18n'
+import { ResponsivePaneDrawer } from '@/components/hf/ResponsivePaneDrawer'
 import FileTree from './FileTree'
 import CanvasPane from './CanvasPane'
 import AiPanel, { type ChatReference } from './AiPanel'
@@ -32,7 +35,51 @@ import SpaceSwitcher from './SpaceSwitcher'
    task 202607050629：壳层升级为「统一壳」——通过 scope 在「我的空间」与任意 codeset
    的「项目空间」之间切换（getStudioStore(scope) 工厂选实现）；/studio 路由支持
    ?space=<projectId>&path=<path> / ?doc=<nodeId> 深链；readOnly 模式供 codeset Space
-   页复用同一壳（查看 + 上传/删除，创作修改路由回 Studio）。 */
+   页复用同一壳（查看 + 上传/删除，创作修改路由回 Studio）。
+   task 202607192147 T5-B（P27 壳结构）：lg 以下折叠为单栏画布 + 底部 tab bar
+   （资产/画布/AI 经 T5-A ResponsivePaneDrawer 出入）；桌面三栏改用
+   react-resizable-panels 可调宽并持久化（fail-open localStorage）。 */
+
+/** 桌面栏宽布局的 localStorage key（task-specific）。hideAi 时布局只有两栏，
+    用独立 key，避免三栏布局污染两栏结构（也不会凭空造出无效 AI panel 尺寸）。 */
+export const STUDIO_SHELL_LAYOUT_KEY = 'cs:studio:shell-layout:v1'
+export const STUDIO_SHELL_LAYOUT_KEY_NO_AI = 'cs:studio:shell-layout:v1:no-ai'
+
+/** 读取持久化的桌面栏宽布局；localStorage 不可用 / 内容损坏时 fail-open 返回 undefined。 */
+export function readStudioShellLayout(key: string): Layout | undefined {
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (!raw) return undefined
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+    return parsed as Layout
+  } catch {
+    return undefined
+  }
+}
+
+/** 持久化桌面栏宽布局；localStorage 不可用（隐私模式/配额）时静默失败，不抛错。 */
+export function writeStudioShellLayout(key: string, layout: Layout): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(layout))
+  } catch {
+    // fail-open：布局只是体验增强，丢了不阻塞任何功能
+  }
+}
+
+/** <lg（1024px）为窄屏：单栏画布 + 底部 tab bar。jsdom 无 matchMedia 时按桌面处理。 */
+function useNarrowViewport(): boolean {
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 1023px)')
+    const update = () => setNarrow(mq.matches)
+    update()
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
+  return narrow
+}
 
 export type StudioShellProps = {
   /** 初始 scope（默认个人空间）。 */
@@ -67,7 +114,7 @@ export default function StudioShell({
 }: StudioShellProps = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const zh = locale === 'zh'
 
   const [scope, setScope] = useState<StudioScope>(() => {
@@ -94,6 +141,9 @@ export default function StudioShell({
   const [aiBusy, setAiBusy] = useState(false)
   const [assetsCollapsed, setAssetsCollapsed] = useState(false)
   const [aiCollapsed, setAiCollapsed] = useState(false)
+  // 窄屏（<lg）底部 tab bar 当前打开的抽屉；null = 只看画布。
+  const [mobilePane, setMobilePane] = useState<'assets' | 'ai' | null>(null)
+  const narrowViewport = useNarrowViewport()
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const streamSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const commitRevision = useRef(0)
@@ -125,11 +175,17 @@ export default function StudioShell({
     setAnnotations([])
     setLoading(true)
     refresh()
-      .then((t) => {
+      .then((tree) => {
         if (!alive) return
         const pending = pendingSelectRef.current
-        if (pending && t.some((n) => n.id === pending)) {
-          setSelectedId(pending)
+        if (pending) {
+          if (tree.some((n) => n.id === pending)) {
+            setSelectedId(pending)
+          } else {
+            // 深链目标在树里不存在（已移动/删除/链接过期）：明确告知，不静默落空。
+            // pendingSelectRef 消费一次即清空——同一条失效深链只提示一次，不随 render 重复吐司。
+            toast.error(t('studio.shell.deepLinkNotFound'))
+          }
         }
         pendingSelectRef.current = null
       })
@@ -159,7 +215,12 @@ export default function StudioShell({
     }
   }, [enableDeepLink, scope, selectedId, router, searchParams])
 
+  // vision capability 只服务 AI 面板：hideAi（Space 页）时不打这次请求，直接保持 unavailable。
   useEffect(() => {
+    if (hideAi) {
+      setVisionCapability({ available: false })
+      return
+    }
     let alive = true
     fetchStudioVisionCapability()
       .then((c) => {
@@ -171,7 +232,7 @@ export default function StudioShell({
     return () => {
       alive = false
     }
-  }, [])
+  }, [hideAi])
 
   const selected = useMemo(() => nodes.find((n) => n.id === selectedId) ?? null, [nodes, selectedId])
   const selectedLeaf = selected && selected.kind !== 'folder' ? selected : null
@@ -491,6 +552,241 @@ export default function StudioShell({
   const showAi = !hideAi
   const canDelete = readOnly ? allowDelete === true : true
 
+  // —— 上传门控（T5-B）：上传只在 codeset scope（SpaceStudioStore）且显式 allowUpload 时可用。
+  // readOnly + allowUpload 的 Space 场景不受 readOnly 影响，保持可上传。
+  // personal scope 上传不可用，但不是藏起入口——传 disabledReason 让 FileTree 明示禁用。
+  const uploadEnabled = allowUpload && store instanceof SpaceStudioStore
+  const uploadDisabledReason =
+    !uploadEnabled && scope.kind === 'personal' ? t('studio.shell.uploadDisabledPersonal') : undefined
+
+  // —— 桌面栏宽持久化（T5-B）：hideAi 用独立 key，只存/读资产+画布两栏布局。
+  const layoutKey = showAi ? STUDIO_SHELL_LAYOUT_KEY : STUDIO_SHELL_LAYOUT_KEY_NO_AI
+  // 与 CanvasPane 的 readReaderPreferences 同款：首渲染惰性读 localStorage（项目惯例）。
+  const [savedLayout] = useState(() => readStudioShellLayout(layoutKey))
+  const onShellLayoutChanged = useCallback(
+    (layout: Layout) => {
+      // 折叠轨只是临时视图状态，折叠宽度不写回持久化布局。
+      if (assetsCollapsed || aiCollapsed) return
+      writeStudioShellLayout(layoutKey, layout)
+    },
+    [layoutKey, assetsCollapsed, aiCollapsed],
+  )
+  const assetsPanelRef = useRef<PanelImperativeHandle | null>(null)
+  const aiPanelRef = useRef<PanelImperativeHandle | null>(null)
+  const collapseAssets = useCallback(() => {
+    setAssetsCollapsed(true)
+    assetsPanelRef.current?.collapse()
+  }, [])
+  const expandAssets = useCallback(() => {
+    setAssetsCollapsed(false)
+    assetsPanelRef.current?.expand()
+  }, [])
+  const collapseAi = useCallback(() => {
+    setAiCollapsed(true)
+    aiPanelRef.current?.collapse()
+  }, [])
+  const expandAi = useCallback(() => {
+    setAiCollapsed(false)
+    aiPanelRef.current?.expand()
+  }, [])
+
+  const fileTree = (
+    <FileTree
+      nodes={nodes}
+      loading={loading}
+      selectedId={selectedId}
+      onSelect={(id) => {
+        setSelectedId(id)
+        // 窄屏：在资产抽屉里选中文件后立即回到画布。
+        if (narrowViewport) setMobilePane(null)
+      }}
+      onCreateDraft={onCreateDraft}
+      onCreateFolder={onCreateFolder}
+      onRename={onRename}
+      onDelete={onDelete}
+      onMove={onMove}
+      onAddReference={addReference}
+      onCollapse={narrowViewport ? undefined : collapseAssets}
+      header={lockScope ? undefined : <SpaceSwitcher scope={scope} onChange={setScope} />}
+      readOnly={readOnly}
+      allowDelete={canDelete}
+      onUpload={uploadEnabled ? onUpload : undefined}
+      uploadDisabledReason={uploadDisabledReason}
+      showReference={showAi}
+    />
+  )
+  const canvas = (
+    <CanvasPane
+      node={selectedLeaf}
+      value={content}
+      commitMeta={contentMeta}
+      onChange={onContentChange}
+      annotations={annForNode}
+      onCommitAnnotation={addAnnotation}
+      annotationsProcessing={aiBusy}
+      saveState={saveState}
+      onSaveNow={saveNow}
+      onReloadContent={reloadContent}
+      onVisualExporterChange={setVisualExporter}
+      readOnly={readOnly}
+      onRequestEdit={onRequestEdit ? requestEdit : undefined}
+      onAddSelectionReference={showAi ? addSelectionReference : undefined}
+      onSelectionProviderChange={showAi ? setSelectionProvider : undefined}
+      onCreateDraft={readOnly ? undefined : onCreateDraft}
+    />
+  )
+  const aiPanel = showAi ? (
+    // AiPanel 内部定宽 w-[360px]（本批只读不可改）：用后代选择器把它拉成撑满面板。
+    <div className="h-full min-h-0 overflow-hidden [&>section]:w-full [&>section]:min-w-0">
+      <AiPanel
+        node={selectedLeaf}
+        annotations={annForNode}
+        onRemoveAnnotation={removeAnnotation}
+        references={references}
+        onRemoveReference={removeReference}
+        source={content}
+        onClearAnnotations={clearAnnotations}
+        onApplyEdit={applyEdit}
+        onSpawnDiagram={spawnDiagram}
+        onStreamSource={onStreamSource}
+        onFlushSave={flushSave}
+        visionAvailable={visionCapability.available}
+        exportAnnotatedImage={exportAnnotatedImage}
+        onBusyChange={setAiBusy}
+        onCollapse={narrowViewport ? undefined : collapseAi}
+      />
+    </div>
+  ) : null
+
+  const assetsRail = (
+    <section className="flex h-full min-h-0 flex-col items-center border-r border-gray-100 py-3 dark:border-gray-800">
+      <button
+        onClick={expandAssets}
+        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+        title={zh ? '展开资产栏' : 'Expand assets'}
+      >
+        <ChevronsRight size={16} />
+      </button>
+    </section>
+  )
+  const aiRail = (
+    <section className="flex h-full min-h-0 flex-col items-center border-l border-gray-100 py-3 dark:border-gray-800">
+      <button
+        onClick={expandAi}
+        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+        title={zh ? '展开 AI 助手' : 'Expand AI assistant'}
+      >
+        <ChevronsLeft size={16} />
+      </button>
+    </section>
+  )
+
+  // —— 窄屏（<lg）：单栏画布 + 底部 tab bar；资产/AI 走 T5-A ResponsivePaneDrawer。
+  // 桌面与窄屏互斥渲染（不是 CSS 双副本常驻），保证 AiPanel 任意时刻只有一个实例。
+  if (narrowViewport) {
+    const tabCls = (active: boolean) =>
+      `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${
+        active
+          ? 'text-blue-600 dark:text-blue-400'
+          : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+      }`
+    return (
+      <div
+        data-testid="studio-shell"
+        data-studio-scope={scope.kind}
+        data-project-id={scope.kind === 'codeset' ? scope.projectId : undefined}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <div className="flex min-h-0 flex-1 overflow-hidden">{canvas}</div>
+        <nav
+          data-testid="studio-mobile-tabbar"
+          className="flex flex-none items-stretch border-t border-gray-100 dark:border-gray-800"
+        >
+          <button
+            type="button"
+            data-testid="studio-mobile-tab-assets"
+            data-active={mobilePane === 'assets'}
+            onClick={() => setMobilePane((p) => (p === 'assets' ? null : 'assets'))}
+            className={tabCls(mobilePane === 'assets')}
+          >
+            <FolderTree size={16} />
+            {t('studio.shell.tabAssets')}
+          </button>
+          <button
+            type="button"
+            data-testid="studio-mobile-tab-canvas"
+            data-active={mobilePane === null}
+            onClick={() => setMobilePane(null)}
+            className={tabCls(mobilePane === null)}
+          >
+            <PenSquare size={16} />
+            {t('studio.shell.tabCanvas')}
+          </button>
+          {showAi && (
+            <button
+              type="button"
+              data-testid="studio-mobile-tab-ai"
+              data-active={mobilePane === 'ai'}
+              onClick={() => setMobilePane((p) => (p === 'ai' ? null : 'ai'))}
+              className={tabCls(mobilePane === 'ai')}
+            >
+              <MessageSquare size={16} />
+              {t('studio.shell.tabAi')}
+            </button>
+          )}
+        </nav>
+        <ResponsivePaneDrawer
+          open={mobilePane === 'assets'}
+          onOpenChange={(open) => {
+            if (!open) setMobilePane(null)
+          }}
+          title={t('studio.shell.drawerAssetsTitle')}
+          side="left"
+        >
+          {fileTree}
+        </ResponsivePaneDrawer>
+        {showAi && (
+          <ResponsivePaneDrawer
+            open={mobilePane === 'ai'}
+            onOpenChange={(open) => {
+              if (!open) setMobilePane(null)
+            }}
+            title={t('studio.shell.drawerAiTitle')}
+            side="right"
+          >
+            {aiPanel}
+          </ResponsivePaneDrawer>
+        )}
+        <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
+      </div>
+    )
+  }
+
+  // —— 桌面（lg+）：三栏可调宽工作台（react-resizable-panels），栏宽持久化到 localStorage。
+  // Group 依赖 ResizeObserver；极端环境（如无 ResizeObserver 的测试 jsdom）退化为
+  // 固定宽三栏——功能不缺失，只是丢掉拖拽调宽。
+  if (typeof window === 'undefined' || typeof window.ResizeObserver !== 'function') {
+    return (
+      <div
+        data-testid="studio-shell"
+        data-studio-scope={scope.kind}
+        data-project-id={scope.kind === 'codeset' ? scope.projectId : undefined}
+        className="flex min-h-0 flex-1 overflow-hidden"
+      >
+        <div className={`min-h-0 flex-none overflow-hidden ${assetsCollapsed ? 'w-9' : 'w-[264px]'}`}>
+          {assetsCollapsed ? assetsRail : fileTree}
+        </div>
+        {canvas}
+        {showAi && (
+          <div className={`min-h-0 flex-none overflow-hidden ${aiCollapsed ? 'w-9' : 'w-[360px]'}`}>
+            {aiCollapsed ? aiRail : aiPanel}
+          </div>
+        )}
+        <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
+      </div>
+    )
+  }
+
   return (
     <div
       data-testid="studio-shell"
@@ -498,89 +794,51 @@ export default function StudioShell({
       data-project-id={scope.kind === 'codeset' ? scope.projectId : undefined}
       className="flex min-h-0 flex-1 overflow-hidden"
     >
-      <div className={`min-h-0 flex-none overflow-hidden transition-[width] duration-150 ${assetsCollapsed ? 'w-9' : 'w-[264px]'}`}>
-        {assetsCollapsed ? (
-          <section className="flex h-full min-h-0 flex-col items-center border-r border-gray-100 py-3 dark:border-gray-800">
-            <button
-              onClick={() => setAssetsCollapsed(false)}
-              className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title={zh ? '展开资产栏' : 'Expand assets'}
-            >
-              <ChevronsRight size={16} />
-            </button>
-          </section>
-        ) : (
-          <FileTree
-            nodes={nodes}
-            loading={loading}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onCreateDraft={onCreateDraft}
-            onCreateFolder={onCreateFolder}
-            onRename={onRename}
-            onDelete={onDelete}
-            onMove={onMove}
-            onAddReference={addReference}
-            onCollapse={() => setAssetsCollapsed(true)}
-            header={lockScope ? undefined : <SpaceSwitcher scope={scope} onChange={setScope} />}
-            readOnly={readOnly}
-            allowDelete={canDelete}
-            onUpload={allowUpload ? onUpload : undefined}
-            showReference={showAi}
-          />
-        )}
-      </div>
-      <CanvasPane
-        node={selectedLeaf}
-        value={content}
-        commitMeta={contentMeta}
-        onChange={onContentChange}
-        annotations={annForNode}
-        onCommitAnnotation={addAnnotation}
-        annotationsProcessing={aiBusy}
-        saveState={saveState}
-        onSaveNow={saveNow}
-        onReloadContent={reloadContent}
-        onVisualExporterChange={setVisualExporter}
-        readOnly={readOnly}
-        onRequestEdit={onRequestEdit ? requestEdit : undefined}
-        onAddSelectionReference={showAi ? addSelectionReference : undefined}
-        onSelectionProviderChange={showAi ? setSelectionProvider : undefined}
-        onCreateDraft={readOnly ? undefined : onCreateDraft}
-      />
-      {showAi && (
-        <div className={`min-h-0 flex-none overflow-hidden transition-[width] duration-150 ${aiCollapsed ? 'w-9' : 'w-[360px]'}`}>
-          {aiCollapsed ? (
-            <section className="flex h-full min-h-0 flex-col items-center border-l border-gray-100 py-3 dark:border-gray-800">
-              <button
-                onClick={() => setAiCollapsed(false)}
-                className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-                title={zh ? '展开 AI 助手' : 'Expand AI assistant'}
-              >
-                <ChevronsLeft size={16} />
-              </button>
-            </section>
-          ) : (
-            <AiPanel
-              node={selectedLeaf}
-              annotations={annForNode}
-              onRemoveAnnotation={removeAnnotation}
-              references={references}
-              onRemoveReference={removeReference}
-              source={content}
-              onClearAnnotations={clearAnnotations}
-              onApplyEdit={applyEdit}
-              onSpawnDiagram={spawnDiagram}
-              onStreamSource={onStreamSource}
-              onFlushSave={flushSave}
-              visionAvailable={visionCapability.available}
-              exportAnnotatedImage={exportAnnotatedImage}
-              onBusyChange={setAiBusy}
-              onCollapse={() => setAiCollapsed(true)}
+      <Group
+        orientation="horizontal"
+        defaultLayout={savedLayout}
+        onLayoutChanged={onShellLayoutChanged}
+        className="min-h-0 flex-1"
+        id="studio-desktop-panels"
+      >
+        <Panel
+          id="assets"
+          panelRef={assetsPanelRef}
+          collapsible
+          collapsedSize="36px"
+          defaultSize="264px"
+          minSize="200px"
+          className="min-h-0 overflow-hidden"
+        >
+          {assetsCollapsed ? assetsRail : fileTree}
+        </Panel>
+        <Separator
+          id="studio-separator-assets"
+          className="w-1 flex-none cursor-col-resize bg-gray-100 transition-colors hover:bg-blue-300 dark:bg-gray-800 dark:hover:bg-blue-700"
+        />
+        <Panel id="canvas" minSize="320px" className="min-h-0 overflow-hidden">
+          <div className="flex h-full min-h-0">{canvas}</div>
+        </Panel>
+        {showAi && (
+          <>
+            <Separator
+              id="studio-separator-ai"
+              className="w-1 flex-none cursor-col-resize bg-gray-100 transition-colors hover:bg-blue-300 dark:bg-gray-800 dark:hover:bg-blue-700"
             />
-          )}
-        </div>
-      )}
+            <Panel
+              id="ai"
+              panelRef={aiPanelRef}
+              collapsible
+              collapsedSize="36px"
+              defaultSize="360px"
+              minSize="280px"
+              className="min-h-0 overflow-hidden"
+            >
+              {aiCollapsed ? aiRail : aiPanel}
+            </Panel>
+          </>
+        )}
+      </Group>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
     </div>
   )
