@@ -2198,6 +2198,20 @@
     },
     "browserDescription": "从最近产物中选择一个对象，再通过分区标签查看，而不是在一页里一直下拉。",
     "browserTitle": "产物工作台",
+    "canvas": {
+      "aiBusyBadge": "AI 生成中，切换文件会终止当前生成",
+      "emptyDescription": "从左侧选择一个文件继续，或让 AI / 新草稿帮你开始。",
+      "emptyNewDocument": "新建文档",
+      "emptyNewMermaid": "新建 Mermaid 图",
+      "emptyNewWhiteboard": "新建白板",
+      "emptyShortcutHelp": "打开帮助",
+      "emptyShortcutJump": "跳转文件",
+      "emptyShortcutReference": "加入 AI 引用",
+      "emptyShortcutsTitle": "快捷键",
+      "emptyTitle": "画布空着",
+      "emptyUploadHint": "上传文件请使用左侧资产栏。",
+      "modeTabsLabel": "画布视图模式"
+    },
     "cancelAction": "取消运行",
     "cancelConfirmTitle": "要取消当前运行吗？",
     "cancelConfirmDescription": "这会停止当前运行，且运行不会自动继续。",
@@ -2247,8 +2261,19 @@
       "diagramSet": "图集模板",
       "referenceDocs": "参考文档（可选，最多 5 个）"
     },
+    "fileTree": {
+      "treeLabel": "空间文件树"
+    },
     "generateError": "创建生成运行失败。",
     "generateSuccess": "生成运行已创建。",
+    "help": {
+      "ai": ["在画布上圈选、框选或评论，AI 会按标注做聚焦修改", "@ 引用文件或资产，为 AI 提供上下文", "/ 调用命令（清空对话、联网搜索等）", "AI 生成中切换文件会终止当前生成，切换不被锁定"],
+      "close": "关闭",
+      "sectionAi": "AI 能力",
+      "sectionShortcuts": "快捷键",
+      "shortcuts": ["⌘K / Ctrl+K — 打开命令面板，跳转文件", "⌘L / Ctrl+L — 把当前选区或整个文件加入 AI 引用", "? — 打开本帮助", "↑ / ↓ — 在文件树中移动；← / → 折叠或展开文件夹；Enter 选中", "← / → — 在画布视图模式（源码 / Live / 阅读等）间切换；Home / End 跳首尾", "Esc — 关闭面板与浮层；编辑器内 Tab 用于缩进，Shift+Tab 反向缩进"],
+      "title": "Studio 帮助"
+    },
     "labels": {
       "add": "添加",
       "all": "全部",
@@ -2352,6 +2377,11 @@
     "runUpdatedAt": "更新时间",
     "runVersion": "版本",
     "shell": {
+      "aiBusySwitchNotice": "已切换文件，进行中的 AI 生成已终止。",
+      "collapseAi": "折叠 AI 助手",
+      "collapseAssets": "折叠资产栏",
+      "expandAi": "展开 AI 助手",
+      "expandAssets": "展开资产栏",
       "deepLinkNotFound": "找不到链接指向的文件，可能已被移动或删除。",
       "drawerAiTitle": "AI 助手",
       "drawerAssetsTitle": "资产",

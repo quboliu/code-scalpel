@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { EditorView } from '@codemirror/view'
 import { ChevronsLeft, ChevronsRight, ListTree } from 'lucide-react'
 
@@ -124,7 +124,7 @@ export default function CanvasPane({
   /** 空画布 CTA 直接新建草稿（复用 FileTree「+ New」同一条链路）；只读态不传。 */
   onCreateDraft?: (parentId: string | null, type: FileType) => unknown
 }) {
-  const { locale } = useI18n()
+  const { locale, t: i18nT } = useI18n()
   const zh = locale === 'zh'
   const [mode, setMode] = useState('source')
   const [tool, setTool] = useState<AnnotationTool>('cursor')
@@ -142,6 +142,29 @@ export default function CanvasPane({
     if (family === 'markdown') return MODES.markdown.filter((m) => m.id === 'reading')
     return MODES[family].filter((m) => m.id === 'preview')
   }, [spaceKind, t, family, readOnly])
+
+  // —— 模式 tab 完整语义（T5-C #13）：单文件模型不变，模式切换补 tablist/tab/tabpanel
+  // 与方向键（←/→ 循环、Home/End 跳首尾）。只有一种模式时不造假 tab。
+  // id 用 useId 实例前缀：组件多实例共存时 tab/panel 的 aria linkage 仍各自闭合。
+  const uid = useId()
+  const hasModeTabs = modeOptions.length > 1
+  const modeTabId = (id: string) => `${uid}-mode-tab-${id}`
+  const MODE_PANEL_ID = `${uid}-tabpanel`
+
+  function onModeTabsKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!hasModeTabs) return
+    const index = modeOptions.findIndex((m) => m.id === mode)
+    let next = -1
+    if (event.key === 'ArrowRight') next = (index + 1) % modeOptions.length
+    else if (event.key === 'ArrowLeft') next = (index - 1 + modeOptions.length) % modeOptions.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = modeOptions.length - 1
+    else return
+    event.preventDefault()
+    const target = modeOptions[next]
+    setMode(target.id)
+    document.getElementById(modeTabId(target.id))?.focus()
+  }
 
   // Resolve a geometric mark → the text/labels under it (the no-vision floor).
   const mdViewRef = useRef<EditorView | null>(null)
@@ -368,10 +391,17 @@ export default function CanvasPane({
   )
 
   if (!node || (!t && !spaceKind)) {
+    // —— 空态增强（T5-C #4）：一句话定位 + 新建 CTA（复用 onCreateDraft，不伪造上传回调）
+    // + 上传说明（不可接线就只说明，不放假按钮）+ 快捷键卡。文案全部走 messages。
     const quickTypes: { type: FileType; label: string }[] = [
-      { type: 'markdown', label: zh ? '新建文档' : 'New document' },
-      { type: 'mermaid', label: zh ? '新建 Mermaid 图' : 'New Mermaid diagram' },
-      { type: 'excalidraw', label: zh ? '新建白板' : 'New whiteboard' },
+      { type: 'markdown', label: i18nT('studio.canvas.emptyNewDocument') },
+      { type: 'mermaid', label: i18nT('studio.canvas.emptyNewMermaid') },
+      { type: 'excalidraw', label: i18nT('studio.canvas.emptyNewWhiteboard') },
+    ]
+    const shortcuts = [
+      { combo: '⌘K / Ctrl+K', label: i18nT('studio.canvas.emptyShortcutJump') },
+      { combo: '⌘L / Ctrl+L', label: i18nT('studio.canvas.emptyShortcutReference') },
+      { combo: '?', label: i18nT('studio.canvas.emptyShortcutHelp') },
     ]
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center px-6">
@@ -380,10 +410,10 @@ export default function CanvasPane({
             <ListTree className="h-5 w-5" />
           </span>
           <h2 className="mt-4 text-[15px] font-semibold text-gray-900 dark:text-gray-100">
-            {zh ? '画布空着' : 'Nothing open yet'}
+            {i18nT('studio.canvas.emptyTitle')}
           </h2>
           <p className="mt-1 text-[13px] leading-6 text-gray-500">
-            {zh ? '从左侧选择一个文件继续，或者从一份新草稿开始。' : 'Pick a file on the left to continue, or start from a fresh draft.'}
+            {i18nT('studio.canvas.emptyDescription')}
           </p>
           {!readOnly && onCreateDraft && (
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
@@ -403,6 +433,25 @@ export default function CanvasPane({
               ))}
             </div>
           )}
+          <p className="mt-3 text-[11px] leading-snug text-gray-400">
+            {i18nT('studio.canvas.emptyUploadHint')}
+          </p>
+          <div className="mt-5 w-full" data-testid="studio-empty-shortcuts">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+              {i18nT('studio.canvas.emptyShortcutsTitle')}
+            </div>
+            <div className="mt-2 grid grid-cols-1 gap-1.5">
+              {shortcuts.map((s) => (
+                <div
+                  key={s.combo}
+                  className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 px-3 py-1.5 text-[12px] dark:border-gray-800"
+                >
+                  <span className="text-gray-500 dark:text-gray-400">{s.label}</span>
+                  <kbd className="font-mono text-[11px] text-gray-400">{s.combo}</kbd>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     )
@@ -464,11 +513,22 @@ export default function CanvasPane({
             {zh ? '编辑' : 'Edit'}
           </button>
         )}
-        {modeOptions.length > 1 && (
-          <div className="flex items-center rounded-lg bg-gray-100 p-0.5 text-[12px] dark:bg-gray-800">
+        {hasModeTabs && (
+          <div
+            role="tablist"
+            aria-label={i18nT('studio.canvas.modeTabsLabel')}
+            onKeyDown={onModeTabsKeyDown}
+            className="flex items-center rounded-lg bg-gray-100 p-0.5 text-[12px] dark:bg-gray-800"
+          >
             {modeOptions.map((m) => (
               <button
                 key={m.id}
+                type="button"
+                role="tab"
+                id={modeTabId(m.id)}
+                aria-selected={mode === m.id}
+                aria-controls={MODE_PANEL_ID}
+                tabIndex={mode === m.id ? 0 : -1}
                 onClick={() => setMode(m.id)}
                 className={`rounded-md px-2.5 py-1 transition ${
                   mode === m.id
@@ -556,7 +616,23 @@ export default function CanvasPane({
             </div>
           ))}
 
-        <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-hidden bg-gray-50/40 dark:bg-gray-950">
+        <div
+          ref={bodyRef}
+          role={hasModeTabs ? 'tabpanel' : undefined}
+          id={hasModeTabs ? MODE_PANEL_ID : undefined}
+          aria-labelledby={hasModeTabs ? modeTabId(mode) : undefined}
+          className="relative min-h-0 flex-1 overflow-hidden bg-gray-50/40 dark:bg-gray-950"
+        >
+        {/* aiBusy 明示（T5-C #8）：不遮挡操作的角标；切换能力保留（D-1 机制不动）。 */}
+        {annotationsProcessing && (
+          <div
+            data-testid="studio-ai-busy-badge"
+            role="status"
+            className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-medium text-amber-700 shadow-sm dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+          >
+            {i18nT('studio.canvas.aiBusyBadge')}
+          </div>
+        )}
         {spaceKind ? (
           <div className="h-full w-full">
             {spaceKind === 'csv' && (

@@ -2016,6 +2016,20 @@
     },
     "browserDescription": "Pick a recent artifact and inspect it through focused tabs instead of one long page.",
     "browserTitle": "Artifact Workspace",
+    "canvas": {
+      "aiBusyBadge": "AI 生成中，切換檔案會終止當前生成",
+      "emptyDescription": "從左側選擇一個檔案繼續，或讓 AI / 新草稿幫你開始。",
+      "emptyNewDocument": "新建文件",
+      "emptyNewMermaid": "新建 Mermaid 圖",
+      "emptyNewWhiteboard": "新建白板",
+      "emptyShortcutHelp": "開啟說明",
+      "emptyShortcutJump": "跳轉檔案",
+      "emptyShortcutReference": "加入 AI 引用",
+      "emptyShortcutsTitle": "快捷鍵",
+      "emptyTitle": "畫布空著",
+      "emptyUploadHint": "上傳檔案請使用左側資產欄。",
+      "modeTabsLabel": "畫布檢視模式"
+    },
     "cancelAction": "Cancel Run",
     "cancelConfirmTitle": "要取消目前的執行嗎？",
     "cancelConfirmDescription": "這會停止目前的執行，且不會自動繼續。",
@@ -2065,8 +2079,19 @@
       "diagramSet": "Diagram Set Template",
       "referenceDocs": "Reference Documents (optional, up to 5)"
     },
+    "fileTree": {
+      "treeLabel": "空間檔案樹"
+    },
     "generateError": "Failed to create generation run.",
     "generateSuccess": "Generation run created successfully.",
+    "help": {
+      "ai": ["在畫布上圈選、框選或評論，AI 會按標註做聚焦修改", "@ 引用檔案或資產，為 AI 提供上下文", "/ 呼叫命令（清空對話、聯網搜尋等）", "AI 生成中切換檔案會終止當前生成，切換不被鎖定"],
+      "close": "關閉",
+      "sectionAi": "AI 能力",
+      "sectionShortcuts": "快捷鍵",
+      "shortcuts": ["⌘K / Ctrl+K — 開啟命令面板，跳轉檔案", "⌘L / Ctrl+L — 把目前選取範圍或整個檔案加入 AI 引用", "? — 開啟本說明", "↑ / ↓ — 在檔案樹中移動；← / → 摺疊或展開資料夾；Enter 選取", "← / → — 在畫布檢視模式（原始碼 / Live / 閱讀等）間切換；Home / End 跳首尾", "Esc — 關閉面板與浮層；編輯器內 Tab 用於縮排，Shift+Tab 反向縮排"],
+      "title": "Studio 說明"
+    },
     "labels": {
       "add": "Add",
       "all": "All",
@@ -2170,6 +2195,11 @@
     "runUpdatedAt": "Updated",
     "runVersion": "Version",
     "shell": {
+      "aiBusySwitchNotice": "已切換檔案，進行中的 AI 生成已終止。",
+      "collapseAi": "摺疊 AI 助手",
+      "collapseAssets": "摺疊資產欄",
+      "expandAi": "展開 AI 助手",
+      "expandAssets": "展開資產欄",
       "deepLinkNotFound": "找不到連結指向的檔案，可能已被移動或刪除。",
       "drawerAiTitle": "AI 助手",
       "drawerAssetsTitle": "資產",

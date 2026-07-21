@@ -2016,6 +2016,20 @@
     },
     "browserDescription": "Pick a recent artifact and inspect it through focused tabs instead of one long page.",
     "browserTitle": "Artifact Workspace",
+    "canvas": {
+      "aiBusyBadge": "AI is generating — switching files will stop the current generation",
+      "emptyDescription": "Pick a file on the left to continue, or let AI / a fresh draft get you started.",
+      "emptyNewDocument": "New document",
+      "emptyNewMermaid": "New Mermaid diagram",
+      "emptyNewWhiteboard": "New whiteboard",
+      "emptyShortcutHelp": "Open help",
+      "emptyShortcutJump": "Jump to file",
+      "emptyShortcutReference": "Add AI reference",
+      "emptyShortcutsTitle": "Shortcuts",
+      "emptyTitle": "Nothing open yet",
+      "emptyUploadHint": "Use the assets panel on the left to upload files.",
+      "modeTabsLabel": "Canvas view modes"
+    },
     "cancelAction": "Cancel Run",
     "cancelConfirmTitle": "この実行をキャンセルしますか？",
     "cancelConfirmDescription": "現在の実行を停止します。自動的には再開されません。",
@@ -2065,8 +2079,19 @@
       "diagramSet": "Diagram Set Template",
       "referenceDocs": "Reference Documents (optional, up to 5)"
     },
+    "fileTree": {
+      "treeLabel": "Workspace file tree"
+    },
     "generateError": "Failed to create generation run.",
     "generateSuccess": "Generation run created successfully.",
+    "help": {
+      "ai": ["Mark, marquee or comment on the canvas and the AI edits exactly what you marked", "@ references files or assets as AI context", "/ invokes commands (clear conversation, web search…)", "Switching files while the AI is generating stops the generation — switching is never locked"],
+      "close": "Close",
+      "sectionAi": "AI capabilities",
+      "sectionShortcuts": "Shortcuts",
+      "shortcuts": ["⌘K / Ctrl+K — Open the command palette and jump to a file", "⌘L / Ctrl+L — Add the current selection or the whole file as an AI reference", "? — Open this help", "↑ / ↓ — Move in the file tree; ← / → collapse or expand folders; Enter selects", "← / → — Switch canvas view modes (Source / Live / Reading…); Home / End jump to first/last", "Esc — Close panels and overlays; inside editors Tab indents, Shift+Tab outdents"],
+      "title": "Studio help"
+    },
     "labels": {
       "add": "Add",
       "all": "All",
@@ -2170,6 +2195,11 @@
     "runUpdatedAt": "Updated",
     "runVersion": "Version",
     "shell": {
+      "aiBusySwitchNotice": "File switched — the in-progress AI generation was stopped.",
+      "collapseAi": "Collapse AI assistant",
+      "collapseAssets": "Collapse assets",
+      "expandAi": "Expand AI assistant",
+      "expandAssets": "Expand assets",
       "deepLinkNotFound": "The linked file could not be found. It may have been moved or deleted.",
       "drawerAiTitle": "AI assistant",
       "drawerAssetsTitle": "Assets",
