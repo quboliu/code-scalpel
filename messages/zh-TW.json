@@ -1875,6 +1875,24 @@
     },
     "workerPools": "Worker Pools"
   },
+  "profileReader": {
+    "outlineTitle": "大綱",
+    "outlineAriaLabel": "檔案大綱",
+    "noOutline": "暫無大綱",
+    "sourceFilesTitle": "源碼文件",
+    "sourceFilesMeta": "{count}F",
+    "expandOutline": "展開大綱",
+    "collapseOutline": "收起大綱",
+    "expandSourceFiles": "展開源碼文件",
+    "collapseSourceFiles": "收起源碼文件",
+    "mobileOutlineDescription": "跳轉到本檔案的某個小節。",
+    "mobileSourceDescription": "瀏覽本檔案引用的源碼文件。",
+    "sourceTreeLoading": "源碼樹載入中…",
+    "sourceTreeError": "源碼樹載入失敗。",
+    "sourceTreeEmpty": "暫無源碼樹。",
+    "closeOutline": "關閉大綱",
+    "closeSourceFiles": "關閉源碼文件"
+  },
   "projectOverview": {
     "loadingAriaLabel": "正在載入程式碼集詳情。",
     "analyzeFallback": "Unable to trigger analysis. Please retry.",

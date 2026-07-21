@@ -1875,6 +1875,24 @@
     },
     "workerPools": "Worker Pools"
   },
+  "profileReader": {
+    "outlineTitle": "Структура",
+    "outlineAriaLabel": "Структура профиля",
+    "noOutline": "Нет структуры",
+    "sourceFilesTitle": "Исходные файлы",
+    "sourceFilesMeta": "{count}F",
+    "expandOutline": "Развернуть структуру",
+    "collapseOutline": "Свернуть структуру",
+    "expandSourceFiles": "Развернуть исходные файлы",
+    "collapseSourceFiles": "Свернуть исходные файлы",
+    "mobileOutlineDescription": "Переход к разделу этого профиля.",
+    "mobileSourceDescription": "Просмотр исходных файлов, на которые ссылается этот профиль.",
+    "sourceTreeLoading": "Загрузка дерева исходников…",
+    "sourceTreeError": "Не удалось загрузить дерево исходников.",
+    "sourceTreeEmpty": "Дерево исходников отсутствует.",
+    "closeOutline": "Закрыть структуру",
+    "closeSourceFiles": "Закрыть исходные файлы"
+  },
   "projectOverview": {
     "loadingAriaLabel": "Загрузка сведений о наборе кода.",
     "analyzeFallback": "Unable to trigger analysis. Please retry.",
