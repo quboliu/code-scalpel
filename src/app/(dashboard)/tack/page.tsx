@@ -9,12 +9,14 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, BrainCircuit, Clock3, Coins, DatabaseZap, GitBranch, Settings, Webhook, Wrench, Zap } from 'lucide-react'
 
 import { PageHeader } from '@/components/hf/PageHeader'
+import { ErrorState } from '@/components/hf/ErrorState'
 import { BarRow } from '@/components/viz/BarRow'
 import { Donut } from '@/components/viz/Donut'
 import { StatTile, type StatTileProps } from '@/components/viz/StatTile'
 import { formatNumber, seriesColor } from '@/components/viz/theme'
 import { api, type AgentMemoryEntry, type Skill } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
+import { formatDate } from '@/lib/utils'
 
 function countBy<T>(items: T[], pick: (item: T) => string): Array<{ label: string; value: number }> {
     const counts = new Map<string, number>()
@@ -37,13 +39,33 @@ export default function TackOverview() {
     const configQuery = useQuery({ queryKey: ['tack-config'], queryFn: () => api.agent.getConfig() })
     const hooksQuery = useQuery({ queryKey: ['tack-hooks-overview'], queryFn: () => api.hooks.list() })
 
-    const tools = ((toolsQuery.data as { tools?: Array<{ name: string; category?: string; is_read_only?: boolean }> } | undefined)?.tools ?? [])
-    const skills = (skillsQuery.data?.skills ?? []) as Skill[]
-    const freeform = skills.filter((skill) => skill.execution_mode === 'freeform')
-    const workflows = skills.filter((skill) => skill.execution_mode === 'strategy')
-    const memories = (memoryQuery.data?.memories ?? []) as AgentMemoryEntry[]
-    const hooks = hooksQuery.data?.hooks ?? []
+    // 派生数组用 useMemo 钉住引用（依赖稳定的 query.data），避免 `?? []` 每渲染新建
+    // 导致下游 useMemo 依赖抖动（exhaustive-deps 警告）。
+    const tools = useMemo(
+        () => (toolsQuery.data as { tools?: Array<{ name: string; category?: string; is_read_only?: boolean }> } | undefined)?.tools ?? [],
+        [toolsQuery.data],
+    )
+    const skills = useMemo(() => (skillsQuery.data?.skills ?? []) as Skill[], [skillsQuery.data])
+    const freeform = useMemo(() => skills.filter((skill) => skill.execution_mode === 'freeform'), [skills])
+    const workflows = useMemo(() => skills.filter((skill) => skill.execution_mode === 'strategy'), [skills])
+    const memories = useMemo(() => (memoryQuery.data?.memories ?? []) as AgentMemoryEntry[], [memoryQuery.data])
+    const hooks = useMemo(() => hooksQuery.data?.hooks ?? [], [hooksQuery.data])
     const config = configQuery.data
+
+    // ── 查询状态聚合：任一失败 → 页首信息条（可重试），不静默吞成空数组 ─────
+    const queryStates = [
+        { label: zh ? '工具' : 'Tools', query: toolsQuery },
+        { label: zh ? '技能' : 'Skills', query: skillsQuery },
+        { label: zh ? '记忆' : 'Memory', query: memoryQuery },
+        { label: zh ? 'LLM 配置' : 'LLM config', query: configQuery },
+        { label: 'Hooks', query: hooksQuery },
+    ]
+    const isAnyLoading = queryStates.some(({ query }) => query.isLoading)
+    const failedQueries = queryStates.filter(({ query }) => query.isError)
+    const failedNames = failedQueries.map(({ label }) => label).join(zh ? '、' : ', ')
+    const retryFailed = () => {
+        for (const { query } of failedQueries) void query.refetch()
+    }
 
     const tokenStats = config?.token_stats
     const totalTokens = tokenStats ? tokenStats.total_input + tokenStats.total_output : 0
@@ -58,6 +80,7 @@ export default function TackOverview() {
             icon: Wrench,
             hint: zh ? `${tools.filter((tool) => tool.is_read_only).length} 只读` : `${tools.filter((tool) => tool.is_read_only).length} read-only`,
             href: '/tack/tools',
+            loading: toolsQuery.isLoading,
         },
         {
             label: zh ? '技能' : 'Skills',
@@ -65,12 +88,14 @@ export default function TackOverview() {
             icon: Zap,
             hint: `${countBy(freeform, (skill) => skill.category)[0]?.label ?? '—'} ${zh ? '为主' : 'leading'}`,
             href: '/tack/skills',
+            loading: skillsQuery.isLoading,
         },
         {
             label: zh ? '工作流' : 'Workflows',
             value: String(workflows.length),
             icon: GitBranch,
-            href: '/tack/workflows',
+            href: '/tack/skills?mode=strategy',
+            loading: skillsQuery.isLoading,
         },
         {
             label: zh ? '记忆' : 'Memory',
@@ -78,6 +103,7 @@ export default function TackOverview() {
             icon: BrainCircuit,
             hint: zh ? `${memories.filter((memory) => memory.source === 'confirmed').length} 已确认` : `${memories.filter((memory) => memory.source === 'confirmed').length} confirmed`,
             href: '/tack/memory',
+            loading: memoryQuery.isLoading,
         },
         {
             label: 'Hooks',
@@ -86,15 +112,17 @@ export default function TackOverview() {
             hint: zh ? '启用/总数' : 'enabled/total',
             tone: hooks.length > 0 && hooks.every((hook) => !hook.enabled) ? 'warning' : 'default',
             href: '/tack/hooks',
+            loading: hooksQuery.isLoading,
         },
         {
             label: 'Feature flags',
             value: `${flagsOn}/${flags.length}`,
             icon: Settings,
             hint: zh ? '开启/总数' : 'on/total',
-            href: '/tack/llm',
+            href: '/tack/llm#flags',
+            loading: configQuery.isLoading,
         },
-    ], [flags.length, flagsOn, freeform, hooks, memories, tools, workflows.length, zh])
+    ], [flags.length, flagsOn, freeform, hooks, memories, tools, workflows.length, zh, toolsQuery.isLoading, skillsQuery.isLoading, memoryQuery.isLoading, hooksQuery.isLoading, configQuery.isLoading])
 
     const skillCategoryBars = countBy([...freeform, ...workflows], (skill) => skill.category).map((item, index) => ({ ...item, color: seriesColor(index) }))
     const toolCategoryBars = countBy(tools, (tool) => tool.category ?? 'other').map((item, index) => ({ ...item, color: seriesColor(index) }))
@@ -110,7 +138,7 @@ export default function TackOverview() {
     const recentChanges = useMemo(() => {
         const entries: Array<{ key: string; label: string; kind: string; at: string; href: string }> = []
         for (const skill of skills) {
-            entries.push({ key: `skill-${skill.id}`, label: skill.name, kind: skill.execution_mode === 'strategy' ? (zh ? '工作流' : 'Workflow') : (zh ? '技能' : 'Skill'), at: skill.updated_at, href: skill.execution_mode === 'strategy' ? '/tack/workflows' : '/tack/skills' })
+            entries.push({ key: `skill-${skill.id}`, label: skill.name, kind: skill.execution_mode === 'strategy' ? (zh ? '工作流' : 'Workflow') : (zh ? '技能' : 'Skill'), at: skill.updated_at, href: skill.execution_mode === 'strategy' ? '/tack/skills?mode=strategy' : '/tack/skills' })
         }
         for (const hook of hooks) {
             entries.push({ key: `hook-${hook.id}`, label: hook.event_type, kind: 'Hook', at: hook.updated_at, href: '/tack/hooks' })
@@ -135,6 +163,18 @@ export default function TackOverview() {
                     </Link>
                 }
             />
+
+            {/* 查询失败页首信息条：成功/缓存分区照常展示，失败可整体重试 */}
+            {failedQueries.length > 0 ? (
+                <ErrorState
+                    variant="inline"
+                    title={zh ? '部分数据加载失败' : 'Some data failed to load'}
+                    description={zh ? `以下分区暂时不可用：${failedNames}。其余数据不受影响。` : `These sections are temporarily unavailable: ${failedNames}. Other data is unaffected.`}
+                    error={failedQueries[0]?.query.error}
+                    onRetry={retryFailed}
+                    retryLabel={zh ? '重试' : 'Retry'}
+                />
+            ) : null}
 
             {/* 运行时状态条 */}
             <section className="grid gap-3 md:grid-cols-3" data-testid="tack-runtime">
@@ -212,7 +252,13 @@ export default function TackOverview() {
                     <Clock3 className="h-4 w-4 text-gray-400" />
                     <h2 className="text-sm font-semibold text-gray-950">{zh ? '最近变更' : 'Recent changes'}</h2>
                 </header>
-                {recentChanges.length === 0 ? (
+                {isAnyLoading ? (
+                    <div className="space-y-1.5 py-1" data-testid="tack-recent-skeleton" aria-busy="true">
+                        {Array.from({ length: 4 }, (_, index) => (
+                            <div key={index} className="h-5 animate-pulse rounded bg-gray-100" aria-hidden="true" />
+                        ))}
+                    </div>
+                ) : recentChanges.length === 0 ? (
                     <p className="py-4 text-center text-xs text-gray-400">—</p>
                 ) : (
                     <div className="divide-y divide-gray-50">
@@ -220,7 +266,7 @@ export default function TackOverview() {
                             <Link key={entry.key} href={entry.href} className="flex items-center gap-2 py-1.5 text-xs hover:bg-gray-50">
                                 <span className="w-14 shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-center text-[10px] text-gray-500">{entry.kind}</span>
                                 <span className="min-w-0 flex-1 truncate text-gray-800">{entry.label}</span>
-                                <span className="shrink-0 text-[10px] text-gray-400">{new Date(entry.at).toLocaleString()}</span>
+                                <span className="shrink-0 text-[10px] text-gray-400">{formatDate(entry.at, locale)}</span>
                             </Link>
                         ))}
                     </div>
