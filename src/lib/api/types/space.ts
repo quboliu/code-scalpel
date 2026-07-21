@@ -44,7 +44,7 @@ export interface SpaceTreeResponse {
 }
 
 // TODO(codegen): 对应 gen SpaceItemResponse；gen file_kind/storage_backend/source_kind 为 string
-// （非窄化字面量），多处调用点（SpaceShell.tsx、spaceStore.ts）依赖窄化 file_kind 做字面量赋值，
+// （非窄化字面量），多处调用点（如 spaceStore.ts）依赖窄化 file_kind 做字面量赋值，
 // 直接别名会触发 "string 不可赋给字面量联合" 编译错误；gen 还多出 parent_id/metadata/
 // source_session_id/source_job_id/source_commit_hash 字段，手写侧多出 size_bytes。保留手写。
 export interface SpaceItem {
@@ -72,7 +72,7 @@ export type SpaceRevision = components['schemas']['SpaceRevisionResponse'];
 
 // TODO(codegen): 对应 gen SpaceContentResponse；gen 版本内嵌 gen SpaceItemResponse（file_kind 为
 // string），而 api/domains/space.ts 的 createItem/mkdir/upload 等调用点依赖窄化 SpaceItem，
-// 直接别名触发 use-space-file.ts / spaceStore.ts 处 "string 不可赋给字面量联合" 编译错误。保留手写。
+// 直接别名触发 spaceStore.ts 等调用点 "string 不可赋给字面量联合" 编译错误。保留手写。
 export interface SpaceContentResponse {
     item: SpaceItem;
     revision?: SpaceRevision;
