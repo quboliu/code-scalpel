@@ -2057,6 +2057,24 @@
     },
     "workerPools": "Worker Pools"
   },
+  "profileReader": {
+    "outlineTitle": "Outline",
+    "outlineAriaLabel": "Profile outline",
+    "noOutline": "No outline",
+    "sourceFilesTitle": "Source files",
+    "sourceFilesMeta": "{count}F",
+    "expandOutline": "Expand outline",
+    "collapseOutline": "Collapse outline",
+    "expandSourceFiles": "Expand source files",
+    "collapseSourceFiles": "Collapse source files",
+    "mobileOutlineDescription": "Jump to a section of this profile.",
+    "mobileSourceDescription": "Browse the source files referenced by this profile.",
+    "sourceTreeLoading": "Loading source tree…",
+    "sourceTreeError": "Failed to load source tree.",
+    "sourceTreeEmpty": "No source tree.",
+    "closeOutline": "Close outline",
+    "closeSourceFiles": "Close source files"
+  },
   "projectOverview": {
     "loadingAriaLabel": "Loading codeset details.",
     "analyzeFallback": "Unable to trigger analysis. Please retry.",

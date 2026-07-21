@@ -1875,6 +1875,24 @@
     },
     "workerPools": "Worker Pools"
   },
+  "profileReader": {
+    "outlineTitle": "개요",
+    "outlineAriaLabel": "프로필 개요",
+    "noOutline": "개요 없음",
+    "sourceFilesTitle": "소스 파일",
+    "sourceFilesMeta": "{count}F",
+    "expandOutline": "개요 펼치기",
+    "collapseOutline": "개요 접기",
+    "expandSourceFiles": "소스 파일 펼치기",
+    "collapseSourceFiles": "소스 파일 접기",
+    "mobileOutlineDescription": "이 프로필의 섹션으로 이동합니다.",
+    "mobileSourceDescription": "이 프로필이 참조하는 소스 파일을 찾아봅니다.",
+    "sourceTreeLoading": "소스 트리 로딩 중…",
+    "sourceTreeError": "소스 트리를 불러오지 못했습니다.",
+    "sourceTreeEmpty": "소스 트리가 없습니다.",
+    "closeOutline": "개요 닫기",
+    "closeSourceFiles": "소스 파일 닫기"
+  },
   "projectOverview": {
     "loadingAriaLabel": "코드셋 세부 정보를 불러오는 중입니다.",
     "analyzeFallback": "Unable to trigger analysis. Please retry.",

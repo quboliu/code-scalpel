@@ -2057,6 +2057,24 @@
     },
     "workerPools": "Worker 池"
   },
+  "profileReader": {
+    "outlineTitle": "大纲",
+    "outlineAriaLabel": "档案大纲",
+    "noOutline": "暂无大纲",
+    "sourceFilesTitle": "源码文件",
+    "sourceFilesMeta": "{count}F",
+    "expandOutline": "展开大纲",
+    "collapseOutline": "收起大纲",
+    "expandSourceFiles": "展开源码文件",
+    "collapseSourceFiles": "收起源码文件",
+    "mobileOutlineDescription": "跳转到本档案的某个小节。",
+    "mobileSourceDescription": "浏览本档案引用的源码文件。",
+    "sourceTreeLoading": "源码树加载中…",
+    "sourceTreeError": "源码树加载失败。",
+    "sourceTreeEmpty": "暂无源码树。",
+    "closeOutline": "关闭大纲",
+    "closeSourceFiles": "关闭源码文件"
+  },
   "projectOverview": {
     "loadingAriaLabel": "正在加载代码集详情。",
     "analyzeFallback": "触发分析失败，请重试。",

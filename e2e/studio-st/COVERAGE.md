@@ -160,6 +160,23 @@
 | S-SPACE-4 | UI | FileTree 删除确认：共享 ConfirmDialog 危险确认（描述含节点名），确认才调 onDelete，取消/ESC 不调 | 🔜 已登记 |
 | S-SPACE-5 | UI | Space readOnly 例外能力回归：allowUpload 上传入口可用、allowDelete 删除可用；hideAi 无 AI 面板且不请求 vision capability | 🔜 已登记 |
 
+### S 组 · Profile Reader 折叠轨与移动端 disclosure（T5-E，同批次登记）
+
+> 覆盖 codeset Profile Reader（`ProfileCardReader.tsx`）：桌面左右栏迁移到共享
+> `PaneRailChrome`（aria-expanded / aria-controls / 折叠 hidden 面板），`<lg` 下
+> outline / source files 由 style menu switch 驱动的 inline disclosure（非抽屉）、
+> profileReader 六语文案收编。组件级契约已由
+> `src/__tests__/codesets/profile-card-reader-rails.test.tsx` 与
+> `src/__tests__/hf/pane-rail-chrome.test.tsx`（vitest）钉住；下表登记真实浏览器 smoke 需求。
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| S-PROFILE-1 | UI | 桌面左右 rail 迁 PaneRailChrome：toggle aria-expanded/aria-controls 正确，折叠后面板 hidden 且竖排标题可见，展开约 260px/320px、折叠轨约 36px | 🔜 已登记（T5-E 只登记不加 spec） |
+| S-PROFILE-2 | UI | <lg 移动端 outline inline disclosure：style menu switch 打开后内联区块出现于正文上方，heading jump 滚动与 hash 更新不退化，关闭按钮可关、switch 可重开 | 🔜 已登记 |
+| S-PROFILE-3 | UI | <lg 移动端 source files inline disclosure：loading/error/empty 三态与桌面 rail 语义一致，树节点点击仍触发源码预览 popover | 🔜 已登记 |
+| S-PROFILE-4 | UI | profileReader 文案六语（en/zh/zh-TW/ja/ko/ru）齐全：rail toggle label、disclosure 标题/说明/关闭、源码树三态无硬编码英文残留 | 🔜 已登记 |
+| S-PROFILE-5 | UI | 正文滚动容器不被 disclosure 遮挡或破坏：disclosure 收起后正文占满，滚动同步 active heading 不漂移 | 🔜 已登记 |
+
 ## 判定器（lib/validators.ts）
 
 - mermaid：`mermaid.parse()`（仓内依赖）

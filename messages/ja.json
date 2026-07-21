@@ -1875,6 +1875,24 @@
     },
     "workerPools": "Worker Pools"
   },
+  "profileReader": {
+    "outlineTitle": "アウトライン",
+    "outlineAriaLabel": "プロフィールアウトライン",
+    "noOutline": "アウトラインなし",
+    "sourceFilesTitle": "ソースファイル",
+    "sourceFilesMeta": "{count}F",
+    "expandOutline": "アウトラインを展開",
+    "collapseOutline": "アウトラインを折りたたむ",
+    "expandSourceFiles": "ソースファイルを展開",
+    "collapseSourceFiles": "ソースファイルを折りたたむ",
+    "mobileOutlineDescription": "このプロフィールのセクションに移動します。",
+    "mobileSourceDescription": "このプロフィールが参照するソースファイルを閲覧します。",
+    "sourceTreeLoading": "ソースツリーを読み込み中…",
+    "sourceTreeError": "ソースツリーの読み込みに失敗しました。",
+    "sourceTreeEmpty": "ソースツリーがありません。",
+    "closeOutline": "アウトラインを閉じる",
+    "closeSourceFiles": "ソースファイルを閉じる"
+  },
   "projectOverview": {
     "loadingAriaLabel": "コードセットの詳細を読み込んでいます。",
     "analyzeFallback": "Unable to trigger analysis. Please retry.",

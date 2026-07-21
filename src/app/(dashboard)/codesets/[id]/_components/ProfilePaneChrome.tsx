@@ -2,7 +2,7 @@
 
 import { ChevronsLeft, ChevronsRight, type LucideIcon } from 'lucide-react'
 
-import { cn } from '@/lib/utils'
+import { PaneRailChrome } from '@/components/hf/PaneRailChrome'
 
 export function ProfilePaneHeader({
     icon: Icon,
@@ -41,40 +41,33 @@ export function ProfilePaneHeader({
     )
 }
 
+/**
+ * 兼容 wrapper：折叠轨行为已统一收编到共享 `PaneRailChrome`（aria-expanded /
+ * aria-controls / 折叠态 hidden 面板），此处仅保留旧的调用签名。
+ */
 export function ProfileCollapsedRail({
     side,
     title,
     icon: Icon,
     onOpen,
+    toggleLabel,
 }: {
     side: 'left' | 'right'
     title: string
     icon: LucideIcon
     onOpen: () => void
+    toggleLabel?: string
 }) {
-    const OpenIcon = side === 'left' ? ChevronsRight : ChevronsLeft
     return (
-        <aside
-            className={cn(
-                'hidden min-h-0 bg-white lg:flex lg:flex-col lg:items-center',
-                side === 'left' ? 'border-r border-[var(--fb-border)]' : 'border-l border-[var(--fb-border)]',
-            )}
-        >
-            <div className="flex h-11 w-full items-center justify-center border-b border-[var(--fb-border)]">
-                <button
-                    type="button"
-                    onClick={onOpen}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gray-50 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300"
-                    aria-label={`Open ${title}`}
-                    title={`Open ${title}`}
-                >
-                    <OpenIcon className="h-4 w-4" strokeWidth={2.1} />
-                </button>
-            </div>
-            <div className="mt-3 flex flex-col items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--fb-text-muted)]">
-                <Icon className="h-3.5 w-3.5" strokeWidth={1.8} />
-                <span className="[writing-mode:vertical-rl]">{title}</span>
-            </div>
-        </aside>
+        <PaneRailChrome
+            side={side}
+            title={title}
+            expanded={false}
+            onToggle={() => onOpen()}
+            aria-controls={`profile-${side}-panel`}
+            toggleLabel={toggleLabel ?? `Open ${title}`}
+            toggleIcon={<Icon className="h-4 w-4" aria-hidden="true" />}
+            className="hidden bg-white lg:flex"
+        />
     )
 }
