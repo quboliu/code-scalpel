@@ -49,6 +49,8 @@ type Props = {
   allowDelete?: boolean
   /** 提供时显示上传按钮（codeset space）。 */
   onUpload?: (parentId: string | null, file: File) => Promise<void>
+  /** 上传不可用时的原因文案（T5-B）：提供时渲染禁用态按钮 + 说明，而不是把入口藏起来。 */
+  uploadDisabledReason?: string
   /** 是否显示「加入 AI 对话」入口（Space 页隐藏 AI 面板时关掉）。 */
   showReference?: boolean
 }
@@ -405,7 +407,7 @@ export default function FileTree(props: Props) {
   const rootRows = render(null, 0)
 
   return (
-    <section className="flex h-full min-h-0 w-[264px] flex-none flex-col border-r border-gray-100 dark:border-gray-800">
+    <section className="flex h-full min-h-0 w-full flex-none flex-col border-r border-gray-100 dark:border-gray-800">
       <div className="flex items-center justify-between px-3.5 pb-2.5 pt-3.5">
         <span className="flex items-center gap-2">
           <span className="text-[13px] font-semibold tracking-wide">{zh ? '资产' : 'Assets'}</span>
@@ -447,7 +449,7 @@ export default function FileTree(props: Props) {
         </div>
       </div>
 
-      {props.onUpload && (
+      {props.onUpload ? (
         <div className="px-3.5 pb-2">
           <input
             ref={uploadInputRef}
@@ -460,13 +462,30 @@ export default function FileTree(props: Props) {
             }}
           />
           <button
+            data-testid="studio-upload-button"
             onClick={() => uploadInputRef.current?.click()}
             className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 py-1.5 text-[12px] text-gray-500 hover:border-emerald-400 hover:text-emerald-600 dark:border-gray-700"
           >
             <Upload size={13} /> {zh ? '上传文件' : 'Upload file'}
           </button>
         </div>
-      )}
+      ) : props.uploadDisabledReason ? (
+        <div className="px-3.5 pb-2">
+          <button
+            type="button"
+            disabled
+            data-testid="studio-upload-button"
+            data-upload-disabled="true"
+            title={props.uploadDisabledReason}
+            className="flex w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-200 py-1.5 text-[12px] text-gray-400 dark:border-gray-800"
+          >
+            <Upload size={13} /> {zh ? '上传文件' : 'Upload file'}
+          </button>
+          <p data-testid="studio-upload-disabled-reason" className="mt-1 text-[11px] leading-snug text-gray-400">
+            {props.uploadDisabledReason}
+          </p>
+        </div>
+      ) : null}
 
       <div className={`relative px-3.5 pb-2 ${readOnly ? 'hidden' : ''}`}>
         <button

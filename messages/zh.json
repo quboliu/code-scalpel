@@ -2351,6 +2351,19 @@
     "runTemplate": "模板",
     "runUpdatedAt": "更新时间",
     "runVersion": "版本",
+    "shell": {
+      "deepLinkNotFound": "找不到链接指向的文件，可能已被移动或删除。",
+      "drawerAiTitle": "AI 助手",
+      "drawerAssetsTitle": "资产",
+      "scopePersonal": "个人",
+      "scopeProject": "项目",
+      "scopeTooltipPersonal": "个人空间：你的私人草稿区，不绑定任何项目。",
+      "scopeTooltipProject": "项目空间：当前 codeset 项目的文件区。",
+      "tabAi": "AI",
+      "tabAssets": "资产",
+      "tabCanvas": "画布",
+      "uploadDisabledPersonal": "个人空间暂不支持上传文件。"
+    },
     "status": {
       "cancelled": "已取消",
       "failed": "失败",

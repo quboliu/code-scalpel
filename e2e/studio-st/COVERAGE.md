@@ -113,6 +113,20 @@
 | N-3 | UI | 「新会话」按钮 → 聊天清空；历史面板列出旧会话（标题=首条消息截断）并可一键切回，历史文本重现 | ✅ |
 | N-4 | UI | 刷新页面后历史自动恢复（服务端为真源，SPA 缓存失效不影响） | ✅ |
 
+## S 组 · Studio 壳结构（T5-B，task 202607192147；本批仅登记，不新增 spec）
+
+> 覆盖 `src/components/studio/StudioShell.tsx` 的页面级壳结构改造：响应式三栏 ↔ 单栏、
+> 栏宽持久化、深链失效提示、hideAi 门控、上传门控。组件级契约已由
+> `src/__tests__/studio/studio-shell-responsive.test.tsx` 与
+> `src/__tests__/studio/shell-upload-gating.test.tsx`（vitest）钉住；下表登记真实浏览器 smoke 需求。
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| S-SHELL-1 | UI | <lg 窄屏：单栏画布 + 底部 tab bar（资产/画布/AI）；资产/AI 经 ResponsivePaneDrawer 出入，ESC 可关 | 🔜 已登记（T5-B 只登记不加 spec） |
+| S-SHELL-2 | UI | lg+ 桌面：三栏拖拽调宽，刷新后栏宽从 `cs:studio:shell-layout:v1` 恢复；hideAi 时读写独立 no-ai key | 🔜 已登记 |
+| S-SHELL-3 | UI | `/studio?doc=<失效 id>` 深链：树加载后 toast 提示一次且仅一次；有效深链照旧选中 | 🔜 已登记 |
+| S-SHELL-4 | UI | hideAi（Space 页）：无 AI tab/抽屉、不请求 vision capability；个人 scope 上传按钮禁用并显示说明 | 🔜 已登记 |
+
 ## 判定器（lib/validators.ts）
 
 - mermaid：`mermaid.parse()`（仓内依赖）

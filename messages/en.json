@@ -2351,6 +2351,19 @@
     "runTemplate": "Template",
     "runUpdatedAt": "Updated",
     "runVersion": "Version",
+    "shell": {
+      "deepLinkNotFound": "The linked file could not be found. It may have been moved or deleted.",
+      "drawerAiTitle": "AI assistant",
+      "drawerAssetsTitle": "Assets",
+      "scopePersonal": "Personal",
+      "scopeProject": "Project",
+      "scopeTooltipPersonal": "Personal space: your private drafts, not bound to any project.",
+      "scopeTooltipProject": "Project space: files belonging to the current codeset project.",
+      "tabAi": "AI",
+      "tabAssets": "Assets",
+      "tabCanvas": "Canvas",
+      "uploadDisabledPersonal": "Uploads aren't available in your personal space yet."
+    },
     "status": {
       "cancelled": "Cancelled",
       "failed": "Failed",
