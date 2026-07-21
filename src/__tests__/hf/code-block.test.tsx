@@ -63,4 +63,30 @@ describe('CodeBlock', () => {
         const { container } = render(<CodeBlock content="x" ariaLabel="c" className="mt-4" />)
         expect(container.firstElementChild!.className).toContain('mt-4')
     })
+
+    it('renderContent 渲染槽替换 code 内纯文本，region/tabIndex 契约不变', () => {
+        render(
+            <CodeBlock
+                content='{"a":1}'
+                ariaLabel="JSON payload"
+                language="json"
+                renderContent={(source) => <span data-testid="highlighted">{source.toUpperCase()}</span>}
+            />
+        )
+
+        const pre = screen.getByRole('region', { name: 'JSON payload' })
+        expect(pre.tabIndex).toBe(0)
+        const highlighted = pre.querySelector('[data-testid="highlighted"]')
+        expect(highlighted).not.toBeNull()
+        expect(highlighted!.textContent).toBe('{"A":1}')
+        // language 角标与 language-* 类在高亮模式下仍保留
+        expect(pre.querySelector('code')!.className).toContain('language-json')
+    })
+
+    it('不传 renderContent 时 code 内仍是原样纯文本', () => {
+        render(<CodeBlock content="plain text" ariaLabel="c" />)
+        const code = screen.getByRole('region', { name: 'c' }).querySelector('code')
+        expect(code!.textContent).toBe('plain text')
+        expect(code!.children.length).toBe(0)
+    })
 })
