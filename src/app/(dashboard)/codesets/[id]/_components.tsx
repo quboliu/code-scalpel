@@ -550,9 +550,12 @@ export function EvidenceCoveragePanel({
 export function FeedbackList({
     locale,
     feedback,
+    highlightId,
 }: {
     locale: Locale
     feedback: ArtifactFeedback[]
+    /** 可选：需要行级高亮的反馈 id；仅当列表中存在真实匹配项时该条目呈现高亮。 */
+    highlightId?: string | null
 }) {
     if (feedback.length === 0) {
         return null
@@ -560,19 +563,28 @@ export function FeedbackList({
 
     return (
         <div className="space-y-2">
-            {feedback.map((item) => (
-                <div key={item.id} className="rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge variant="outline">{item.feedback_type}</Badge>
-                            {item.rating ? <Badge variant="secondary">{`★ ${item.rating}`}</Badge> : null}
+            {feedback.map((item) => {
+                const isHighlighted = Boolean(highlightId) && item.id === highlightId
+                return (
+                    <div
+                        key={item.id}
+                        className={cn(
+                            'rounded-xl border p-4 shadow-sm transition-colors',
+                            isHighlighted ? 'border-blue-300 bg-blue-50/70 ring-1 ring-blue-200' : 'border-black/[0.07] bg-white'
+                        )}
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge variant="outline">{item.feedback_type}</Badge>
+                                {item.rating ? <Badge variant="secondary">{`★ ${item.rating}`}</Badge> : null}
+                            </div>
+                            <span className="text-xs text-neutral-500">{formatDate(item.created_at, locale)}</span>
                         </div>
-                        <span className="text-xs text-neutral-500">{formatDate(item.created_at, locale)}</span>
+                        <p className="mt-2 text-sm font-medium text-neutral-950">{item.user_display_name || item.user_id}</p>
+                        {item.comment ? <p className="mt-0.5 text-sm text-neutral-500">{item.comment}</p> : null}
                     </div>
-                    <p className="mt-2 text-sm font-medium text-neutral-950">{item.user_display_name || item.user_id}</p>
-                    {item.comment ? <p className="mt-0.5 text-sm text-neutral-500">{item.comment}</p> : null}
-                </div>
-            ))}
+                )
+            })}
         </div>
     )
 }
@@ -604,7 +616,7 @@ export function StudioTopNav({
                     <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">{title}</h1>
                     <p className="mt-1 max-w-3xl text-sm text-neutral-500">{subtitle}</p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex w-full max-w-full flex-wrap gap-1.5 sm:w-auto">
                     {badges.map((badge) => (
                         <Badge key={badge} variant="outline" className="border-black/[0.08] bg-white">
                             {badge}
