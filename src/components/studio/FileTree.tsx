@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type DragEvent, type JSX, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type JSX, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import {
   Folder,
   FolderOpen,
@@ -84,7 +84,7 @@ function spaceKindIcon(kind: string | undefined) {
 
 export default function FileTree(props: Props) {
   const { nodes, readOnly = false, allowDelete = true, showReference = true } = props
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const zh = locale === 'zh'
   const uploadInputRef = useRef<HTMLInputElement | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -96,6 +96,9 @@ export default function FileTree(props: Props) {
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<TreeContextMenu | null>(null)
+  // —— 树 a11y（T5-C #6）：roving tabindex 的当前行 + 树容器 ref。
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const treeRef = useRef<HTMLDivElement | null>(null)
 
   const query = q.trim().toLowerCase()
   const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes])
@@ -124,6 +127,31 @@ export default function FileTree(props: Props) {
       .sort((a, b) => pathForNode(nodes, a.id).join(' / ').localeCompare(pathForNode(nodes, b.id).join(' / ')))
   }, [contextNode, nodes])
 
+  // —— 扁平化可见行（T5-C #6）：渲染与键盘导航共用同一份真源，避免两套可见性逻辑分叉。
+  // 搜索态按可见结果工作；空文件夹占位行不是 treeitem，不参与导航。
+  const flatRows = useMemo(() => {
+    const out: ({ node: StudioNode; depth: number; open: boolean } | { emptyFor: string; depth: number })[] = []
+    const visit = (pid: string | null, depth: number) => {
+      for (const node of childrenOf(nodes, pid)) {
+        if (visibleIds && !visibleIds.has(node.id)) continue
+        const isFolder = node.kind === 'folder'
+        const open = expanded.has(node.id) || (!!query && !!visibleIds?.has(node.id))
+        out.push({ node, depth, open })
+        if (!isFolder || !open) continue
+        const before = out.length
+        visit(node.id, depth + 1)
+        if (out.length === before && !query) out.push({ emptyFor: node.id, depth: depth + 1 })
+      }
+    }
+    visit(null, 0)
+    return out
+  }, [nodes, visibleIds, expanded, query])
+
+  const navRows = useMemo(
+    () => flatRows.filter((row): row is { node: StudioNode; depth: number; open: boolean } => 'node' in row),
+    [flatRows],
+  )
+
   useEffect(() => {
     const closeContextMenu = () => setContextMenu(null)
     const onKey = (event: KeyboardEvent) => {
@@ -144,6 +172,90 @@ export default function FileTree(props: Props) {
       else n.add(id)
       return n
     })
+
+  // roving tabindex：整棵树只有 activeId 行 tabIndex=0。activeId 失效（删除/搜索过滤）
+  // 时回落到当前选中文件，其次第一行。
+  useEffect(() => {
+    const ids = navRows.map((row) => row.node.id)
+    if (activeId && ids.includes(activeId)) return
+    setActiveId(props.selectedId && ids.includes(props.selectedId) ? props.selectedId : ids[0] ?? null)
+  }, [navRows, activeId, props.selectedId])
+
+  function focusTreeRow(id: string) {
+    setActiveId(id)
+    const el = Array.from(treeRef.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? []).find(
+      (item) => item.dataset.nodeId === id,
+    )
+    el?.focus()
+  }
+
+  // 树键盘导航（WAI-ARIA treeview）：↑/↓ 移动，→ 展开或进第一个子节点，← 收起或回父节点，
+  // Home/End 跳首尾，Enter/Space 选中文件或切换目录展开。
+  function onTreeKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement
+    // inline rename input、删除确认按钮、context menu 内部交互不被树快捷键劫持：
+    // 只有焦点在 treeitem 行本体上时树键才生效。
+    if (target.closest('input, textarea, select, button, [contenteditable="true"]')) return
+    if (navRows.length === 0) return
+    const ids = navRows.map((row) => row.node.id)
+    const fromId = target.dataset?.nodeId && ids.includes(target.dataset.nodeId) ? target.dataset.nodeId : activeId
+    const index = fromId ? ids.indexOf(fromId) : -1
+    const row = index >= 0 ? navRows[index] : null
+
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault()
+        focusTreeRow(ids[Math.min(index + 1, ids.length - 1)])
+        break
+      case 'ArrowUp':
+        event.preventDefault()
+        focusTreeRow(ids[Math.max(index - 1, 0)])
+        break
+      case 'Home':
+        event.preventDefault()
+        focusTreeRow(ids[0])
+        break
+      case 'End':
+        event.preventDefault()
+        focusTreeRow(ids[ids.length - 1])
+        break
+      case 'ArrowRight': {
+        if (!row) break
+        event.preventDefault()
+        if (row.node.kind === 'folder') {
+          if (!row.open) {
+            setExpanded((cur) => new Set(cur).add(row.node.id))
+          } else {
+            const child = navRows[index + 1]
+            if (child && child.node.parentId === row.node.id) focusTreeRow(child.node.id)
+          }
+        }
+        break
+      }
+      case 'ArrowLeft': {
+        if (!row) break
+        event.preventDefault()
+        if (row.node.kind === 'folder' && row.open) {
+          setExpanded((cur) => {
+            const next = new Set(cur)
+            next.delete(row.node.id)
+            return next
+          })
+        } else if (row.node.parentId && ids.includes(row.node.parentId)) {
+          focusTreeRow(row.node.parentId)
+        }
+        break
+      }
+      case 'Enter':
+      case ' ': {
+        if (!row) break
+        event.preventDefault()
+        if (row.node.kind === 'folder') toggle(row.node.id)
+        else props.onSelect(row.node.id)
+        break
+      }
+    }
+  }
 
   function startEdit(node: StudioNode) {
     setConfirmDeleteId(null)
@@ -196,12 +308,8 @@ export default function FileTree(props: Props) {
     setDropTargetId(null)
   }
 
-  const render = (pid: string | null, depth: number): JSX.Element[] =>
-    childrenOf(nodes, pid)
-      .filter((node) => !visibleIds || visibleIds.has(node.id))
-      .flatMap((node) => {
+  const renderRow = (node: StudioNode, depth: number, open: boolean): JSX.Element => {
       const isFolder = node.kind === 'folder'
-      const open = expanded.has(node.id) || (!!query && !!visibleIds?.has(node.id))
       const sel = node.id === props.selectedId
       const editing = node.id === editingId
       const confirming = node.id === confirmDeleteId
@@ -210,6 +318,12 @@ export default function FileTree(props: Props) {
       const row = (
         <div
           key={node.id}
+          role="treeitem"
+          aria-level={depth + 1}
+          aria-selected={sel}
+          aria-expanded={isFolder ? open : undefined}
+          tabIndex={node.id === activeId ? 0 : -1}
+          onFocus={() => setActiveId(node.id)}
           data-testid="studio-tree-node"
           data-node-id={node.id}
           data-node-kind={node.kind}
@@ -387,24 +501,22 @@ export default function FileTree(props: Props) {
           )}
         </div>
       )
-      if (!isFolder || !open) return [row]
+      return row
+  }
 
-      const childRows = render(node.id, depth + 1)
-      if (childRows.length > 0 || query) return [row, ...childRows]
-
-      return [
-        row,
-        <div
-          key={`${node.id}-empty`}
-          className="py-1 pr-1.5 text-[12px] text-gray-400"
-          style={{ paddingLeft: 8 + (depth + 1) * 14 }}
-        >
-          {zh ? '空文件夹' : 'Empty folder'}
-        </div>,
-      ]
-    })
-
-  const rootRows = render(null, 0)
+  const rootRows = flatRows.map((flatRow) =>
+    'emptyFor' in flatRow ? (
+      <div
+        key={`${flatRow.emptyFor}-empty`}
+        className="py-1 pr-1.5 text-[12px] text-gray-400"
+        style={{ paddingLeft: 8 + flatRow.depth * 14 }}
+      >
+        {zh ? '空文件夹' : 'Empty folder'}
+      </div>
+    ) : (
+      renderRow(flatRow.node, flatRow.depth, flatRow.open)
+    ),
+  )
 
   return (
     <section className="flex h-full min-h-0 w-full flex-none flex-col border-r border-gray-100 dark:border-gray-800">
@@ -416,8 +528,11 @@ export default function FileTree(props: Props) {
         {props.onCollapse && (
           <button
             onClick={props.onCollapse}
+            aria-expanded={true}
+            aria-controls="studio-assets-pane"
+            aria-label={t('studio.shell.collapseAssets')}
             className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-            title={zh ? '折叠资产栏' : 'Collapse assets'}
+            title={t('studio.shell.collapseAssets')}
           >
             <ChevronsLeft size={14} />
           </button>
@@ -517,6 +632,10 @@ export default function FileTree(props: Props) {
       </div>
 
       <div
+        ref={treeRef}
+        role="tree"
+        aria-label={t('studio.fileTree.treeLabel')}
+        onKeyDown={onTreeKeyDown}
         className={`no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2 transition-colors ${
           dropTargetId === ROOT_DROP_TARGET ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
         }`}

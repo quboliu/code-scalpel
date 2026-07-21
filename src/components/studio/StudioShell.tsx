@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ChevronsLeft, ChevronsRight, FolderTree, MessageSquare, PenSquare } from 'lucide-react'
+import { CircleHelp, FolderTree, MessageSquare, PenSquare, X } from 'lucide-react'
+import * as Dialog from '@radix-ui/react-dialog'
 import { Group, Panel, Separator, type Layout, type PanelImperativeHandle } from 'react-resizable-panels'
 import { toast } from 'sonner'
 
@@ -23,6 +24,8 @@ import {
 } from '@/lib/studio/sourceSelection'
 import { useI18n } from '@/lib/i18n'
 import { ResponsivePaneDrawer } from '@/components/hf/ResponsivePaneDrawer'
+import { PaneRailChrome } from '@/components/hf/PaneRailChrome'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import FileTree from './FileTree'
 import CanvasPane from './CanvasPane'
 import AiPanel, { type ChatReference } from './AiPanel'
@@ -114,7 +117,7 @@ export default function StudioShell({
 }: StudioShellProps = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { locale, t } = useI18n()
+  const { locale, t, list } = useI18n()
   const zh = locale === 'zh'
 
   const [scope, setScope] = useState<StudioScope>(() => {
@@ -138,6 +141,7 @@ export default function StudioShell({
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [visionCapability, setVisionCapability] = useState<StudioVisionCapability>({ available: false })
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [aiBusy, setAiBusy] = useState(false)
   const [assetsCollapsed, setAssetsCollapsed] = useState(false)
   const [aiCollapsed, setAiCollapsed] = useState(false)
@@ -484,6 +488,20 @@ export default function StudioShell({
     return () => window.removeEventListener('keydown', onKey)
   }, [selectedLeaf, addReference, addSelectionReference, hideAi])
 
+  // `?` 帮助浮层（T5-C #7）：输入框 / contenteditable / CodeMirror（.cm-content）里打 `?`
+  // 是正常输入，绝不拦截；只有焦点在这些输入面之外时才开关帮助。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '?' || e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"], .cm-content')) return
+      e.preventDefault()
+      setHelpOpen((o) => !o)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const onCreateDraft = useCallback(
     async (parentId: string | null, type: FileType) => {
       const def = type === 'markdown' ? (zh ? '未命名文档' : 'Untitled document') : zh ? `未命名 ${type}` : `Untitled ${type}`
@@ -596,6 +614,9 @@ export default function StudioShell({
       loading={loading}
       selectedId={selectedId}
       onSelect={(id) => {
+        // aiBusy 切文件（T5-C #8）：轻提示但绝不锁死——D-1 机制（node 变化 abort
+        // in-flight 流并清 busy）原样保留，这里只补可见性。
+        if (aiBusy && id !== selectedId) toast.info(t('studio.shell.aiBusySwitchNotice'))
         setSelectedId(id)
         // 窄屏：在资产抽屉里选中文件后立即回到画布。
         if (narrowViewport) setMobilePane(null)
@@ -616,69 +637,141 @@ export default function StudioShell({
     />
   )
   const canvas = (
-    <CanvasPane
-      node={selectedLeaf}
-      value={content}
-      commitMeta={contentMeta}
-      onChange={onContentChange}
-      annotations={annForNode}
-      onCommitAnnotation={addAnnotation}
-      annotationsProcessing={aiBusy}
-      saveState={saveState}
-      onSaveNow={saveNow}
-      onReloadContent={reloadContent}
-      onVisualExporterChange={setVisualExporter}
-      readOnly={readOnly}
-      onRequestEdit={onRequestEdit ? requestEdit : undefined}
-      onAddSelectionReference={showAi ? addSelectionReference : undefined}
-      onSelectionProviderChange={showAi ? setSelectionProvider : undefined}
-      onCreateDraft={readOnly ? undefined : onCreateDraft}
-    />
+    // G5 视图级 ErrorBoundary：canvas 崩溃不带垮 FileTree/AI 区；resetKeys 含
+    // scope + 当前文件，切文件/切空间后自动恢复。写路径（commit/persistContent）
+    // 在壳层，不在边界内，数据写入错误不被捕获吞掉。
+    <ErrorBoundary resetKeys={[currentScopeKey, leafId]} testId="studio-canvas-error" className="h-full min-h-0 flex-1">
+      <CanvasPane
+        node={selectedLeaf}
+        value={content}
+        commitMeta={contentMeta}
+        onChange={onContentChange}
+        annotations={annForNode}
+        onCommitAnnotation={addAnnotation}
+        annotationsProcessing={aiBusy}
+        saveState={saveState}
+        onSaveNow={saveNow}
+        onReloadContent={reloadContent}
+        onVisualExporterChange={setVisualExporter}
+        readOnly={readOnly}
+        onRequestEdit={onRequestEdit ? requestEdit : undefined}
+        onAddSelectionReference={showAi ? addSelectionReference : undefined}
+        onSelectionProviderChange={showAi ? setSelectionProvider : undefined}
+        onCreateDraft={readOnly ? undefined : onCreateDraft}
+      />
+    </ErrorBoundary>
   )
   const aiPanel = showAi ? (
-    // AiPanel 内部定宽 w-[360px]（本批只读不可改）：用后代选择器把它拉成撑满面板。
-    <div className="h-full min-h-0 overflow-hidden [&>section]:w-full [&>section]:min-w-0">
-      <AiPanel
-        node={selectedLeaf}
-        annotations={annForNode}
-        onRemoveAnnotation={removeAnnotation}
-        references={references}
-        onRemoveReference={removeReference}
-        source={content}
-        onClearAnnotations={clearAnnotations}
-        onApplyEdit={applyEdit}
-        onSpawnDiagram={spawnDiagram}
-        onStreamSource={onStreamSource}
-        onFlushSave={flushSave}
-        visionAvailable={visionCapability.available}
-        exportAnnotatedImage={exportAnnotatedImage}
-        onBusyChange={setAiBusy}
-        onCollapse={narrowViewport ? undefined : collapseAi}
-      />
-    </div>
+    // G5：AI 区崩溃同样局部化（Canvas/FileTree 仍在）。
+    <ErrorBoundary resetKeys={[currentScopeKey, leafId]} testId="studio-ai-error" className="h-full">
+      {/* AiPanel 内部定宽 w-[360px]（本批只读不可改）：用后代选择器把它拉成撑满面板。 */}
+      <div id="studio-ai-pane" className="h-full min-h-0 overflow-hidden [&>section]:w-full [&>section]:min-w-0">
+        <AiPanel
+          node={selectedLeaf}
+          annotations={annForNode}
+          onRemoveAnnotation={removeAnnotation}
+          references={references}
+          onRemoveReference={removeReference}
+          source={content}
+          onClearAnnotations={clearAnnotations}
+          onApplyEdit={applyEdit}
+          onSpawnDiagram={spawnDiagram}
+          onStreamSource={onStreamSource}
+          onFlushSave={flushSave}
+          visionAvailable={visionCapability.available}
+          exportAnnotatedImage={exportAnnotatedImage}
+          onBusyChange={setAiBusy}
+          onCollapse={narrowViewport ? undefined : collapseAi}
+        />
+      </div>
+    </ErrorBoundary>
   ) : null
 
+  // 折叠轨迁共享件 PaneRailChrome（T5-C #3）：只用于 collapsed rail——完整包裹会在
+  // 展开态叠出第二个面板头（FileTree/AiPanel 各自已有 header），详见 T5-C 报告。
   const assetsRail = (
-    <section className="flex h-full min-h-0 flex-col items-center border-r border-gray-100 py-3 dark:border-gray-800">
-      <button
-        onClick={expandAssets}
-        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-        title={zh ? '展开资产栏' : 'Expand assets'}
-      >
-        <ChevronsRight size={16} />
-      </button>
-    </section>
+    <PaneRailChrome
+      side="left"
+      title={t('studio.shell.drawerAssetsTitle')}
+      expanded={false}
+      onToggle={() => expandAssets()}
+      aria-controls="studio-assets-pane"
+      toggleLabel={t('studio.shell.expandAssets')}
+    />
   )
   const aiRail = (
-    <section className="flex h-full min-h-0 flex-col items-center border-l border-gray-100 py-3 dark:border-gray-800">
+    <PaneRailChrome
+      side="right"
+      title={t('studio.shell.drawerAiTitle')}
+      expanded={false}
+      onToggle={() => expandAi()}
+      aria-controls="studio-ai-pane"
+      toggleLabel={t('studio.shell.expandAi')}
+    />
+  )
+  // 展开态面板容器携带与折叠轨 aria-controls 对应的稳定 id（两种状态互斥渲染，id 不重复）。
+  const assetsPane = (
+    <div id="studio-assets-pane" className="h-full min-h-0 w-full">
+      {fileTree}
+    </div>
+  )
+
+  // `?` 帮助浮层（T5-C #7）：可点击按钮（aria-keyshortcuts）+ Radix Dialog
+  // （role/标题/关闭按钮/ESC 关闭均由 Dialog 语义承担），文案走 messages。
+  const helpUi = (
+    <>
       <button
-        onClick={expandAi}
-        className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-        title={zh ? '展开 AI 助手' : 'Expand AI assistant'}
+        type="button"
+        data-testid="studio-help-button"
+        aria-keyshortcuts="?"
+        aria-label={t('studio.help.title')}
+        title={t('studio.help.title')}
+        onClick={() => setHelpOpen(true)}
+        className="fixed bottom-4 right-4 z-40 flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-md hover:text-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:text-blue-400"
       >
-        <ChevronsLeft size={16} />
+        <CircleHelp size={17} />
       </button>
-    </section>
+      <Dialog.Root open={helpOpen} onOpenChange={setHelpOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px]" />
+          <Dialog.Content
+            aria-describedby={undefined}
+            className="fixed left-1/2 top-[16%] z-50 w-[min(520px,92vw)] -translate-x-1/2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+              <Dialog.Title className="text-[14px] font-semibold">{t('studio.help.title')}</Dialog.Title>
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  aria-label={t('studio.help.close')}
+                  className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                >
+                  <X size={15} />
+                </button>
+              </Dialog.Close>
+            </div>
+            <div className="max-h-[60vh] overflow-y-auto px-4 py-3">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                {t('studio.help.sectionShortcuts')}
+              </h3>
+              <ul className="mt-1.5 space-y-1 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
+                {list('studio.help.shortcuts').map((item) => (
+                  <li key={item}>· {item}</li>
+                ))}
+              </ul>
+              <h3 className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                {t('studio.help.sectionAi')}
+              </h3>
+              <ul className="mt-1.5 space-y-1 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
+                {list('studio.help.ai').map((item) => (
+                  <li key={item}>· {item}</li>
+                ))}
+              </ul>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
   )
 
   // —— 窄屏（<lg）：单栏画布 + 底部 tab bar；资产/AI 走 T5-A ResponsivePaneDrawer。
@@ -758,6 +851,7 @@ export default function StudioShell({
           </ResponsivePaneDrawer>
         )}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
+        {helpUi}
       </div>
     )
   }
@@ -774,7 +868,7 @@ export default function StudioShell({
         className="flex min-h-0 flex-1 overflow-hidden"
       >
         <div className={`min-h-0 flex-none overflow-hidden ${assetsCollapsed ? 'w-9' : 'w-[264px]'}`}>
-          {assetsCollapsed ? assetsRail : fileTree}
+          {assetsCollapsed ? assetsRail : assetsPane}
         </div>
         {canvas}
         {showAi && (
@@ -783,6 +877,7 @@ export default function StudioShell({
           </div>
         )}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
+        {helpUi}
       </div>
     )
   }
@@ -810,7 +905,7 @@ export default function StudioShell({
           minSize="200px"
           className="min-h-0 overflow-hidden"
         >
-          {assetsCollapsed ? assetsRail : fileTree}
+          {assetsCollapsed ? assetsRail : assetsPane}
         </Panel>
         <Separator
           id="studio-separator-assets"
@@ -840,6 +935,7 @@ export default function StudioShell({
         )}
       </Group>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
+      {helpUi}
     </div>
   )
 }

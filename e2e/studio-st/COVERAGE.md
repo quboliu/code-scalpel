@@ -127,6 +127,22 @@
 | S-SHELL-3 | UI | `/studio?doc=<失效 id>` 深链：树加载后 toast 提示一次且仅一次；有效深链照旧选中 | 🔜 已登记 |
 | S-SHELL-4 | UI | hideAi（Space 页）：无 AI tab/抽屉、不请求 vision capability；个人 scope 上传按钮禁用并显示说明 | 🔜 已登记 |
 
+### S 组 · Studio 内容件（T5-C，同批次登记）
+
+> 覆盖 `CanvasPane` 模式 tab 语义、`FileTree` 树 a11y、`?` 帮助浮层、aiBusy 可见性、
+> 视图级 ErrorBoundary。组件级契约已由
+> `src/__tests__/studio/canvas-pane-mode-tabs.test.tsx`、
+> `src/__tests__/studio/studio-file-tree-a11y.test.tsx`、
+> `src/__tests__/studio/studio-shell-help-busy.test.tsx`（vitest）钉住；下表登记真实浏览器 smoke 需求。
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| S-CONTENT-1 | UI | CanvasPane 模式 tab：tablist/tab/tabpanel ARIA、←/→ 循环、Home/End、markdown/DSL/visual/csv 四族；空态 CTA + 快捷键卡 | 🔜 已登记（T5-C 只登记不加 spec） |
+| S-CONTENT-2 | UI | FileTree 树语义：tree/treeitem/roving tabindex、方向键导航、Enter/Space 选中与展开、inline rename 不被劫持 | 🔜 已登记（T5-C 只登记不加 spec） |
+| S-CONTENT-3 | UI | `?` 帮助浮层：快捷键/按钮打开、input 内不拦截、ESC 关闭、aria-keyshortcuts | 🔜 已登记（T5-C 只登记不加 spec） |
+| S-CONTENT-4 | UI | aiBusy：画布角标可见；busy 切文件轻提示但仍立即切换（D-1 abort 机制不变） | 🔜 已登记（T5-C 只登记不加 spec） |
+| S-CONTENT-5 | UI | Canvas/AiPanel 视图级 ErrorBoundary：单侧崩溃另一侧仍在，切文件（resetKeys）后恢复 | 🔜 已登记（T5-C 只登记不加 spec） |
+
 ## 判定器（lib/validators.ts）
 
 - mermaid：`mermaid.parse()`（仓内依赖）
