@@ -23,6 +23,7 @@ vi.mock('@/lib/api', () => ({
 
 vi.mock('next/navigation', () => ({
     useParams: () => ({ id: 'project-1', artifactId: 'artifact-1' }),
+    useRouter: () => ({ push: vi.fn() }),
 }))
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
