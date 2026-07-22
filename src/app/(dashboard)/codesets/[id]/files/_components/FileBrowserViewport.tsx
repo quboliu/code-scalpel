@@ -41,6 +41,9 @@ interface FileBrowserViewportProps {
     contentData: FileBrowserPageState['contentData']
     targetLine: number | null
     targetColumn: number | null
+    /** T7-I #6：待恢复的现场与滚动/锚点上报，透传给 CodeMirrorViewer（sceneKey 用 activeTabId）。 */
+    restoreScene?: { key: string; scrollTop: number; anchor: number | null } | null
+    onSceneChange?: (scene: { scrollTop: number; anchor: number | null }) => void
     declarationsData: FileBrowserPageState['declarationsData']
     onCursorChange: (line: number, col: number) => void
     onSelectionChange: (selection: CodeSelectionRange | null) => void
@@ -83,6 +86,8 @@ export function FileBrowserViewport({
     contentData,
     targetLine,
     targetColumn,
+    restoreScene,
+    onSceneChange,
     declarationsData,
     onCursorChange,
     onSelectionChange,
@@ -181,6 +186,9 @@ export function FileBrowserViewport({
                             locale={locale}
                             projectId={projectId}
                             declarations={declarationsData || undefined}
+                            sceneKey={activeTabId}
+                            restoreScene={restoreScene}
+                            onSceneChange={onSceneChange}
                             onCursorChange={onCursorChange}
                             onSelectionChange={onSelectionChange}
                             onGoToDefinition={onGoToDefinition}

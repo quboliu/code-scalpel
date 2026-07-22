@@ -10,6 +10,13 @@ import {
     type LayoutStorage,
 } from 'react-resizable-panels'
 import { CodesetRightRail } from '@/components/codeset-workspace/CodesetRightRail'
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog'
 
 import {
     CommandPalette,
@@ -29,6 +36,21 @@ const FILES_SIDEBAR_MIN_PX = 200
 const FILES_SIDEBAR_MAX_PX = 420
 const FILES_SIDEBAR_DEFAULT_PX = 260
 const FILES_PAGE_LAYOUT_GROUP_ID = 'cs:files:page-layout:v1'
+
+/** T7-I `?` 帮助 dialog 的快捷键清单：[键位, 中文, English]。
+    六语 key 待统一收编（见 requests/lane-c-i18n.md），此处延续本页 locale 二元文案模式。
+    （模块私有：page.tsx 不可导出普通常量。） */
+const FILES_HELP_SHORTCUTS: ReadonlyArray<readonly [string, string, string]> = [
+    ['Ctrl/Cmd+Shift+P', '命令面板', 'Command Palette'],
+    ['Ctrl/Cmd+P', '快速打开文件', 'Quick Open'],
+    ['Ctrl/Cmd+B', '切换侧栏', 'Toggle Sidebar'],
+    ['Ctrl/Cmd+W', '关闭当前标签', 'Close Active Tab'],
+    ['Ctrl/Cmd+Tab', '切换标签', 'Switch Tabs'],
+    ['↑ ↓ ← → · Home · End', '文件树导航', 'File Tree Navigation'],
+    ['Enter · Space', '打开文件 / 展开目录', 'Open File / Toggle Folder'],
+    ['?', '打开本帮助', 'Open This Help'],
+    ['Esc', '关闭浮层', 'Close Overlays'],
+]
 
 /**
  * T7-H：仅在文件浏览器页根把 --fb-* 中性色映射到现有 shadcn token（暗主题随之继承）；
@@ -100,6 +122,8 @@ export default function FileBrowserPage() {
         clearReferences,
         expanded, filter, setFilter, graphFilterOn, setGraphFilterOn,
         rightRail, setRightRail, codeSelection, setCodeSelection,
+        helpOpen, setHelpOpen,
+        activeTabScene, handleSceneChange,
         selectedPath, targetLine, targetColumn,
         treeData, treeLoading, treeError, treeRefetch,
         contentData, contentLoading, contentError, contentRefetch,
@@ -204,6 +228,8 @@ export default function FileBrowserPage() {
             contentData={contentData}
             targetLine={targetLine}
             targetColumn={targetColumn}
+            restoreScene={activeTabScene}
+            onSceneChange={handleSceneChange}
             declarationsData={declarationsData}
             onCursorChange={handleCursorChange}
             onSelectionChange={setCodeSelection}
@@ -310,6 +336,29 @@ export default function FileBrowserPage() {
                 onClose={() => setQuickOpenOpen(false)}
                 onSelectFile={handleQuickOpenSelect}
             />
+
+            {/* T7-I `?` 快捷键帮助：焦点圈定/关闭按钮/Esc 由 radix Dialog 提供；
+                Esc 不泄漏给沉浸模式由 useFileBrowserPage 的捕获阶段守卫保证。 */}
+            <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{locale === 'zh' ? '键盘快捷键' : 'Keyboard Shortcuts'}</DialogTitle>
+                        <DialogDescription>
+                            {locale === 'zh' ? '本页可用的键盘快捷键。' : 'Shortcuts available on this page.'}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <ul className="space-y-1.5">
+                        {FILES_HELP_SHORTCUTS.map(([keys, zh, en]) => (
+                            <li key={keys} className="flex items-center justify-between gap-4 text-[13px]">
+                                <span className="text-muted-foreground">{locale === 'zh' ? zh : en}</span>
+                                <kbd className="shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                                    {keys}
+                                </kbd>
+                            </li>
+                        ))}
+                    </ul>
+                </DialogContent>
+            </Dialog>
         </div>
     )
 }

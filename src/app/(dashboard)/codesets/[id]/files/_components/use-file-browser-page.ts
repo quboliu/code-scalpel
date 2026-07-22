@@ -63,6 +63,7 @@ export function useFileBrowserPage() {
     const [graphFilterOn, setGraphFilterOn] = useState(false)
     const [rightRail, setRightRail] = useState<'annotations' | null>(null)
     const [codeSelection, setCodeSelection] = useState<CodeSelectionRange | null>(null)
+    const [helpOpen, setHelpOpen] = useState(false)
 
     const selectedPath = searchParams.get('path')
     const modeParam = searchParams.get('mode')
@@ -220,6 +221,32 @@ export function useFileBrowserPage() {
             openTab(selectedPath, name, true)
         }
     }, [selectedPath, openTab])
+
+    // ─── T7-I #6 标签现场保持 ────────────────────────────────────────
+    // 每个 tab id 的代码现场（滚动位置 + 选择锚点），仅存本页面 session 内存。
+    // tab id 即文件路径（见 store 的 pathToId），重排/预览转固定不改变 id，
+    // 同名不同路径的文件不会共享条目，因此不会串台。
+    const tabScenesRef = useRef(new Map<string, { scrollTop: number; anchor: number | null }>())
+    const [activeTabScene, setActiveTabScene] = useState<{ key: string; scrollTop: number; anchor: number | null } | null>(null)
+
+    const handleSceneChange = useCallback((scene: { scrollTop: number; anchor: number | null }) => {
+        const id = activeTabIdRef.current
+        if (id) tabScenesRef.current.set(id, scene)
+    }, [])
+
+    // tab 切换时取出该 tab 的现场交给 viewer 恢复；无记录的新 tab 回顶部。
+    useEffect(() => {
+        if (!activeTabId) {
+            setActiveTabScene(null)
+            return
+        }
+        const saved = tabScenesRef.current.get(activeTabId)
+        setActiveTabScene({
+            key: activeTabId,
+            scrollTop: saved?.scrollTop ?? 0,
+            anchor: saved?.anchor ?? null,
+        })
+    }, [activeTabId])
 
     // ─── Callbacks ──────────────────────────────────────────────────
 
@@ -431,6 +458,14 @@ export function useFileBrowserPage() {
                 }
                 return
             }
+            // ? — 快捷键帮助（焦点在文本入口/CodeMirror 时不劫持）
+            if (e.key === '?' && !ctrl && !e.altKey) {
+                const target = e.target as HTMLElement | null
+                if (target?.closest?.('input, textarea, select, [contenteditable="true"], .cm-editor')) return
+                e.preventDefault()
+                setHelpOpen(true)
+                return
+            }
             // Escape — close palette
             if (e.key === 'Escape') {
                 if (commandPaletteOpen) setCommandPaletteOpen(false)
@@ -442,6 +477,19 @@ export function useFileBrowserPage() {
         window.addEventListener('keydown', handler)
         return () => window.removeEventListener('keydown', handler)
     }, [activeTabId, tabs, commandPaletteOpen, quickOpenOpen, handleTabClose, handleTabActivate, toggleSidebar, setCommandPaletteOpen, setQuickOpenOpen])
+
+    // T7-I：帮助 dialog 打开期间，Esc 在捕获阶段就地关闭并阻断传播——
+    // 不泄漏给沉浸模式等外层快捷键（与 T7-H 捕获守卫同策略、互不干扰）。
+    useEffect(() => {
+        if (!helpOpen) return
+        const handler = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return
+            e.stopImmediatePropagation()
+            setHelpOpen(false)
+        }
+        window.addEventListener('keydown', handler, true)
+        return () => window.removeEventListener('keydown', handler, true)
+    }, [helpOpen])
 
     // ─── Command palette commands ───────────────────────────────────
 
@@ -518,6 +566,10 @@ export function useFileBrowserPage() {
         // local ui state
         expanded, filter, setFilter, graphFilterOn, setGraphFilterOn,
         rightRail, setRightRail, codeSelection, setCodeSelection,
+        helpOpen, setHelpOpen,
+
+        // T7-I #6 标签现场
+        activeTabScene, handleSceneChange,
 
         // url-derived
         selectedPath, targetLine, targetColumn,
