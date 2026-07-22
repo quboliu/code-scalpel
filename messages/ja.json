@@ -2305,8 +2305,10 @@
     "email": "Email address",
     "emailPlaceholder": "you@company.com",
     "error": {
+      "displayNameLength": "表示名は2文字以上で入力してください",
       "fallback": "Unable to create account. Please retry.",
       "passwordLength": "Password must be at least 8 characters",
+      "passwordMatch": "パスワードが一致しています",
       "passwordMismatch": "Passwords do not match"
     },
     "haveAccount": "Already have an account?",

@@ -496,8 +496,9 @@
     border-color: rgb(20 28 46 / 1);
     background-color: rgb(3 7 18 / 1);
   }
+  /* 收敛为 semantic token（亮/暗随主题变量自动切换），补齐 focus-visible / disabled / aria-invalid */
   .form-input {
-    @apply block w-full rounded-md border-2 border-gray-200 bg-white px-3 py-2.5 text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-200/50 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100;
+    @apply block w-full rounded-md border-2 border-input bg-background px-3 py-2.5 text-foreground shadow-sm transition placeholder:text-muted-foreground focus:border-ring/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-destructive/70;
   }
 
   .tag {
@@ -529,11 +530,11 @@
   }
   /* 主 CTA：黑实底（设计语言「黑只上组件」），.btn 保持幽灵/次级 */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-gray-950 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-gray-800 active:bg-black disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-gray-950 dark:hover:bg-gray-200;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90 active:bg-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60;
   }
   /* 原生 select 统一重皮：药丸（列表工具栏）与块级（表单）两个变体，行为保持原生 */
   .cs-select {
-    @apply h-9 cursor-pointer appearance-none rounded-full border border-gray-200 bg-white pl-3 pr-8 text-sm text-gray-700 transition hover:border-gray-300 focus:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-200/70 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200;
+    @apply h-9 cursor-pointer appearance-none rounded-full border border-input bg-background pl-3 pr-8 text-sm text-foreground transition hover:border-foreground/30 focus:border-ring/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-position: right 0.65rem center;
     background-repeat: no-repeat;

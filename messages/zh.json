@@ -2487,8 +2487,10 @@
     "email": "邮箱地址",
     "emailPlaceholder": "you@company.com",
     "error": {
+      "displayNameLength": "昵称至少需要 2 个字符",
       "fallback": "创建账号失败，请重试。",
       "passwordLength": "密码长度至少为 8 个字符",
+      "passwordMatch": "两次输入的密码一致",
       "passwordMismatch": "两次输入的密码不一致"
     },
     "haveAccount": "已经有账号？",

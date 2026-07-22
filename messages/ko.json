@@ -2305,8 +2305,10 @@
     "email": "Email address",
     "emailPlaceholder": "you@company.com",
     "error": {
+      "displayNameLength": "표시 이름은 2자 이상이어야 합니다",
       "fallback": "Unable to create account. Please retry.",
       "passwordLength": "Password must be at least 8 characters",
+      "passwordMatch": "비밀번호가 일치합니다",
       "passwordMismatch": "Passwords do not match"
     },
     "haveAccount": "Already have an account?",

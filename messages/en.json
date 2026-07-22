@@ -2487,8 +2487,10 @@
     "email": "Email address",
     "emailPlaceholder": "you@company.com",
     "error": {
+      "displayNameLength": "Display name must be at least 2 characters",
       "fallback": "Unable to create account. Please retry.",
       "passwordLength": "Password must be at least 8 characters",
+      "passwordMatch": "Passwords match",
       "passwordMismatch": "Passwords do not match"
     },
     "haveAccount": "Already have an account?",
