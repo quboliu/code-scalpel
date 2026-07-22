@@ -20,6 +20,7 @@ import {
 } from '@xyflow/react'
 
 import styles from '../cards.module.css'
+import { useReducedMotion } from '@/lib/use-reduced-motion'
 import {
     applyCardsKnowledgeSelection,
     type CardsKnowledgeEdge,
@@ -110,6 +111,9 @@ function CardsKnowledgeGraphCanvasInner({
     ariaLabel = 'Cards knowledge graph',
 }: CardsKnowledgeGraphCanvasProps) {
     const positionedNodes = useMemo(() => ensurePositionedNodes(nodes, edges, width, height), [edges, height, nodes, width])
+    // #9：reduced-motion 下 Knowledge 选中居中即时完成，且 React Flow animated
+    // edge 全部关闭；运行时切换经 memo 依赖立即反映到后续渲染。
+    const reducedMotion = useReducedMotion()
     const normalizedSearchHitIds = useMemo(() => searchHitIds ?? new Set<string>(), [searchHitIds])
     const normalizedPathNodeIds = useMemo(() => pathNodeIds ?? new Set<string>(), [pathNodeIds])
     const normalizedPathEdgeIds = useMemo(() => pathEdgeIds ?? new Set<string>(), [pathEdgeIds])
@@ -136,7 +140,7 @@ function CardsKnowledgeGraphCanvasInner({
         }
     }, [edges, normalizedPathEdgeIds, normalizedPathNodeIds, positionedNodes, selection])
     const flowNodes = useMemo(() => toKnowledgeFlowNodes(renderable.nodes, normalizedSearchHitIds, onSelect), [normalizedSearchHitIds, onSelect, renderable.nodes])
-    const flowEdges = useMemo(() => toKnowledgeFlowEdges(renderable.edges), [renderable.edges])
+    const flowEdges = useMemo(() => toKnowledgeFlowEdges(renderable.edges, reducedMotion), [renderable.edges, reducedMotion])
 
     if (renderable.nodes.length === 0) {
         return (
@@ -191,6 +195,8 @@ function CardsKnowledgeGraphCanvasInner({
 
 function SelectedKnowledgeNodeFitView({ selectedNodeId }: { selectedNodeId: string | null }) {
     const { getNode, setCenter } = useReactFlow<CardsKnowledgeFlowNode, CardsKnowledgeFlowEdge>()
+    // #9：reduced-motion 下选中居中即时完成。
+    const reducedMotion = useReducedMotion()
     useEffect(() => {
         if (!selectedNodeId) return
         const timeout = window.setTimeout(() => {
@@ -198,10 +204,10 @@ function SelectedKnowledgeNodeFitView({ selectedNodeId }: { selectedNodeId: stri
             if (!node) return
             const width = typeof node.width === 'number' ? node.width : Number(node.style?.width ?? KNOWLEDGE_NODE_BASE_WIDTH)
             const height = typeof node.height === 'number' ? node.height : Number(node.style?.height ?? KNOWLEDGE_NODE_BASE_HEIGHT)
-            setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration: 450 })
+            setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration: reducedMotion ? 0 : 450 })
         }, 140)
         return () => window.clearTimeout(timeout)
-    }, [getNode, selectedNodeId, setCenter])
+    }, [getNode, reducedMotion, selectedNodeId, setCenter])
     return null
 }
 
@@ -362,7 +368,7 @@ function toKnowledgeFlowNodes(
     })
 }
 
-function toKnowledgeFlowEdges(edges: CardsKnowledgeRenderableEdge[]): CardsKnowledgeFlowEdge[] {
+function toKnowledgeFlowEdges(edges: CardsKnowledgeRenderableEdge[], reducedMotion = false): CardsKnowledgeFlowEdge[] {
     return edges.map((edge) => {
         const opacity = edge.isDimmed ? 0.05 : edge.isHighlighted ? 1 : edge.visual.opacity
         const strokeWidth = edge.isHighlighted ? Math.max(2, edge.visual.strokeWidth * 1.5) : edge.visual.strokeWidth
@@ -371,7 +377,7 @@ function toKnowledgeFlowEdges(edges: CardsKnowledgeRenderableEdge[]): CardsKnowl
             source: edge.source,
             target: edge.target,
             type: 'knowledge-edge',
-            animated: edge.type === 'references' && (!edge.isDimmed || edge.isHighlighted),
+            animated: !reducedMotion && edge.type === 'references' && (!edge.isDimmed || edge.isHighlighted),
             label: edge.isHighlighted && edge.type !== 'contains' && edge.type !== 'defines' ? edge.label : undefined,
             style: {
                 stroke: edge.visual.stroke,

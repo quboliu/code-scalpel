@@ -69,6 +69,14 @@ vi.mock('@xyflow/react', () => ({
     }),
 }))
 
+// CardsGraphView 的 node 深链走公开 next/navigation API；本套件提供稳定的
+// 无 node URL 与 router 桩，深链同步不参与既有 parity 断言。
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ replace: vi.fn() }),
+    useSearchParams: () => new URLSearchParams(''),
+    usePathname: () => '/codesets/p1/graph',
+}))
+
 describe('Cards UA parity smoke', () => {
     beforeEach(() => {
         window.localStorage.clear()

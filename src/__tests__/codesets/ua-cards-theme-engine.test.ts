@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
     buildCardsThemeVariables,
     hexToRgb,
+    resolveCardsStatusShellPresetId,
 } from '@/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeEngine'
 import {
     getCardsAccent,
@@ -46,6 +47,23 @@ describe('Cards theme engine UA parity', () => {
 
     it('normalizes shorthand hex colors for derived variables', () => {
         expect(hexToRgb('#abc')).toBe('170, 187, 204')
+    })
+
+    it('maps the site theme preference to status shell presets', () => {
+        expect(resolveCardsStatusShellPresetId('light')).toBe('light-minimal')
+        expect(resolveCardsStatusShellPresetId('dark')).toBe('dark-gold')
+
+        const lightPreset = getCardsThemePreset(resolveCardsStatusShellPresetId('light'))
+        const lightAccent = getCardsAccent(lightPreset, lightPreset.defaultAccentId)
+        const lightVariables = buildCardsThemeVariables(lightPreset, lightAccent, 'serif')
+        expect(lightVariables['--ua-root']).toBe('#f4f6f4')
+        expect(lightVariables['--glass-bg']).toBe('rgba(255, 255, 255, 0.8)')
+
+        const darkPreset = getCardsThemePreset(resolveCardsStatusShellPresetId('dark'))
+        const darkAccent = getCardsAccent(darkPreset, darkPreset.defaultAccentId)
+        const darkVariables = buildCardsThemeVariables(darkPreset, darkAccent, 'serif')
+        expect(darkVariables['--ua-root']).toBe('#0a0a0a')
+        expect(darkVariables['--glass-bg']).toBe('rgba(20, 20, 20, 0.8)')
     })
 
     it('normalizes stored theme config from legacy and structured values', () => {
