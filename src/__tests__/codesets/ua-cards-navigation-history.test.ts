@@ -1,8 +1,16 @@
 import { useState } from 'react'
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { useCardsNavigation } from '@/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsNavigation'
+
+// useCardsNavigation 的 node 深链走公开 next/navigation API；本套件验证导航历史，
+// 提供稳定的无 node URL 与 router 桩即可，深链同步自然 no-op。
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ replace: vi.fn() }),
+    useSearchParams: () => new URLSearchParams(''),
+    usePathname: () => '/codesets/p1/graph',
+}))
 import {
     cardsNavigationContextForNodeId,
     cardsNavigationContextsForNodeHistory,

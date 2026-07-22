@@ -101,6 +101,7 @@ describe('Cards desktop layout parity', () => {
 
     it('uses the dashboard shell treatment for loading, empty, and error states', () => {
         const locale = getCardsLocale('zh')
+        document.cookie = 'cs_theme=dark; path=/'
         const { rerender } = render(<CardsShellMessage locale={locale} title={locale.common.loading} />)
 
         expect(screen.getByTestId('ua-cards-status-shell').getAttribute('data-theme-preset')).toBe('dark-gold')
@@ -120,6 +121,8 @@ describe('Cards desktop layout parity', () => {
         expect(screen.getByTestId('ua-cards-status-main').getAttribute('data-state')).toBe('error')
         expect(screen.getByTestId('ua-cards-status-panel').textContent).toContain(locale.common.statusUnavailable)
         expect(screen.getByTestId('ua-cards-status-panel').textContent).toContain('network down')
+
+        document.cookie = 'cs_theme=; path=/; max-age=0'
     })
 })
 

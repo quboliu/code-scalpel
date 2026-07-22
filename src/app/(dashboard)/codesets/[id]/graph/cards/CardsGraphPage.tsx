@@ -7,11 +7,12 @@ import { fetchMapGeoJSON, MapNotReadyError } from '../map/_map/lib/geojsonApi'
 import styles from './cards.module.css'
 import CardsGraphView from './components/CardsGraphView'
 import { getCardsAccent, getCardsThemePreset } from './components/hooks/useCardsTheme'
+import type { CardsThemePresetId } from './lib/cardsThemeRegistry'
 import type { CardsGraphIssue, CardsGraphModel } from './lib/cardsModel'
 import { buildUaCardsModel } from './lib/cardsModel'
 import type { CardsKnowledgeGraph } from './lib/cardsKnowledgeGraph'
 import type { CardsDomainGraph } from './lib/cardsDomainGraph'
-import { buildCardsThemeVariables } from './lib/cardsThemeEngine'
+import { buildCardsThemeVariables, resolveCardsStatusShellPresetId } from './lib/cardsThemeEngine'
 import {
     cardsUaCodeSourceDiagnosticsToIssues,
     fetchOptionalCardsUaCodeGraph,
@@ -27,6 +28,7 @@ import {
     type CardsUaKnowledgeSourceStatus,
 } from './lib/cardsUaKnowledgeApi'
 import { useI18n } from '@/lib/i18n'
+import { readBrowserCookie, resolveThemePreference, THEME_COOKIE } from '@/lib/preferences'
 import { useMessages } from 'next-intl'
 import {
     buildCardsLocale,
@@ -58,9 +60,10 @@ export default function CardsGraphPage({ projectId }: Props) {
     const { locale: globalLocaleCode, setLocale: setGlobalLocale } = useI18n()
     const messages = useMessages() as Record<string, unknown> & { cards: CardsLocaleMessages }
     const localeCode = globalLocaleCode as CardsLocaleCode
+    // #6：memo 只依赖 messages.cards；无关 namespace 容器变化不重建 Cards locale。
     const locale = useMemo(
         () => buildCardsLocale(messages.cards),
-        [messages],
+        [messages.cards],
     )
 
     const changeLocale = (nextCode: CardsLocaleCode) => {
@@ -169,13 +172,20 @@ export function CardsShellMessage({
     title,
     body,
     danger,
+    presetId,
 }: {
     locale: CardsLocale
     title: string
     body?: string
     danger?: boolean
+    presetId?: CardsThemePresetId
 }) {
-    const preset = getCardsThemePreset('dark-gold')
+    // #4：状态壳跟随全站 cs_theme 偏好（唯一真源，非法/缺失回落 light），
+    // 不再无条件 dark-gold；preset/默认 accent 仍交给既有 buildCardsThemeVariables。
+    const resolvedPresetId = presetId ?? resolveCardsStatusShellPresetId(
+        resolveThemePreference(readBrowserCookie(THEME_COOKIE)),
+    )
+    const preset = getCardsThemePreset(resolvedPresetId)
     const accent = getCardsAccent(preset, preset.defaultAccentId)
     const themeStyle = buildCardsThemeVariables(preset, accent, 'serif') as CSSProperties
     const state = danger ? 'error' : body ? 'empty' : 'loading'

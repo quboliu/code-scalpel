@@ -28,6 +28,7 @@ import { useCardsIsMobile } from './hooks/useCardsIsMobile'
 import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
 import { useCardsLayerContainerExpansion } from './hooks/useCardsLayerContainerExpansion'
 import { useCardsNavigation } from './hooks/useCardsNavigation'
+import { useReducedMotion } from '@/lib/use-reduced-motion'
 import { useCardsOnboarding } from './hooks/useCardsOnboarding'
 import { useCardsPathFinder, useCardsPathFinderController } from './hooks/useCardsPathFinder'
 import { useCardsPersonaMode } from './hooks/useCardsPersonaMode'
@@ -102,6 +103,10 @@ function CardsGraphViewInner({
     knowledgeSourceIssues = [],
 }: Props) {
     const { fitView } = useReactFlow()
+    // #9：prefers-reduced-motion 为运行期完整行为——开启（含运行时切换）后
+    // 本视图自己的程序化镜头移动时长一律归零；关闭时保持既有 450ms。
+    const reducedMotion = useReducedMotion()
+    const cameraDuration = reducedMotion ? 0 : 450
     const {
         theme,
         themeConfig,
@@ -326,8 +331,8 @@ function CardsGraphViewInner({
 
     const showDeepDiveMode = useCallback(() => {
         setDeepDiveMode()
-        fitView({ duration: 450, padding: 0.18 })
-    }, [fitView, setDeepDiveMode])
+        fitView({ duration: cameraDuration, padding: 0.18 })
+    }, [cameraDuration, fitView, setDeepDiveMode])
 
     const goLearnTourStep = useCallback((index: number) => {
         setLearnMode()
@@ -608,8 +613,8 @@ function CardsGraphViewInner({
     }, [activePackage, expandFilesForPackage, expandedFileIds, expandLayerContainersInViewport, visibleGraphSlice.nodes])
 
     const fitCurrentView = useCallback(() => {
-        fitView({ duration: 450, padding: 0.18 })
-    }, [fitView])
+        fitView({ duration: cameraDuration, padding: 0.18 })
+    }, [cameraDuration, fitView])
 
     const commandActions = useMemo(() => buildCardsCommandActions({
         locale,
