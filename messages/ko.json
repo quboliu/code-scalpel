@@ -1694,6 +1694,186 @@
     "subtitle": "With your Code Scalpel Account",
     "title": "Log In"
   },
+  "map": {
+    "loading": "지도 로딩 중…",
+    "errorRequestFailed": "지도 데이터 요청 실패(HTTP {status})",
+    "error": {
+      "title": "지도를 불러오지 못했습니다",
+      "retry": "다시 시도"
+    },
+    "empty": {
+      "title": "지도가 아직 생성되지 않았습니다",
+      "body": "이 프로젝트에는 아직 고정 레이아웃이 없습니다. 레이아웃을 다시 빌드하면 지도가 생성되어 자동으로 로드됩니다.",
+      "rebuild": "레이아웃 다시 빌드",
+      "rebuilding": "레이아웃 다시 빌드 중…",
+      "rebuildFailed": "레이아웃 다시 빌드 실패: {message}",
+      "reloading": "레이아웃을 다시 빌드했습니다. 지도 로딩 중…"
+    },
+    "controls": {
+      "ariaLabel": "지도 컨트롤",
+      "clearHighlight": "하이라이트 지우기",
+      "fitAll": "전체 맞춤",
+      "pathNav": "호출 체인 탐색"
+    },
+    "search": {
+      "placeholder": "패키지 / 파일 / 심볼 검색…",
+      "ariaLabel": "지도에서 패키지, 파일, 심볼 검색",
+      "keyboardHint": "키보드: 2자 이상 입력 후 Tab으로 결과로 이동해 Enter를 누르세요.",
+      "kindPackage": "패키지",
+      "kindFile": "파일",
+      "kindSymbol": "심볼"
+    },
+    "tooltip": {
+      "symbolsCount": "심볼 {count}개",
+      "importOnly": "임포트 전용 · 최상위 선언 없음",
+      "filesCount": "파일 {count}개",
+      "bundleIntra": "패키지 낮부 코리도",
+      "bundleCross": "패키지 간 코리도",
+      "dirForward": "→ 순방향",
+      "dirBackward": "← 역방향",
+      "dirBoth": "양방향",
+      "crossCommunity": "커뮤니티 간"
+    },
+    "canvas": {
+      "importOnlyHint": "임포트 전용 파일 · 심볼 없음"
+    },
+    "menu": {
+      "relationHint": "표시할 관계 엣지 선택",
+      "setPathFrom": "경로 시작점으로 설정",
+      "setPathTo": "경로 끝점으로 설정",
+      "openInExplorer": "탐색기에서 열기"
+    },
+    "relDir": {
+      "calls": {
+        "out": "호출 대상(callees)",
+        "in": "호출자(callers)"
+      },
+      "returns": {
+        "out": "반환하는 타입",
+        "in": "이를 반환하는 쪽"
+      },
+      "implements": {
+        "out": "구현하는 인터페이스",
+        "in": "구현자(implementors)"
+      },
+      "embeds": {
+        "out": "임베드하는 타입",
+        "in": "임베드하는 쪽"
+      },
+      "fallback": {
+        "out": "출",
+        "in": "입"
+      }
+    },
+    "path": {
+      "title": "호출 체인 탐색",
+      "close": "경로 패널 닫기",
+      "setFromHint": "심볼을 우클릭해 시작점 설정",
+      "setToHint": "심볼을 우클릭해 끝점 설정",
+      "running": "조회 중…",
+      "noPath": "이 깊이 내에서 두 지점 사이의 호출 경로가 없습니다.",
+      "queryFailed": "경로 조회 실패",
+      "candidate": "검색에서 선택됨:",
+      "keyboardHint": "키보드: 검색 상자에서 심볼 결과를 선택한 뒤 이 패널의 포커스 가능한 버튼으로 시작점/끝점을 설정하세요. 아래 홉 버튼도 포커스 가능합니다."
+    },
+    "legend": {
+      "title": "범례 · 관계 코리도",
+      "empty": "관계 데이터 없음",
+      "toggleHint": "클릭해 이 코리도 유형 토글",
+      "flowMin": "플로우 ≥ {min}",
+      "heatOn": "히트 모드: 켬(flow 노랑→빨강)",
+      "heatOff": "히트 모드: 끔",
+      "kind": {
+        "F": "함수 Function",
+        "M": "메서드 Method",
+        "C": "클리스 Class",
+        "S": "구조체 Struct",
+        "I": "인터페이스 Interface",
+        "E": "열거형 Enum",
+        "T": "타입 Type",
+        "K": "상수 Const",
+        "V": "변수 Var"
+      }
+    },
+    "focus": {
+      "close": "포커스 닫기",
+      "inCount": "{count} 입",
+      "outCount": "{count} 출",
+      "incomingTitle": "← 이곳을 가리킴({count})",
+      "outgoingTitle": "이곳이 가리킴({count}) →",
+      "more": "+{count}개 더"
+    },
+    "info": {
+      "regenerate": "설명 다시 생성",
+      "close": "닫기",
+      "metricCohesion": "응집성",
+      "metricFiles": "파일",
+      "metricIslands": "아일랜드",
+      "metricSpread": "분산도",
+      "metricSymbols": "심볼",
+      "metricInternal": "낮부 노드",
+      "metricExternal": "외부 노드",
+      "metricType": "타입",
+      "metricInEdges": "인 엣지",
+      "metricOutEdges": "아웃 엣지",
+      "cohesionHint": "분산도가 높을수록 파일이 흩어져 있고 응집성이 낮습니다. 이 지표는 지도 레이아웃에서 패키지 파일의 분포 폭에서 나옵니다.",
+      "cohesionLow": "기능 분산 · 응집성 낮음",
+      "cohesionMedium": "중간 응집성",
+      "cohesionHigh": "응집성 좋음 · 파일 밀집",
+      "fileStructure": "파일 구조",
+      "moreFiles": "펼치지 않은 파일 {count}개 더",
+      "fullContent": "전체 내용",
+      "fileSymbols": "파일 심볼",
+      "noSymbols": "심볼이 없습니다.",
+      "relations": "관계 경로",
+      "noRelations": "현재 지도 컨텍스트에 1홉 관계가 없습니다.",
+      "sourceSnippet": "소스 스니펫",
+      "insight": "설명",
+      "cached": "캐시됨",
+      "fresh": "새로 생성",
+      "insightLoading": "설명 로딩 중",
+      "contentLoading": "파일 내용 로딩 중",
+      "binaryContent": "바이너리 파일이라 텍스트 미리보기를 할 수 없습니다.",
+      "snippetLoading": "소스 스니펫 로딩 중",
+      "binarySnippet": "바이너리 파일이라 소스 스니펫을 표시할 수 없습니다.",
+      "fileLabel": "파일:",
+      "lineLabel": "줄:",
+      "memberLabel": "멤버:",
+      "roadSegmentsLabel": "로드 세그먼트:",
+      "dirOut": "출",
+      "dirIn": "입",
+      "unknownPackage": "알 수 없는 패키지",
+      "unknownKind": "알 수 없는 타입",
+      "relExplain": {
+        "callsOut": "현재 심볼이 다른 쪽을 호출하며, 실행 흐름이 여기서 상대방으로 향합니다.",
+        "callsIn": "다른 쪽이 현재 심볼을 호출하며, 현재 심볼은 의존하는 쪽입니다.",
+        "returns": "이 엣지는 반환 타입과 다른 쪽 심볼의 관계를 나타냅니다.",
+        "implements": "이 엣지는 인터페이스 구현 관계를 나타냅니다.",
+        "embeds": "이 엣지는 타입 임베딩 또는 합성 관계를 나타냅니다.",
+        "generic": "이 엣지는 두 심볼 사이의 그래프 관계를 나타냅니다."
+      },
+      "ctx": {
+        "pkgSummary": "패키지 {id}에는 {fileCount}개의 파일이 있고 {islandCount}개의 색상 아일랜드에 분포합니다.",
+        "fileCount": "파일 수: {value}",
+        "islandCount": "아일랜드 수: {value}",
+        "cohesion": "응집성: {value}%({verdict})",
+        "spread": "분산도: {value}%",
+        "symbolCount": "심볼 수: {value}",
+        "fileSummary": "파일 {id}은(는) {pkg}에 속하며 현재 지도 컨텍스트에 심볼 {symbolCount}개가 있습니다.",
+        "packageLabel": "패키지: {value}",
+        "loc": "LOC: {value}",
+        "lineCount": "파일 줄 수: {value}",
+        "internalCount": "파일 그래프 낮부 노드: {value}",
+        "externalCount": "파일 그래프 외부 노드: {value}",
+        "symbolSummary": "심볼 {name}은(는) {kind}이며 {fileId}에 있습니다.",
+        "typeLabel": "타입: {value}",
+        "fileRefLabel": "파일: {value}",
+        "lineRange": "줄: {value}",
+        "inEdges": "인 엣지: {value}",
+        "outEdges": "아웃 엣지: {value}"
+      }
+    }
+  },
   "market": {
     "assets": {
       "emptyDescription": "Be the first to publish a diagram, document, codeset, or skill.",

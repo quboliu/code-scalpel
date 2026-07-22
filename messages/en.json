@@ -1876,6 +1876,186 @@
     "subtitle": "With your Code Scalpel Account",
     "title": "Log In"
   },
+  "map": {
+    "loading": "Loading map…",
+    "errorRequestFailed": "Map data request failed (HTTP {status})",
+    "error": {
+      "title": "Failed to load the map",
+      "retry": "Retry"
+    },
+    "empty": {
+      "title": "Map not generated yet",
+      "body": "This project has no frozen layout yet. Rebuild the layout to generate the map; it will load here automatically afterwards.",
+      "rebuild": "Rebuild layout",
+      "rebuilding": "Rebuilding layout…",
+      "rebuildFailed": "Layout rebuild failed: {message}",
+      "reloading": "Layout rebuilt. Loading map…"
+    },
+    "controls": {
+      "ariaLabel": "Map controls",
+      "clearHighlight": "Clear highlight",
+      "fitAll": "Fit all",
+      "pathNav": "Path finder"
+    },
+    "search": {
+      "placeholder": "Search packages / files / symbols…",
+      "ariaLabel": "Search map packages, files and symbols",
+      "keyboardHint": "Keyboard: type at least 2 characters, Tab to a result and press Enter to fly there.",
+      "kindPackage": "Package",
+      "kindFile": "File",
+      "kindSymbol": "Symbol"
+    },
+    "tooltip": {
+      "symbolsCount": "{count} symbols",
+      "importOnly": "import-only · no top-level declarations",
+      "filesCount": "{count} files",
+      "bundleIntra": "intra-package corridor",
+      "bundleCross": "cross-package corridor",
+      "dirForward": "→ forward",
+      "dirBackward": "← backward",
+      "dirBoth": "both directions",
+      "crossCommunity": "cross-community"
+    },
+    "canvas": {
+      "importOnlyHint": "import-only file · no symbols"
+    },
+    "menu": {
+      "relationHint": "pick relation edges to show",
+      "setPathFrom": "Set as path start",
+      "setPathTo": "Set as path end",
+      "openInExplorer": "Open in Explorer"
+    },
+    "relDir": {
+      "calls": {
+        "out": "it calls (callees)",
+        "in": "called by (callers)"
+      },
+      "returns": {
+        "out": "types it returns",
+        "in": "returned by"
+      },
+      "implements": {
+        "out": "interfaces it implements",
+        "in": "implemented by (implementors)"
+      },
+      "embeds": {
+        "out": "types it embeds",
+        "in": "embedded by"
+      },
+      "fallback": {
+        "out": "outgoing",
+        "in": "incoming"
+      }
+    },
+    "path": {
+      "title": "Call-chain navigation",
+      "close": "Close path panel",
+      "setFromHint": "right-click a symbol to set start",
+      "setToHint": "right-click a symbol to set end",
+      "running": "searching…",
+      "noPath": "No call path between the two points within this depth.",
+      "queryFailed": "Path query failed",
+      "candidate": "Selected from search:",
+      "keyboardHint": "Keyboard: pick a symbol result in the search box, then use the focusable buttons in this panel to set it as start/end; the hop buttons below are focusable too."
+    },
+    "legend": {
+      "title": "Legend · relation corridors",
+      "empty": "No relation data",
+      "toggleHint": "Click to toggle this corridor type",
+      "flowMin": "Flow ≥ {min}",
+      "heatOn": "Heat mode: on (flow yellow→red)",
+      "heatOff": "Heat mode: off",
+      "kind": {
+        "F": "Function",
+        "M": "Method",
+        "C": "Class",
+        "S": "Struct",
+        "I": "Interface",
+        "E": "Enum",
+        "T": "Type",
+        "K": "Const",
+        "V": "Var"
+      }
+    },
+    "focus": {
+      "close": "Close focus",
+      "inCount": "{count} in",
+      "outCount": "{count} out",
+      "incomingTitle": "← who points here ({count})",
+      "outgoingTitle": "where it points ({count}) →",
+      "more": "+{count} more"
+    },
+    "info": {
+      "regenerate": "Regenerate summary",
+      "close": "Close",
+      "metricCohesion": "Cohesion",
+      "metricFiles": "Files",
+      "metricIslands": "Islands",
+      "metricSpread": "Spread",
+      "metricSymbols": "Symbols",
+      "metricInternal": "Internal",
+      "metricExternal": "External",
+      "metricType": "Type",
+      "metricInEdges": "In edges",
+      "metricOutEdges": "Out edges",
+      "cohesionHint": "Higher spread means more scattered files and lower cohesion; this metric comes from the span of the package's files in the map layout.",
+      "cohesionLow": "scattered · low cohesion",
+      "cohesionMedium": "medium cohesion",
+      "cohesionHigh": "cohesive · files clustered",
+      "fileStructure": "File structure",
+      "moreFiles": "{count} more files not expanded",
+      "fullContent": "Full content",
+      "fileSymbols": "File symbols",
+      "noSymbols": "No symbols yet.",
+      "relations": "Relation paths",
+      "noRelations": "No one-hop relations in the current map context.",
+      "sourceSnippet": "Source snippet",
+      "insight": "Summary",
+      "cached": "cached",
+      "fresh": "newly generated",
+      "insightLoading": "Loading summary",
+      "contentLoading": "Loading file content",
+      "binaryContent": "Binary file; text preview unavailable.",
+      "snippetLoading": "Loading source snippet",
+      "binarySnippet": "Binary file; source snippet unavailable.",
+      "fileLabel": "File:",
+      "lineLabel": "Lines:",
+      "memberLabel": "Members:",
+      "roadSegmentsLabel": "Road segments:",
+      "dirOut": "out",
+      "dirIn": "in",
+      "unknownPackage": "unknown package",
+      "unknownKind": "unknown kind",
+      "relExplain": {
+        "callsOut": "The current symbol calls the other end; execution flows from here to it.",
+        "callsIn": "The other end calls the current symbol; this symbol is the depended-on side.",
+        "returns": "This edge relates a return type to the symbol at the other end.",
+        "implements": "This edge represents an interface implementation.",
+        "embeds": "This edge represents type embedding or composition.",
+        "generic": "This edge represents a graph relation between two symbols."
+      },
+      "ctx": {
+        "pkgSummary": "Package {id} contains {fileCount} files spread across {islandCount} color islands.",
+        "fileCount": "Files: {value}",
+        "islandCount": "Islands: {value}",
+        "cohesion": "Cohesion: {value}% ({verdict})",
+        "spread": "Spread: {value}%",
+        "symbolCount": "Symbols: {value}",
+        "fileSummary": "File {id} belongs to {pkg} and has {symbolCount} symbols in the current map context.",
+        "packageLabel": "Package: {value}",
+        "loc": "LOC: {value}",
+        "lineCount": "File lines: {value}",
+        "internalCount": "Internal graph nodes: {value}",
+        "externalCount": "External graph nodes: {value}",
+        "symbolSummary": "Symbol {name} is a {kind} located in {fileId}.",
+        "typeLabel": "Type: {value}",
+        "fileRefLabel": "File: {value}",
+        "lineRange": "Lines: {value}",
+        "inEdges": "In edges: {value}",
+        "outEdges": "Out edges: {value}"
+      }
+    }
+  },
   "market": {
     "assets": {
       "emptyDescription": "Be the first to publish a diagram, document, codeset, or skill.",

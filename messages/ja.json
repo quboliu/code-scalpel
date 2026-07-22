@@ -1694,6 +1694,186 @@
     "subtitle": "With your Code Scalpel Account",
     "title": "Log In"
   },
+  "map": {
+    "loading": "マップを読み込み中…",
+    "errorRequestFailed": "マップデータの取得に失敗しました（HTTP {status}）",
+    "error": {
+      "title": "マップの読み込みに失敗しました",
+      "retry": "再試行"
+    },
+    "empty": {
+      "title": "マップがまだ生成されていません",
+      "body": "このプロジェクトにはまだ固定レイアウトがありません。レイアウトを再構築するとマップが生成され、その後自動的に読み込まれます。",
+      "rebuild": "レイアウトを再構築",
+      "rebuilding": "レイアウトを再構築中…",
+      "rebuildFailed": "レイアウトの再構築に失敗しました：{message}",
+      "reloading": "レイアウトを再構築しました。マップを読み込み中…"
+    },
+    "controls": {
+      "ariaLabel": "マップ操作",
+      "clearHighlight": "ハイライトを解除",
+      "fitAll": "全体にフィット",
+      "pathNav": "呼び出しチェーンナビ"
+    },
+    "search": {
+      "placeholder": "パッケージ / ファイル / シンボルを検索…",
+      "ariaLabel": "マップ内のパッケージ・ファイル・シンボルを検索",
+      "keyboardHint": "キーボード：2 文字以上入力し、Tab で結果に移動して Enter で移動します。",
+      "kindPackage": "パッケージ",
+      "kindFile": "ファイル",
+      "kindSymbol": "シンボル"
+    },
+    "tooltip": {
+      "symbolsCount": "{count} 個のシンボル",
+      "importOnly": "インポートのみ · トップレベル宣言なし",
+      "filesCount": "{count} ファイル",
+      "bundleIntra": "パッケージ内コリドー",
+      "bundleCross": "パッケージ間コリドー",
+      "dirForward": "→ 順方向",
+      "dirBackward": "← 逆方向",
+      "dirBoth": "双方向",
+      "crossCommunity": "コミュニティ横断"
+    },
+    "canvas": {
+      "importOnlyHint": "インポートのみのファイル · シンボルなし"
+    },
+    "menu": {
+      "relationHint": "表示するリレーション辺を選択",
+      "setPathFrom": "パス始点に設定",
+      "setPathTo": "パス終点に設定",
+      "openInExplorer": "エクスプローラーで開く"
+    },
+    "relDir": {
+      "calls": {
+        "out": "呼び出し先（callees）",
+        "in": "呼び出し元（callers）"
+      },
+      "returns": {
+        "out": "返す型",
+        "in": "これを返す側"
+      },
+      "implements": {
+        "out": "実装するインターフェース",
+        "in": "実装側（implementors）"
+      },
+      "embeds": {
+        "out": "埋め込む型",
+        "in": "埋め込み元"
+      },
+      "fallback": {
+        "out": "出",
+        "in": "入"
+      }
+    },
+    "path": {
+      "title": "呼び出しチェーンナビ",
+      "close": "パスパネルを閉じる",
+      "setFromHint": "シンボルを右クリックして始点を設定",
+      "setToHint": "シンボルを右クリックして終点を設定",
+      "running": "検索中…",
+      "noPath": "この深さ内では 2 点間の呼び出しパスがありません。",
+      "queryFailed": "パス検索に失敗しました",
+      "candidate": "検索で選択中：",
+      "keyboardHint": "キーボード：検索ボックスでシンボル結果を選び、このパネルのフォーカス可能なボタンで始点・終点に設定します。下のホップボタンもフォーカス可能です。"
+    },
+    "legend": {
+      "title": "凡例 · リレーションコリドー",
+      "empty": "リレーションデータがありません",
+      "toggleHint": "クリックでこのコリドー種別を切り替え",
+      "flowMin": "フロー ≥ {min}",
+      "heatOn": "ヒートモード：オン（flow 黄→赤）",
+      "heatOff": "ヒートモード：オフ",
+      "kind": {
+        "F": "関数 Function",
+        "M": "メソッド Method",
+        "C": "クラス Class",
+        "S": "構造体 Struct",
+        "I": "インターフェース Interface",
+        "E": "列挙型 Enum",
+        "T": "型 Type",
+        "K": "定数 Const",
+        "V": "変数 Var"
+      }
+    },
+    "focus": {
+      "close": "フォーカスを閉じる",
+      "inCount": "{count} 入",
+      "outCount": "{count} 出",
+      "incomingTitle": "← ここへ指す（{count}）",
+      "outgoingTitle": "ここから指す（{count}）→",
+      "more": "他 +{count} 件"
+    },
+    "info": {
+      "regenerate": "説明を再生成",
+      "close": "閉じる",
+      "metricCohesion": "凝集性",
+      "metricFiles": "ファイル",
+      "metricIslands": "アイランド",
+      "metricSpread": "分散度",
+      "metricSymbols": "シンボル",
+      "metricInternal": "内部ノード",
+      "metricExternal": "外部ノード",
+      "metricType": "型",
+      "metricInEdges": "入辺",
+      "metricOutEdges": "出辺",
+      "cohesionHint": "分散度が高いほどファイルが散在し、凝集性が低くなります。この指標はマップレイアウト上のパッケージファイルの広がりから算出されます。",
+      "cohesionLow": "機能分散 · 凝集性低",
+      "cohesionMedium": "中程度の凝集性",
+      "cohesionHigh": "凝集性良好 · ファイルが密集",
+      "fileStructure": "ファイル構造",
+      "moreFiles": "あと {count} ファイルは未展開",
+      "fullContent": "全文",
+      "fileSymbols": "ファイル内シンボル",
+      "noSymbols": "シンボルがありません。",
+      "relations": "リレーションパス",
+      "noRelations": "現在のマップコンテキストに 1 ホップのリレーションはありません。",
+      "sourceSnippet": "ソーススニペット",
+      "insight": "説明",
+      "cached": "キャッシュ",
+      "fresh": "新規生成",
+      "insightLoading": "説明を読み込み中",
+      "contentLoading": "ファイル内容を読み込み中",
+      "binaryContent": "バイナリファイルのためテキストプレビューできません。",
+      "snippetLoading": "ソーススニペットを読み込み中",
+      "binarySnippet": "バイナリファイルのためソーススニペットを表示できません。",
+      "fileLabel": "ファイル：",
+      "lineLabel": "行：",
+      "memberLabel": "メンバー：",
+      "roadSegmentsLabel": "ロードセグメント：",
+      "dirOut": "出",
+      "dirIn": "入",
+      "unknownPackage": "不明なパッケージ",
+      "unknownKind": "不明な型",
+      "relExplain": {
+        "callsOut": "現在のシンボルが相手を呼び出し、実行フローはここから相手へ流れます。",
+        "callsIn": "相手が現在のシンボルを呼び出します。このシンボルは依存される側です。",
+        "returns": "この辺は戻り値の型と相手シンボルの関係を示します。",
+        "implements": "この辺はインターフェース実装関係を示します。",
+        "embeds": "この辺は型の埋め込み・合成関係を示します。",
+        "generic": "この辺は 2 つのシンボル間のグラフ関係を示します。"
+      },
+      "ctx": {
+        "pkgSummary": "パッケージ {id} は {fileCount} 個のファイルを含み、{islandCount} 個のカラーアイランドに分布しています。",
+        "fileCount": "ファイル数：{value}",
+        "islandCount": "アイランド数：{value}",
+        "cohesion": "凝集性：{value}%（{verdict}）",
+        "spread": "分散度：{value}%",
+        "symbolCount": "シンボル数：{value}",
+        "fileSummary": "ファイル {id} は {pkg} に属し、現在のマップコンテキストに {symbolCount} 個のシンボルがあります。",
+        "packageLabel": "パッケージ：{value}",
+        "loc": "LOC：{value}",
+        "lineCount": "ファイル行数：{value}",
+        "internalCount": "ファイルグラフ内部ノード：{value}",
+        "externalCount": "ファイルグラフ外部ノード：{value}",
+        "symbolSummary": "シンボル {name} は {kind} で、{fileId} にあります。",
+        "typeLabel": "型：{value}",
+        "fileRefLabel": "ファイル：{value}",
+        "lineRange": "行：{value}",
+        "inEdges": "入辺：{value}",
+        "outEdges": "出辺：{value}"
+      }
+    }
+  },
   "market": {
     "assets": {
       "emptyDescription": "Be the first to publish a diagram, document, codeset, or skill.",
