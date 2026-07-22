@@ -10,7 +10,7 @@ import {
     keymap,
     lineNumbers,
 } from '@codemirror/view'
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { defaultKeymap } from '@codemirror/commands'
 import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting } from '@codemirror/language'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { tags as t } from '@lezer/highlight'
@@ -127,8 +127,14 @@ interface CodeMirrorViewerProps {
     locale: string
     projectId?: string
     declarations?: AnalysisEntity[]
+    /** T7-I #6：当前 tab 的标识；与 restoreScene.key 一致时才应用现场恢复。 */
+    sceneKey?: string | null
+    /** T7-I #6：tab 切换后要恢复的代码现场（滚动位置 + 选择锚点），每个 key 只应用一次。 */
+    restoreScene?: { key: string; scrollTop: number; anchor: number | null } | null
     onCursorChange?: (line: number, col: number) => void
     onSelectionChange?: (selection: { startLine: number; endLine: number; selectedText: string } | null) => void
+    /** T7-I #6：滚动/选择变化时上报当前现场，供页面按 tab id 保存。 */
+    onSceneChange?: (scene: { scrollTop: number; anchor: number | null }) => void
     onGoToDefinition?: (file: string, line: number, column?: number) => void
     onFindReferences?: (entityId: string, entityName: string, entityKind: string) => void
 }
@@ -157,8 +163,11 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
     locale,
     projectId,
     declarations,
+    sceneKey,
+    restoreScene,
     onCursorChange,
     onSelectionChange,
+    onSceneChange,
     onGoToDefinition,
     onFindReferences,
 }: CodeMirrorViewerProps) {
@@ -166,6 +175,8 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
     const viewRef = useRef<EditorView | null>(null)
     const langComp = useRef(new Compartment())
     const language = filenameToLanguage(fileName) || extToLanguage(extension)
+    // 每个 scene key 只恢复一次（tab 来回切换时 key 交替变化，每次切换都会重新应用）。
+    const appliedSceneKeyRef = useRef<string | null>(null)
 
     const declarationsRef = useRef<AnalysisEntity[] | undefined>(declarations)
     declarationsRef.current = declarations
@@ -175,6 +186,8 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
     onCursorChangeRef.current = onCursorChange
     const onSelectionChangeRef = useRef(onSelectionChange)
     onSelectionChangeRef.current = onSelectionChange
+    const onSceneChangeRef = useRef(onSceneChange)
+    onSceneChangeRef.current = onSceneChange
     const onGoToDefinitionRef = useRef(onGoToDefinition)
     onGoToDefinitionRef.current = onGoToDefinition
     const onFindReferencesRef = useRef(onFindReferences)
@@ -251,7 +264,7 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
                 highlightActiveLineGutter(),
                 highlightActiveLine(),
                 drawSelection(),
-                history(),
+                // T7-I #6：只读查看器不挂 history()/historyKeymap（无撤销语义，避免缓存历史）。
                 indentOnInput(),
                 bracketMatching(),
                 highlightSelectionMatches(),
@@ -271,7 +284,6 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
                         },
                     },
                     ...defaultKeymap,
-                    ...historyKeymap,
                     ...searchKeymap,
                 ]),
                 syntaxHighlighting(hfHighlight),
@@ -296,12 +308,27 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
                             selectedText: update.state.doc.sliceString(from, to),
                         })
                     }
+                    // 选择锚点变化（未必伴随滚动）也属于现场的一部分。
+                    onSceneChangeRef.current?.({
+                        scrollTop: update.view.scrollDOM.scrollTop,
+                        anchor: selection.anchor,
+                    })
                 }),
             ],
         })
         const view = new EditorView({ state, parent: hostRef.current })
         viewRef.current = view
-        return () => view.destroy()
+        const handleScroll = () => {
+            onSceneChangeRef.current?.({
+                scrollTop: view.scrollDOM.scrollTop,
+                anchor: view.state.selection.main.anchor,
+            })
+        }
+        view.scrollDOM.addEventListener('scroll', handleScroll)
+        return () => {
+            view.scrollDOM.removeEventListener('scroll', handleScroll)
+            view.destroy()
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
@@ -313,6 +340,20 @@ export const CodeMirrorViewer = React.memo(function CodeMirrorViewer({
             effects: langComp.current.reconfigure(langFor(language)),
         })
     }, [content, language])
+
+    // T7-I #6 标签现场恢复：scene key 切换时应用一次；深链 line/col 优先于恢复。
+    // 依赖含 content，保证在文档替换之后应用滚动位置与选择锚点。
+    useEffect(() => {
+        const view = viewRef.current
+        if (!view || !restoreScene || !sceneKey || restoreScene.key !== sceneKey) return
+        if (restoreScene.key === appliedSceneKeyRef.current) return
+        appliedSceneKeyRef.current = restoreScene.key
+        if (targetLine != null) return
+        if (restoreScene.anchor != null && restoreScene.anchor >= 0 && restoreScene.anchor <= view.state.doc.length) {
+            view.dispatch({ selection: { anchor: restoreScene.anchor } })
+        }
+        view.scrollDOM.scrollTop = restoreScene.scrollTop
+    }, [restoreScene, sceneKey, content, targetLine])
 
     useEffect(() => {
         const view = viewRef.current
