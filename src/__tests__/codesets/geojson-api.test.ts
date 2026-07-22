@@ -13,9 +13,11 @@ describe('fetchMapGeoJSON', () => {
             { status: 400, headers: { 'content-type': 'application/json' } },
         )))
 
+        // message 为 locale 中性技术串（本地化 wrapper 由 MapLibreView 拼），detail 单独携带。
         await expect(fetchMapGeoJSON('[xx]')).rejects.toMatchObject({
             status: 400,
-            message: 'geojson 请求失败：400 Invalid project ID',
+            detail: 'Invalid project ID',
+            message: 'geojson request failed: 400 Invalid project ID',
         } satisfies Partial<MapGeoJSONRequestError>)
     })
 })

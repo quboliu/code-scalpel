@@ -20,12 +20,14 @@ export interface MapGeoJSON extends GeoJSON.FeatureCollection {
 // MapNotReadyError：项目尚无固化地图（端点 404），前端引导重建布局。
 export class MapNotReadyError extends Error {}
 
+// MapGeoJSONRequestError：非 404 失败。message 保持 locale 中性的技术串（携带后端 detail），
+// 用户可见的本地化 wrapper 由调用方（MapLibreView，messages `map.errorRequestFailed`）拼。
 export class MapGeoJSONRequestError extends Error {
     constructor(
         public readonly status: number,
-        message: string,
+        public readonly detail: string,
     ) {
-        super(message)
+        super(detail ? `geojson request failed: ${status} ${detail}` : `geojson request failed: ${status}`)
         this.name = 'MapGeoJSONRequestError'
     }
 }
@@ -33,11 +35,11 @@ export class MapGeoJSONRequestError extends Error {
 export async function fetchMapGeoJSON(projectId: string, signal?: AbortSignal): Promise<MapGeoJSON> {
     const res = await fetchCsResponse(`/projects/${projectId}/graph/map/geojson`, { signal })
     if (res.status === 404) {
-        throw new MapNotReadyError('地图尚未生成（geojson 404）')
+        throw new MapNotReadyError('map layout not ready (geojson 404)')
     }
     if (!res.ok) {
         const detail = await readErrorDetail(res)
-        throw new MapGeoJSONRequestError(res.status, detail ? `geojson 请求失败：${res.status} ${detail}` : `geojson 请求失败：${res.status}`)
+        throw new MapGeoJSONRequestError(res.status, detail)
     }
     return (await res.json()) as MapGeoJSON
 }

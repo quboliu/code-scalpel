@@ -1876,6 +1876,186 @@
     "subtitle": "使用你的 Code Scalpel 账户",
     "title": "登录"
   },
+  "map": {
+    "loading": "正在加载地图…",
+    "errorRequestFailed": "地图数据请求失败（HTTP {status}）",
+    "error": {
+      "title": "地图加载失败",
+      "retry": "重试"
+    },
+    "empty": {
+      "title": "地图尚未生成",
+      "body": "该项目还没有固化布局。重建布局后即可生成地图，完成后会自动加载。",
+      "rebuild": "重建布局",
+      "rebuilding": "正在重建布局…",
+      "rebuildFailed": "重建布局失败：{message}",
+      "reloading": "布局已重建，正在加载地图…"
+    },
+    "controls": {
+      "ariaLabel": "地图控制",
+      "clearHighlight": "清除高亮",
+      "fitAll": "适应全图",
+      "pathNav": "调用链导航"
+    },
+    "search": {
+      "placeholder": "搜索包 / 文件 / 符号…",
+      "ariaLabel": "搜索地图中的包、文件和符号",
+      "keyboardHint": "键盘：输入至少 2 个字符，Tab 到结果后按 Enter 飞行定位。",
+      "kindPackage": "包",
+      "kindFile": "文件",
+      "kindSymbol": "符号"
+    },
+    "tooltip": {
+      "symbolsCount": "{count} 个符号",
+      "importOnly": "纯导入 · 无顶层声明",
+      "filesCount": "{count} 文件",
+      "bundleIntra": "包内走廊",
+      "bundleCross": "跨包走廊",
+      "dirForward": "→ 顺向",
+      "dirBackward": "← 逆向",
+      "dirBoth": "双向",
+      "crossCommunity": "跨社区"
+    },
+    "canvas": {
+      "importOnlyHint": "纯导入文件 · 无符号"
+    },
+    "menu": {
+      "relationHint": "选要显示的关系边",
+      "setPathFrom": "设为路径起点",
+      "setPathTo": "设为路径终点",
+      "openInExplorer": "在探索器中打开"
+    },
+    "relDir": {
+      "calls": {
+        "out": "它调用谁（callees）",
+        "in": "谁调用它（callers）"
+      },
+      "returns": {
+        "out": "它返回的类型",
+        "in": "谁返回它"
+      },
+      "implements": {
+        "out": "它实现的接口",
+        "in": "谁实现它（实现者）"
+      },
+      "embeds": {
+        "out": "它内嵌的类型",
+        "in": "谁内嵌它"
+      },
+      "fallback": {
+        "out": "出",
+        "in": "入"
+      }
+    },
+    "path": {
+      "title": "调用链导航",
+      "close": "关闭寻路面板",
+      "setFromHint": "右键符号设起点",
+      "setToHint": "右键符号设终点",
+      "running": "查询中…",
+      "noPath": "两点间该深度内无调用路径。",
+      "queryFailed": "路径查询失败",
+      "candidate": "已从搜索选择：",
+      "keyboardHint": "键盘：在搜索框选择符号结果，再用本面板中可聚焦的按钮将其设为起点/终点；下方跳转按钮同样可聚焦。"
+    },
+    "legend": {
+      "title": "图例 · 关系走廊",
+      "empty": "当前无关系数据",
+      "toggleHint": "点击开关该类走廊",
+      "flowMin": "流量 ≥ {min}",
+      "heatOn": "热力模式：开（flow 黄→红）",
+      "heatOff": "热力模式：关",
+      "kind": {
+        "F": "函数 Function",
+        "M": "方法 Method",
+        "C": "类 Class",
+        "S": "结构体 Struct",
+        "I": "接口 Interface",
+        "E": "枚举 Enum",
+        "T": "类型 Type",
+        "K": "常量 Const",
+        "V": "变量 Var"
+      }
+    },
+    "focus": {
+      "close": "关闭焦点",
+      "inCount": "{count} 入",
+      "outCount": "{count} 出",
+      "incomingTitle": "← 谁指向它（{count}）",
+      "outgoingTitle": "它指向谁（{count}）→",
+      "more": "+{count} 更多"
+    },
+    "info": {
+      "regenerate": "重新生成说明",
+      "close": "关闭",
+      "metricCohesion": "内聚性",
+      "metricFiles": "文件",
+      "metricIslands": "岛屿",
+      "metricSpread": "分散度",
+      "metricSymbols": "符号",
+      "metricInternal": "内部点",
+      "metricExternal": "外部点",
+      "metricType": "类型",
+      "metricInEdges": "入边",
+      "metricOutEdges": "出边",
+      "cohesionHint": "分散度越高代表文件越分散，内聚性越低；这个指标来自该包文件在地图布局中的跨度。",
+      "cohesionLow": "功能分散 · 内聚低",
+      "cohesionMedium": "中等内聚",
+      "cohesionHigh": "内聚好 · 文件抱团",
+      "fileStructure": "文件结构",
+      "moreFiles": "还有 {count} 个文件未展开",
+      "fullContent": "完整内容",
+      "fileSymbols": "文件符号",
+      "noSymbols": "暂无符号。",
+      "relations": "关系路径",
+      "noRelations": "当前地图上下文没有一跳关系。",
+      "sourceSnippet": "源码片段",
+      "insight": "说明",
+      "cached": "缓存",
+      "fresh": "新生成",
+      "insightLoading": "正在加载说明",
+      "contentLoading": "正在加载文件内容",
+      "binaryContent": "二进制文件，无法直接预览文本。",
+      "snippetLoading": "正在加载源码片段",
+      "binarySnippet": "二进制文件，无法显示源码片段。",
+      "fileLabel": "文件：",
+      "lineLabel": "行号：",
+      "memberLabel": "成员：",
+      "roadSegmentsLabel": "道路段：",
+      "dirOut": "出",
+      "dirIn": "入",
+      "unknownPackage": "未知包",
+      "unknownKind": "未知类型",
+      "relExplain": {
+        "callsOut": "当前符号调用另一端，执行流从这里流向对方。",
+        "callsIn": "另一端调用当前符号，当前符号是被依赖的一端。",
+        "returns": "这条边表示返回类型与另一端符号有关。",
+        "implements": "这条边表示接口实现关系。",
+        "embeds": "这条边表示类型内嵌或组合关系。",
+        "generic": "这条边表示两个符号之间存在图谱关系。"
+      },
+      "ctx": {
+        "pkgSummary": "包 {id} 包含 {fileCount} 个文件，分布在 {islandCount} 个色块岛屿中。",
+        "fileCount": "文件数：{value}",
+        "islandCount": "岛屿数：{value}",
+        "cohesion": "内聚性：{value}%（{verdict}）",
+        "spread": "分散度：{value}%",
+        "symbolCount": "符号数：{value}",
+        "fileSummary": "文件 {id} 属于 {pkg}，当前地图上下文中有 {symbolCount} 个符号。",
+        "packageLabel": "包：{value}",
+        "loc": "LOC：{value}",
+        "lineCount": "文件行数：{value}",
+        "internalCount": "文件图内部点：{value}",
+        "externalCount": "文件图外部点：{value}",
+        "symbolSummary": "符号 {name} 是 {kind}，位于 {fileId}。",
+        "typeLabel": "类型：{value}",
+        "fileRefLabel": "文件：{value}",
+        "lineRange": "行号：{value}",
+        "inEdges": "入边：{value}",
+        "outEdges": "出边：{value}"
+      }
+    }
+  },
   "market": {
     "assets": {
       "emptyDescription": "率先发布图集、文档、代码集或技能，填充社区广场。",

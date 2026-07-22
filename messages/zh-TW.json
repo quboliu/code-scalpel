@@ -1694,6 +1694,186 @@
     "subtitle": "With your Code Scalpel Account",
     "title": "Log In"
   },
+  "map": {
+    "loading": "正在載入地圖…",
+    "errorRequestFailed": "地圖資料請求失敗（HTTP {status}）",
+    "error": {
+      "title": "地圖載入失敗",
+      "retry": "重試"
+    },
+    "empty": {
+      "title": "地圖尚未生成",
+      "body": "此專案還沒有固化佈局。重建佈局後即可生成地圖，完成後會自動載入。",
+      "rebuild": "重建佈局",
+      "rebuilding": "正在重建佈局…",
+      "rebuildFailed": "重建佈局失敗：{message}",
+      "reloading": "佈局已重建，正在載入地圖…"
+    },
+    "controls": {
+      "ariaLabel": "地圖控制",
+      "clearHighlight": "清除高亮",
+      "fitAll": "適應全圖",
+      "pathNav": "呼叫鏈導航"
+    },
+    "search": {
+      "placeholder": "搜尋套件 / 檔案 / 符號…",
+      "ariaLabel": "搜尋地圖中的套件、檔案和符號",
+      "keyboardHint": "鍵盤：輸入至少 2 個字元，Tab 到結果後按 Enter 飛行定位。",
+      "kindPackage": "套件",
+      "kindFile": "檔案",
+      "kindSymbol": "符號"
+    },
+    "tooltip": {
+      "symbolsCount": "{count} 個符號",
+      "importOnly": "純匯入 · 無頂層宣告",
+      "filesCount": "{count} 檔案",
+      "bundleIntra": "套件內走廊",
+      "bundleCross": "跨套件走廊",
+      "dirForward": "→ 順向",
+      "dirBackward": "← 逆向",
+      "dirBoth": "雙向",
+      "crossCommunity": "跨社群"
+    },
+    "canvas": {
+      "importOnlyHint": "純匯入檔案 · 無符號"
+    },
+    "menu": {
+      "relationHint": "選要顯示的關係邊",
+      "setPathFrom": "設為路徑起點",
+      "setPathTo": "設為路徑終點",
+      "openInExplorer": "在探索器中開啟"
+    },
+    "relDir": {
+      "calls": {
+        "out": "它呼叫誰（callees）",
+        "in": "誰呼叫它（callers）"
+      },
+      "returns": {
+        "out": "它回傳的型別",
+        "in": "誰回傳它"
+      },
+      "implements": {
+        "out": "它實作的介面",
+        "in": "誰實作它（實作者）"
+      },
+      "embeds": {
+        "out": "它內嵌的型別",
+        "in": "誰內嵌它"
+      },
+      "fallback": {
+        "out": "出",
+        "in": "入"
+      }
+    },
+    "path": {
+      "title": "呼叫鏈導航",
+      "close": "關閉尋路面板",
+      "setFromHint": "右鍵符號設起點",
+      "setToHint": "右鍵符號設終點",
+      "running": "查詢中…",
+      "noPath": "兩點間該深度內無呼叫路徑。",
+      "queryFailed": "路徑查詢失敗",
+      "candidate": "已從搜尋選擇：",
+      "keyboardHint": "鍵盤：在搜尋框選擇符號結果，再用本面板中可聚焦的按鈕將其設為起點/終點；下方跳轉按鈕同樣可聚焦。"
+    },
+    "legend": {
+      "title": "圖例 · 關係走廊",
+      "empty": "目前無關係資料",
+      "toggleHint": "點擊開關該類走廊",
+      "flowMin": "流量 ≥ {min}",
+      "heatOn": "熱力模式：開（flow 黃→紅）",
+      "heatOff": "熱力模式：關",
+      "kind": {
+        "F": "函式 Function",
+        "M": "方法 Method",
+        "C": "類別 Class",
+        "S": "結構體 Struct",
+        "I": "介面 Interface",
+        "E": "列舉 Enum",
+        "T": "型別 Type",
+        "K": "常數 Const",
+        "V": "變數 Var"
+      }
+    },
+    "focus": {
+      "close": "關閉焦點",
+      "inCount": "{count} 入",
+      "outCount": "{count} 出",
+      "incomingTitle": "← 誰指向它（{count}）",
+      "outgoingTitle": "它指向誰（{count}）→",
+      "more": "+{count} 更多"
+    },
+    "info": {
+      "regenerate": "重新生成說明",
+      "close": "關閉",
+      "metricCohesion": "內聚性",
+      "metricFiles": "檔案",
+      "metricIslands": "島嶼",
+      "metricSpread": "分散度",
+      "metricSymbols": "符號",
+      "metricInternal": "內部點",
+      "metricExternal": "外部點",
+      "metricType": "型別",
+      "metricInEdges": "入邊",
+      "metricOutEdges": "出邊",
+      "cohesionHint": "分散度越高代表檔案越分散，內聚性越低；這個指標來自該套件檔案在地圖佈局中的跨度。",
+      "cohesionLow": "功能分散 · 內聚低",
+      "cohesionMedium": "中等內聚",
+      "cohesionHigh": "內聚好 · 檔案抱團",
+      "fileStructure": "檔案結構",
+      "moreFiles": "還有 {count} 個檔案未展開",
+      "fullContent": "完整內容",
+      "fileSymbols": "檔案符號",
+      "noSymbols": "暫無符號。",
+      "relations": "關係路徑",
+      "noRelations": "目前地圖上下文沒有一跳關係。",
+      "sourceSnippet": "原始碼片段",
+      "insight": "說明",
+      "cached": "快取",
+      "fresh": "新生成",
+      "insightLoading": "正在載入說明",
+      "contentLoading": "正在載入檔案內容",
+      "binaryContent": "二進位檔案，無法直接預覽文字。",
+      "snippetLoading": "正在載入原始碼片段",
+      "binarySnippet": "二進位檔案，無法顯示原始碼片段。",
+      "fileLabel": "檔案：",
+      "lineLabel": "行號：",
+      "memberLabel": "成員：",
+      "roadSegmentsLabel": "道路段：",
+      "dirOut": "出",
+      "dirIn": "入",
+      "unknownPackage": "未知套件",
+      "unknownKind": "未知型別",
+      "relExplain": {
+        "callsOut": "目前符號呼叫另一端，執行流從這裡流向對方。",
+        "callsIn": "另一端呼叫目前符號，目前符號是被依賴的一端。",
+        "returns": "這條邊表示回傳型別與另一端符號有關。",
+        "implements": "這條邊表示介面實作關係。",
+        "embeds": "這條邊表示型別內嵌或組合關係。",
+        "generic": "這條邊表示兩個符號之間存在圖譜關係。"
+      },
+      "ctx": {
+        "pkgSummary": "套件 {id} 包含 {fileCount} 個檔案，分佈在 {islandCount} 個色塊島嶼中。",
+        "fileCount": "檔案數：{value}",
+        "islandCount": "島嶼數：{value}",
+        "cohesion": "內聚性：{value}%（{verdict}）",
+        "spread": "分散度：{value}%",
+        "symbolCount": "符號數：{value}",
+        "fileSummary": "檔案 {id} 屬於 {pkg}，目前地圖上下文中有 {symbolCount} 個符號。",
+        "packageLabel": "套件：{value}",
+        "loc": "LOC：{value}",
+        "lineCount": "檔案行數：{value}",
+        "internalCount": "檔案圖內部點：{value}",
+        "externalCount": "檔案圖外部點：{value}",
+        "symbolSummary": "符號 {name} 是 {kind}，位於 {fileId}。",
+        "typeLabel": "型別：{value}",
+        "fileRefLabel": "檔案：{value}",
+        "lineRange": "行號：{value}",
+        "inEdges": "入邊：{value}",
+        "outEdges": "出邊：{value}"
+      }
+    }
+  },
   "market": {
     "assets": {
       "emptyDescription": "Be the first to publish a diagram, document, codeset, or skill.",
