@@ -3,17 +3,17 @@ import { Activity, ArrowRight, Code2, FileText, LayoutGrid, Network, PenTool, Za
 import { cn } from '@/lib/utils'
 import type { HomeLandingCopy } from '@/components/home/copy'
 import { LanguageToggle } from '@/components/home/LanguageToggle'
-import { FONT_DISPLAY, HeroIllustration, HOVER_TRANSITION, IconBlock, LogoMark, NavLink } from '@/components/home/shared'
+import { FONT_DISPLAY, HeroIllustration, homeTokens, HOVER_TRANSITION, IconBlock, LogoMark, NavLink } from '@/components/home/shared'
 
 export function HeroSection({ copy }: { copy: HomeLandingCopy['hero'] }) {
     return (
         <>
             <header className="sticky top-0 z-50 border-b border-[#EDEFF2] bg-[rgba(255,255,255,0.88)] backdrop-blur-[12px]">
                 <div
-                    className="mx-auto flex h-[66px] max-w-[1240px] items-center justify-between gap-6 px-10
+                    className={`${homeTokens.layout.container} flex h-[66px] items-center justify-between gap-6 px-10
                         max-[1120px]:gap-3.5 max-[1120px]:px-6
                         max-[900px]:h-auto max-[900px]:min-h-[66px] max-[900px]:flex-wrap max-[900px]:py-2.5
-                        max-[640px]:!px-[18px]"
+                        max-[640px]:!px-[18px]`}
                 >
                     <a href="#top" className="flex shrink-0 items-center gap-[11px] text-inherit no-underline">
                         <LogoMark />
@@ -37,14 +37,6 @@ export function HeroSection({ copy }: { copy: HomeLandingCopy['hero'] }) {
                     <div className="flex shrink-0 items-center gap-[13px] max-[1120px]:gap-2 max-[640px]:w-full max-[640px]:justify-between">
                         <LanguageToggle />
                         <a
-                            href="https://github.com/quboliu/code-scalpel#readme"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[14.5px] font-medium text-[#5B6169] no-underline max-[640px]:hidden"
-                        >
-                            {copy.navDocs}
-                        </a>
-                        <a
                             href="/login?redirect=/codesets"
                             className={cn(
                                 'inline-flex items-center gap-[7px] whitespace-nowrap rounded-full bg-[#16171A] px-[17px] py-[9px] text-sm font-semibold text-white no-underline hover:bg-black hover:-translate-y-px',
@@ -60,9 +52,8 @@ export function HeroSection({ copy }: { copy: HomeLandingCopy['hero'] }) {
 
             <section
                 id="top"
-                className="mx-auto grid max-w-[1240px] grid-cols-[1.02fr_0.98fr] items-center gap-10 px-10 pb-10 pt-[78px]
-                    max-[900px]:grid-cols-1 max-[900px]:px-6
-                    max-[640px]:!px-[18px]"
+                className={`${homeTokens.layout.container} ${homeTokens.layout.gutterX} grid grid-cols-[1.02fr_0.98fr] items-center gap-10 pb-10 pt-[78px]
+                    max-[900px]:grid-cols-1`}
             >
                 <div>
                     <div className="mb-[26px] inline-flex items-center gap-[9px] rounded-full bg-[#F4F5F7] px-3.5 py-[7px] text-[13px] font-semibold text-[#5B6169]">
@@ -93,7 +84,7 @@ export function HeroSection({ copy }: { copy: HomeLandingCopy['hero'] }) {
                             {copy.cta1}
                         </a>
                         <a
-                            href="/codesets"
+                            href="#capabilities"
                             className={cn(
                                 'inline-flex items-center gap-2 text-base font-bold text-[#16171A] no-underline hover:gap-3',
                                 HOVER_TRANSITION
