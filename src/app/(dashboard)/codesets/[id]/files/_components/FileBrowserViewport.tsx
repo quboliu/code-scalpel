@@ -55,6 +55,8 @@ interface FileBrowserViewportProps {
     showReferences: boolean
     referencesTarget: FileBrowserPageState['referencesTarget']
     clearReferences: () => void
+    /** 空态「打开命令面板」入口：页面传入真实的 setCommandPaletteOpen(true)。 */
+    onOpenCommandPalette: () => void
 }
 
 export function FileBrowserViewport({
@@ -95,6 +97,7 @@ export function FileBrowserViewport({
     showReferences,
     referencesTarget,
     clearReferences,
+    onOpenCommandPalette,
 }: FileBrowserViewportProps) {
     return (
         <div className="flex min-w-0 flex-1 flex-col">
@@ -117,13 +120,20 @@ export function FileBrowserViewport({
                 <div className="min-h-0 flex-1 overflow-hidden">
                 {!selectedPath ? (
                     <div className="flex h-full flex-col items-center justify-center gap-3 text-[var(--fb-text-muted)]">
-                        <Code2 className="h-12 w-12 opacity-20" />
+                        <Code2 className="h-12 w-12 opacity-20" aria-hidden="true" />
                         <p className="text-[14px]">{t('files.pickFile')}</p>
                         <div className="flex flex-col items-center gap-1 text-[12px]">
                             <span>Ctrl+P — {locale === 'zh' ? '快速打开' : 'Quick Open'}</span>
                             <span>Ctrl+B — {locale === 'zh' ? '切换侧栏' : 'Toggle Sidebar'}</span>
                             <span>Ctrl+Shift+P — {locale === 'zh' ? '命令面板' : 'Command Palette'}</span>
                         </div>
+                        <button
+                            type="button"
+                            onClick={onOpenCommandPalette}
+                            className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-3 py-1.5 text-[12px] font-medium text-[var(--fb-text)] transition-colors hover:bg-[var(--fb-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-border-focus)] motion-reduce:transition-none"
+                        >
+                            {locale === 'zh' ? '打开命令面板' : 'Open Command Palette'}
+                        </button>
                     </div>
                 ) : viewMode === 'analysis' ? (
                     fileGraphLoading ? (

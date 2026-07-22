@@ -70,7 +70,9 @@ export function FileBrowserSidebar({
     ]
 
     return (
-        <div className="w-[260px] shrink-0 border-r border-[var(--fb-border)] overflow-hidden">
+        // 宽度由宿主决定：桌面是 react-resizable-panels 的 Panel（200–420px 可调），
+        // 移动是 ResponsivePaneDrawer 的 left drawer；此处不再自带固定宽度与右边框。
+        <div className="h-full w-full overflow-hidden">
             <div className="border-b border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-3 py-2">
                 <div className="flex items-center gap-1 rounded-lg bg-[var(--fb-bg-tertiary)] p-0.5">
                     {sidebarTabs.map(({ view, icon: Icon, label }) => (

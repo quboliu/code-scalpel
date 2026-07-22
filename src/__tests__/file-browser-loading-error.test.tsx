@@ -28,6 +28,15 @@ vi.mock('@/app/(dashboard)/codesets/[id]/files/_components/use-file-browser-page
     useFileBrowserPage: vi.fn(),
 }))
 
+// jsdom 无 ResizeObserver（react-resizable-panels 真实 Group 渲染路径需要）：补空实现。
+if (typeof window.ResizeObserver !== 'function') {
+    window.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    } as unknown as typeof ResizeObserver
+}
+
 const labels: Record<string, string> = {
     'files.contentLoadError': 'Failed to load file content.',
     'files.contentLoadErrorDescription': 'The file content could not be loaded.',
@@ -112,6 +121,7 @@ function viewportProps(overrides: Partial<ViewportProps> = {}): ViewportProps {
         showReferences: false,
         referencesTarget: null,
         clearReferences: vi.fn(),
+        onOpenCommandPalette: vi.fn(),
         ...overrides,
     }
 }
@@ -277,5 +287,31 @@ describe('file browser loading and error states', () => {
 
         expect(treeRefetch).toHaveBeenCalledTimes(1)
         expect(contentRefetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('renders the desktop layout with the real v4 Group/Panel/Separator primitives', () => {
+        vi.mocked(useFileBrowserPage).mockReturnValue(pageState({ sidebarVisible: true }))
+
+        const { container } = render(<FileBrowserPage />)
+
+        // v4：id prop 落在 data-testid 上，data-panel/data-group 为存在性标记。
+        expect(container.querySelector('[data-group]')).not.toBeNull()
+        expect(screen.getByTestId('files-sidebar').hasAttribute('data-panel')).toBe(true)
+        expect(screen.getByTestId('files-viewport').hasAttribute('data-panel')).toBe(true)
+
+        const separator = screen.getByRole('separator')
+        expect(separator.getAttribute('aria-label')).toBe('Resize file sidebar')
+        expect(separator.getAttribute('title')).toBe('Resize file sidebar')
+        expect(separator.getAttribute('tabindex')).toBe('0')
+    })
+
+    it('hides the desktop sidebar panel and separator when sidebarVisible is false', () => {
+        vi.mocked(useFileBrowserPage).mockReturnValue(pageState({ sidebarVisible: false }))
+
+        render(<FileBrowserPage />)
+
+        expect(screen.queryByTestId('files-sidebar')).toBeNull()
+        expect(screen.queryByRole('separator')).toBeNull()
+        expect(screen.getByTestId('files-viewport')).not.toBeNull()
     })
 })
