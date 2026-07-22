@@ -2305,8 +2305,10 @@
     "email": "Email address",
     "emailPlaceholder": "you@company.com",
     "error": {
+      "displayNameLength": "Имя должно содержать не менее 2 символов",
       "fallback": "Unable to create account. Please retry.",
       "passwordLength": "Password must be at least 8 characters",
+      "passwordMatch": "Пароли совпадают",
       "passwordMismatch": "Passwords do not match"
     },
     "haveAccount": "Already have an account?",
