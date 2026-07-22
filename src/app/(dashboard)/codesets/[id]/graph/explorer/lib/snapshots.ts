@@ -31,7 +31,8 @@ export function listSnapshots(projectId: string): ExplorerSnapshot[] {
 export function saveSnapshot(projectId: string, name: string, nodes: Record<string, ExplorerNode>, edges: Record<string, ExplorerEdge>): ExplorerSnapshot {
     const snapshot: ExplorerSnapshot = {
         id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-        name: name || `快照 ${new Date().toLocaleString()}`,
+        // 默认名保持 locale 中性（ISO 时间戳）；用户可见的默认名由调用方按 locale 提供。
+        name: name || `Snapshot ${new Date().toISOString()}`,
         savedAt: new Date().toISOString(),
         projectId,
         nodes,
