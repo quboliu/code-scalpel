@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 
+import Image from 'next/image'
 import type { CSSProperties, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -12,9 +13,58 @@ import { cn } from '@/lib/utils'
  * markup per section.
  */
 
-export const FONT_BODY = "font-['Noto_Sans_SC','Space_Grotesk',sans-serif]"
-export const FONT_DISPLAY = "font-['Space_Grotesk','Noto_Sans_SC',sans-serif]"
-export const FONT_MONO = "font-['JetBrains_Mono',monospace]"
+/**
+ * 首页视觉 token registry（T8-B / P01 #1）：只收敛在多个 section 间重复出现的
+ * 容器/间距/色彩/圆角/阴影，保留首页明暗交替节奏、近黑 CTA 与既有视觉身份。
+ * 类名字符串以字面量保留在本文件，Tailwind 扫描 `src/components/**` 时照常
+ * 生成对应 utility；数值 token 供内联 style 消费。
+ */
+export const homeTokens = {
+    color: {
+        /** 近黑主文 / 主 CTA */
+        ink: '#16171A',
+        /** 次级正文与弱化说明文字（亮底上满足 AA 的最低灰档） */
+        bodyText: '#5B6169',
+        /** 卡片 / 截图边框 */
+        border: '#E7E9EC',
+        /** 分隔线 */
+        borderSoft: '#EDEFF2',
+        /** 浅灰表面 */
+        surface: '#F4F5F7',
+        /** 明暗交替节奏中的浅灰 section 底 */
+        surfaceAlt: '#F7F8F9',
+        /** 品牌黄 */
+        accentYellow: '#FFD23F',
+        /** 品牌蓝 */
+        accentBlue: '#22B8FF',
+    },
+    layout: {
+        /** 居中最宽容器（hero header / hero / 各 section / footer 共用） */
+        container: 'mx-auto max-w-[1240px]',
+        /** 各 section 统一的响应式水平 gutter */
+        gutterX: 'px-10 max-[900px]:px-6 max-[640px]:!px-[18px]',
+    },
+    radius: {
+        navLink: 9,
+        screenshot: 14,
+        card: 16,
+    },
+    shadow: {
+        screenshot: '0 24px 60px rgba(22,23,26,0.14)',
+        cta: '0 6px 18px rgba(22,23,26,0.18)',
+        ctaHover: '0 10px 26px rgba(22,23,26,0.25)',
+        cardHover: '0 12px 30px rgba(22,23,26,0.08)',
+    },
+} as const
+
+/**
+ * 字体栈是定义在下方 HOME_GLOBAL_CSS 里的普通全局类，消费
+ * `src/app/layout.tsx` 中 `next/font/google` 自托管并挂在 <html> 上的
+ * `--font-*` 变量——无远端 @import、无客户端运行时注入，SSR 与水合一致。
+ */
+export const FONT_BODY = 'cs-font-body'
+export const FONT_DISPLAY = 'cs-font-display'
+export const FONT_MONO = 'cs-font-mono'
 
 /** Exact port of the shared `.cs-nav-link, .cs-pill, .cs-dark-cta, .cs-card, .cs-soft-link, .cs-footer-link` transition rule. */
 export const HOVER_TRANSITION =
@@ -22,20 +72,32 @@ export const HOVER_TRANSITION =
 
 // Raw CSS text injected via `dangerouslySetInnerHTML` rather than as a JSX text child.
 // `<style>` is an HTML "raw text" element: browsers never decode entities inside it, but
-// React's SSR serializer HTML-escapes plain text children (e.g. `&` -> `&amp;`). That
-// mismatch between the server-escaped text and the client's unescaped re-render trips a
-// hydration error on any character needing escaping (the font `@import` URL has several
-// `&`). `dangerouslySetInnerHTML` bypasses text-child escaping entirely on both sides.
+// React's SSR serializer HTML-escapes plain text children (e.g. `&` -> `&amp;`), and that
+// server/client mismatch trips hydration errors. `dangerouslySetInnerHTML` bypasses
+// text-child escaping entirely on both sides.
+// T8-B：原本位于此处的 Google Fonts `@import` 已移除，字体改由
+// `src/app/layout.tsx` 的 `next/font/google` 自托管（CSP font-src 仅放行同源）。
 const HOME_GLOBAL_CSS = `
-@import url(https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500&display=swap);
-
 html { scroll-behavior: smooth; }
+
+.cs-font-body { font-family: var(--font-noto-sans-sc), var(--font-space-grotesk), sans-serif; }
+.cs-font-display { font-family: var(--font-space-grotesk), var(--font-noto-sans-sc), sans-serif; }
+.cs-font-mono { font-family: var(--font-jetbrains-mono), monospace; }
 
 @keyframes csFloat { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-16px) rotate(4deg); } }
 @keyframes csFloat2 { 0%,100% { transform: translateY(0); } 50% { transform: translateY(12px); } }
+
+/* 四个真实锚点：为 sticky header（66px）预留 scroll 偏移 */
+#capabilities, #diagrams, #tack, #platform { scroll-margin-top: 80px; }
+
+/* 系统 reduced-motion：关闭 hero 浮动动画与平滑滚动（纯 CSS，无 JS 监听） */
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .cs-float, .cs-float-2 { animation: none !important; }
+}
 `
 
-/** Global keyframes + font import that cannot be expressed as Tailwind utility classes. */
+/** Global keyframes, font stacks and anchor scroll offsets that cannot be expressed as Tailwind utility classes. */
 export function HomeStyles() {
     return <style dangerouslySetInnerHTML={{ __html: HOME_GLOBAL_CSS }} />
 }
@@ -108,6 +170,23 @@ export function BrowserChrome({ withBar = false }: { withBar?: boolean }) {
     )
 }
 
+/**
+ * 首页截图资产的真实 intrinsic 尺寸（public/homepage-design/*，已逐一核实）。
+ * next/image 需要明确的 width/height 以保持纵横比并避免 CLS。
+ */
+const SCREENSHOT_DIMENSIONS: Record<string, { width: number; height: number }> = {
+    '/homepage-design/diagram.png': { width: 1440, height: 1000 },
+    '/homepage-design/skills.png': { width: 1440, height: 1000 },
+    '/homepage-design/studio.png': { width: 1440, height: 1000 },
+    '/homepage-design/market.png': { width: 1440, height: 1000 },
+    '/homepage-design/monitor.png': { width: 1440, height: 1000 },
+    '/homepage-design/graph.png': { width: 2934, height: 1708 },
+    '/homepage-design/profile.png': { width: 2934, height: 1726 },
+}
+
+/** 截图在 ≤900px 断点近全宽；桌面下位于 max-w 1240 容器的半栏（≈620px）。 */
+const SCREENSHOT_SIZES = '(max-width: 900px) 100vw, 620px'
+
 export function ScreenshotFrame({
     src,
     alt,
@@ -117,10 +196,14 @@ export function ScreenshotFrame({
     alt: string
     withBar?: boolean
 }) {
+    const { width, height } = SCREENSHOT_DIMENSIONS[src] ?? { width: 1440, height: 1000 }
     return (
-        <div className="relative z-[1] overflow-hidden rounded-[14px] border border-[#E7E9EC] bg-white shadow-[0_24px_60px_rgba(22,23,26,0.14)]">
+        <div
+            className="relative z-[1] overflow-hidden border border-[#E7E9EC] bg-white"
+            style={{ borderRadius: homeTokens.radius.screenshot, boxShadow: homeTokens.shadow.screenshot }}
+        >
             <BrowserChrome withBar={withBar} />
-            <img src={src} alt={alt} className="block h-auto w-full" />
+            <Image src={src} alt={alt} width={width} height={height} sizes={SCREENSHOT_SIZES} className="block h-auto w-full" />
         </div>
     )
 }
@@ -151,8 +234,8 @@ export function ChipStack({
 
 export function FeatureRow({
     children,
-    accent = '#16171A',
-    background = '#F4F5F7',
+    accent = homeTokens.color.ink,
+    background = homeTokens.color.surface,
     icon,
 }: {
     children: ReactNode
@@ -211,8 +294,8 @@ export function PlatformCard({
     )
 }
 
-export function Blob({ color, style }: { color: string; style: CSSProperties }) {
-    return <div className="absolute z-0" style={{ background: color, ...style }} />
+export function Blob({ color, style, className }: { color: string; style: CSSProperties; className?: string }) {
+    return <div className={cn('absolute z-0', className)} style={{ background: color, ...style }} />
 }
 
 export function HeroIllustration() {
@@ -220,6 +303,7 @@ export function HeroIllustration() {
         <div className="relative w-full" style={{ aspectRatio: '1.16/1' }}>
             <Blob
                 color="#FFD23F"
+                className="cs-float"
                 style={{
                     right: '2%',
                     bottom: '4%',
@@ -232,6 +316,7 @@ export function HeroIllustration() {
             />
             <Blob
                 color="#22B8FF"
+                className="cs-float-2"
                 style={{
                     left: 0,
                     top: '6%',

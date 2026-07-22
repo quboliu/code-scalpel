@@ -10,9 +10,26 @@ import { MissionSection } from '@/components/home/MissionSection'
 import { FooterSection } from '@/components/home/FooterSection'
 import type { HomeLandingCopy } from '@/components/home/copy'
 import { getTranslations } from 'next-intl/server'
+import type { ReactNode } from 'react'
 
 function stringList(value: unknown) {
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+/**
+ * 四个真实锚点（#capabilities/#diagrams/#tack/#platform）的键盘可达包装。
+ * 锚点 id 保留在各 section 自身的 <section> 上（scroll 目标不变）；因本批次的
+ * 写白名单不含其它 home section 文件，等价的可聚焦语义（tabIndex={-1}）落在
+ * page 编排层的包装元素上：锚点跳转后键盘顺序焦点从该区块继续（浏览器对
+ * 非聚焦锚点目标的 sequential focus navigation 行为），wrapper 自身也可被
+ * 脚本聚焦。scroll 偏移由 HomeStyles 的 scroll-margin-top 负责。
+ */
+function AnchorFocusRegion({ children }: { children: ReactNode }) {
+    return (
+        <div tabIndex={-1} className="outline-none">
+            {children}
+        </div>
+    )
 }
 
 export default async function Home() {
@@ -133,10 +150,18 @@ export default async function Home() {
             <HeroSection copy={copy.hero} />
             <DualFormSection copy={copy.dualForm} />
             <WhoReadsSection copy={copy.whoReads} />
-            <CapabilitiesSection copy={copy.capabilities} />
-            <DiagramsSection copy={copy.diagrams} />
-            <TackSection copy={copy.tack} />
-            <PlatformOverview copy={copy.platform} />
+            <AnchorFocusRegion>
+                <CapabilitiesSection copy={copy.capabilities} />
+            </AnchorFocusRegion>
+            <AnchorFocusRegion>
+                <DiagramsSection copy={copy.diagrams} />
+            </AnchorFocusRegion>
+            <AnchorFocusRegion>
+                <TackSection copy={copy.tack} />
+            </AnchorFocusRegion>
+            <AnchorFocusRegion>
+                <PlatformOverview copy={copy.platform} />
+            </AnchorFocusRegion>
             <MissionSection copy={copy.mission} />
             <FooterSection copy={copy.footer} />
         </main>
