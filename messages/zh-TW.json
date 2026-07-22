@@ -2219,7 +2219,18 @@
     "totalJobs": "Total Jobs",
     "triggerJob": "Trigger Job",
     "uploadSource": "Upload Source",
-    "uploadSourceDesc": "Upload repository ZIP and update source snapshot."
+    "uploadSourceDesc": "Upload repository ZIP and update source snapshot.",
+    "backToList": "返回程式碼集列表",
+    "notFoundDesc": "該程式碼集可能已被刪除，或連結有誤。",
+    "loadFailedTitle": "專案載入失敗",
+    "loadFailedDesc": "請檢查網路連線後重試。",
+    "retry": "重試",
+    "spaceIntro": "Space 是專案的檔案工作區：上傳的原始碼與產生的文件都可以在這裡查看。",
+    "uploadStageUploadFailed": "原始碼壓縮包上傳失敗，檔案未送達伺服器。請檢查網路後重新選擇檔案。",
+    "uploadStageAnalyzeFailed": "原始碼壓縮包已上傳，但啟動分析失敗。請重新選擇檔案以重試。",
+    "progressAnalyzing": "正在分析原始碼…",
+    "progressProfileQueued": "Profile 產生排隊中…",
+    "progressProfileGenerating": "正在產生 Profile…"
   },
   "projects": {
     "active": "Active",

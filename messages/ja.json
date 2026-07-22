@@ -2219,7 +2219,18 @@
     "totalJobs": "Total Jobs",
     "triggerJob": "Trigger Job",
     "uploadSource": "Upload Source",
-    "uploadSourceDesc": "Upload repository ZIP and update source snapshot."
+    "uploadSourceDesc": "Upload repository ZIP and update source snapshot.",
+    "backToList": "コードセット一覧に戻る",
+    "notFoundDesc": "このコードセットは削除されたか、リンクが正しくない可能性があります。",
+    "loadFailedTitle": "プロジェクトを読み込めませんでした",
+    "loadFailedDesc": "ネットワーク接続を確認してから再試行してください。",
+    "retry": "再試行",
+    "spaceIntro": "Space はプロジェクトのファイルワークスペースです。アップロードしたソースや生成されたドキュメントをここで確認できます。",
+    "uploadStageUploadFailed": "アーカイブのアップロードに失敗しました。ファイルがサーバーに届きませんでした。接続を確認してファイルを選び直してください。",
+    "uploadStageAnalyzeFailed": "アーカイブはアップロードされましたが、解析の開始に失敗しました。ファイルを選び直して再試行してください。",
+    "progressAnalyzing": "ソースコードを解析中…",
+    "progressProfileQueued": "Profile 生成をキューに登録中…",
+    "progressProfileGenerating": "Profile を生成中…"
   },
   "projects": {
     "active": "Active",

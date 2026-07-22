@@ -2219,7 +2219,18 @@
     "totalJobs": "Total Jobs",
     "triggerJob": "Trigger Job",
     "uploadSource": "Upload Source",
-    "uploadSourceDesc": "Upload repository ZIP and update source snapshot."
+    "uploadSourceDesc": "Upload repository ZIP and update source snapshot.",
+    "backToList": "Назад к списку кодсетов",
+    "notFoundDesc": "Возможно, этот кодсет был удалён или ссылка неверна.",
+    "loadFailedTitle": "Не удалось загрузить проект",
+    "loadFailedDesc": "Проверьте сетевое подключение и повторите попытку.",
+    "retry": "Повторить",
+    "spaceIntro": "Space — файловое рабочее пространство проекта: здесь можно просматривать загруженные исходники и созданные документы.",
+    "uploadStageUploadFailed": "Не удалось загрузить архив — файл не дошёл до сервера. Проверьте подключение и выберите файл ещё раз.",
+    "uploadStageAnalyzeFailed": "Архив загружен, но запустить анализ не удалось. Выберите файл ещё раз, чтобы повторить.",
+    "progressAnalyzing": "Анализ исходного кода…",
+    "progressProfileQueued": "Создание Profile в очереди…",
+    "progressProfileGenerating": "Создание Profile…"
   },
   "projects": {
     "active": "Active",

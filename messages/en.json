@@ -2401,7 +2401,18 @@
     "totalJobs": "Total Jobs",
     "triggerJob": "Trigger Job",
     "uploadSource": "Upload Source",
-    "uploadSourceDesc": "Upload repository ZIP and update source snapshot."
+    "uploadSourceDesc": "Upload repository ZIP and update source snapshot.",
+    "backToList": "Back to codesets",
+    "notFoundDesc": "This codeset may have been deleted, or the link is incorrect.",
+    "loadFailedTitle": "Failed to load the project.",
+    "loadFailedDesc": "Check your network connection, then retry.",
+    "retry": "Retry",
+    "spaceIntro": "Space is this project's file workspace — browse uploaded sources and generated documents there.",
+    "uploadStageUploadFailed": "Archive upload failed — the file did not reach the server. Check your connection and choose the file again.",
+    "uploadStageAnalyzeFailed": "The archive was uploaded, but starting the analysis failed. Choose the file again to retry.",
+    "progressAnalyzing": "Analyzing source…",
+    "progressProfileQueued": "Profile generation queued…",
+    "progressProfileGenerating": "Generating profile…"
   },
   "projects": {
     "active": "Active",

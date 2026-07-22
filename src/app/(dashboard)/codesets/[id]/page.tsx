@@ -1,11 +1,13 @@
 'use client'
 
+import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
 
 import { ApiError, api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
+import { Button } from '@/components/ui/button'
 
 import { CodesetDetailLoadingShell } from './_components/CodesetDetailLoadingShell'
 import { ProfileCardReader } from './_components/ProfileCardReader'
@@ -19,7 +21,7 @@ export default function ProjectDetailPage() {
     const queryClient = useQueryClient()
     const zh = locale === 'zh'
 
-    const { data: project, isLoading: projectLoading } = useQuery({
+    const { data: project, isLoading: projectLoading, error: projectError, isFetching: projectFetching, refetch: refetchProject } = useQuery({
         queryKey: ['project', projectId],
         queryFn: () => api.projects.get(projectId),
         // 分析进行中轮询，analysis_status 推进后自动切出上传/进度态（golden path）。
@@ -59,10 +61,37 @@ export default function ProjectDetailPage() {
     }
 
     if (!project) {
+        // 仅 ApiError 404 视为"项目不存在"（给返回列表 CTA）；网络/其它失败
+        // 一律渲染可重试的加载失败态，绝不能伪装成 not-found。
+        const isNotFound = projectError instanceof ApiError && projectError.status === 404
+        if (isNotFound) {
+            return (
+                <div className="mx-auto max-w-3xl px-4 py-6">
+                    <div className="rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
+                        <p className="text-sm font-semibold text-gray-950">{t('projectOverview.notFound')}</p>
+                        <p className="mt-2 text-sm text-gray-500">{t('projectOverview.notFoundDesc')}</p>
+                        <Button asChild variant="outline" className="mt-5 rounded-full px-4">
+                            <Link href="/codesets">{t('projectOverview.backToList')}</Link>
+                        </Button>
+                    </div>
+                </div>
+            )
+        }
         return (
             <div className="mx-auto max-w-3xl px-4 py-6">
-                <div className="border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-                    {t('projectOverview.notFound')}
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-6 py-10 text-center">
+                    <p className="text-sm font-semibold text-red-700">{t('projectOverview.loadFailedTitle')}</p>
+                    <p className="mt-2 text-sm text-red-600">{t('projectOverview.loadFailedDesc')}</p>
+                    {projectError?.message ? (
+                        <p className="mt-1 text-xs text-red-500">{projectError.message}</p>
+                    ) : null}
+                    <Button
+                        onClick={() => void refetchProject()}
+                        disabled={projectFetching}
+                        className="mt-5 rounded-full px-4"
+                    >
+                        {t('projectOverview.retry')}
+                    </Button>
                 </div>
             </div>
         )

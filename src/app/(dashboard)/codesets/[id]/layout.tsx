@@ -12,6 +12,7 @@ import {
     Globe,
     Globe2,
     LayoutDashboard,
+    Loader2,
     Lock,
     Library,
     MessageSquare,
@@ -43,6 +44,14 @@ export default function CodesetDetailLayout({
     const { data: project } = useQuery({
         queryKey: ['project', codesetId],
         queryFn: () => api.projects.get(codesetId),
+    })
+
+    // 壳顶栏全局进度徽章的数据源：与 page.tsx 同一 queryKey/同一 API 合约，
+    // 命中概览页轮询更新的缓存；layout 自身不引入轮询（频率语义不变）。
+    const { data: profileCard } = useQuery({
+        queryKey: ['space-profile-card', codesetId, locale],
+        queryFn: () => api.space.profileCard(codesetId, locale === 'zh' ? 'zh' : 'en'),
+        staleTime: 60_000,
     })
 
     const zh = locale === 'zh'
@@ -92,6 +101,17 @@ export default function CodesetDetailLayout({
         if (rawTarget === 'map' || rawTarget === 'cards') return rawTarget
         return 'graph'
     })()
+
+    // 顶栏进行中徽章：说明当前进度类型（分析中 / Profile 排队 / Profile 生成中），
+    // 终态自动消失；纯缓存驱动，切换 Code/Visual/Space 后仍由 layout 显示。
+    const shellProfileStatus = profileCard?.status?.status
+    const shellProgressLabel = project?.analysis_status === 'analyzing'
+        ? t('projectOverview.progressAnalyzing')
+        : shellProfileStatus === 'generating'
+            ? t('projectOverview.progressProfileGenerating')
+            : shellProfileStatus === 'queued'
+                ? t('projectOverview.progressProfileQueued')
+                : null
     const graphViewTabs = [
         { key: 'graph', href: `/codesets/${codesetId}/graph`, label: 'Graph', icon: GitBranch, testId: 'graph-view-graph' },
         { key: 'map', href: `/codesets/${codesetId}/graph?view=map`, label: 'Map', icon: Globe2, testId: 'graph-view-map' },
@@ -125,11 +145,21 @@ export default function CodesetDetailLayout({
                             onChange={(key) => {
                                 if (key === 'chat') setChatOpen((current) => !current)
                             }}
-                            showLabels={false}
+                            responsiveLabels
                             variant="topbar"
                         />
                     </nav>
-                    <div className="min-w-2 flex-1" aria-hidden="true" />
+                    <div className="flex min-w-2 flex-1 items-center">
+                        {shellProgressLabel ? (
+                            <span
+                                role="status"
+                                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300"
+                            >
+                                <Loader2 className="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                                <span className="truncate">{shellProgressLabel}</span>
+                            </span>
+                        ) : null}
+                    </div>
                     <nav className="flex min-h-8 shrink-0 items-center justify-end" aria-label={isFilesPage ? (zh ? '源码视图工具' : 'Source view tools') : (zh ? '图谱视图切换' : 'Graph view switch')}>
                         {isGraphPage ? (
                             <AnimatedSegmentedSwitch

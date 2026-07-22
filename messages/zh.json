@@ -2401,7 +2401,18 @@
     "totalJobs": "任务总数",
     "triggerJob": "触发任务",
     "uploadSource": "上传源码",
-    "uploadSourceDesc": "上传仓库 ZIP 并更新源码快照。"
+    "uploadSourceDesc": "上传仓库 ZIP 并更新源码快照。",
+    "backToList": "返回代码集列表",
+    "notFoundDesc": "该代码集可能已被删除，或链接有误。",
+    "loadFailedTitle": "项目加载失败",
+    "loadFailedDesc": "请检查网络连接后重试。",
+    "retry": "重试",
+    "spaceIntro": "Space 是项目的文件工作区：上传的源码与生成的文档都可以在这里查看。",
+    "uploadStageUploadFailed": "源码包上传失败，文件未到达服务器。请检查网络后重新选择文件。",
+    "uploadStageAnalyzeFailed": "源码包已上传，但启动分析失败。请重新选择文件以重试。",
+    "progressAnalyzing": "正在分析源码…",
+    "progressProfileQueued": "Profile 生成排队中…",
+    "progressProfileGenerating": "正在生成 Profile…"
   },
   "projects": {
     "active": "活跃",
