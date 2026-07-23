@@ -244,6 +244,25 @@
       "loadingSources": "소스 패러다임을 불러오는 중…",
       "sourceErrorsTitle": "소스 패러다임 {count}개를 불러오지 못했습니다",
       "sourceLoadFailed": "이 소스 패러다임을 불러올 수 없습니다"
+    },
+    "shelf": {
+      "searchLabel": "제목 또는 요약으로 패러다임 검색",
+      "searchPlaceholder": "제목 또는 요약 검색…",
+      "clearSearch": "검색 지우기",
+      "sortLabel": "패러다임 정렬",
+      "sortUpdated": "최근 업데이트순",
+      "sortTitle": "제목",
+      "sortLinks": "링크 많은 순",
+      "statsLoading": "로드 중…",
+      "filteredOfLoaded": "{loaded}개 중 {count}개 표시",
+      "metaPending": "카드 상세 로드 중…",
+      "metaFailed": "카드 상세 {count}개 로드 실패",
+      "metaRetry": "다시 시도",
+      "emptySearchTitle": "검색과 일치하는 패러다임이 없습니다",
+      "selectionBarLabel": "융합 선택 작업",
+      "selectedCount": "{count}개 선택됨",
+      "clearSelection": "지우기",
+      "deselectForFusion": "{title} 선택 해제"
     }
   },
   "cards": {

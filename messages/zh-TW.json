@@ -244,6 +244,25 @@
       "loadingSources": "正在載入來源範式…",
       "sourceErrorsTitle": "{count} 份來源範式載入失敗",
       "sourceLoadFailed": "來源範式載入失敗"
+    },
+    "shelf": {
+      "searchLabel": "按標題或摘要搜尋範式",
+      "searchPlaceholder": "搜尋標題或摘要…",
+      "clearSearch": "清除搜尋",
+      "sortLabel": "排序範式",
+      "sortUpdated": "最近更新",
+      "sortTitle": "標題",
+      "sortLinks": "綁定最多",
+      "statsLoading": "載入中…",
+      "filteredOfLoaded": "顯示 {loaded} 條中的 {count} 條",
+      "metaPending": "正在補充卡片詳情…",
+      "metaFailed": "{count} 張卡片詳情載入失敗",
+      "metaRetry": "重試",
+      "emptySearchTitle": "沒有符合搜尋的範式",
+      "selectionBarLabel": "融合選取操作",
+      "selectedCount": "已選 {count} 項",
+      "clearSelection": "清除",
+      "deselectForFusion": "取消選取 {title}"
     }
   },
   "cards": {
