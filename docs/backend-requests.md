@@ -48,3 +48,20 @@ TODO-004 前端已新增 `e2e/commercial-smoke.spec.ts`，其中 Market fork/ref
 - 与现有排序保持一致（当前默认排序不变），前端按首页第一条作为"最新产物"入口。
 
 后端落地后，前端切换方式：Run Detail 页的 `listAllProjectArtifacts` 翻页拉全 helper 替换为 `api.artifacts.list(projectId, { page: 1, page_size: 20, generation_run_id: runId })`（API client 同步加可选参数），删除客户端过滤与"已扫描全量产物"完整性口径文案，UI 其余部分不动。
+
+## B4 · Paradigms 列表服务端搜索与分页（202607192147 T8-I 登记）
+
+`GET /paradigms` 目前只接受 `target_kind` / `origin` 两个过滤参数，响应为 `{ paradigms, total }`，没有搜索与分页参数。范式货架页（`/paradigms`）前端 v1 只能全量拉取后在客户端做标题/摘要搜索（300ms 防抖）与三种排序；且每张卡片的当前版本号/绑定数还要分别追加 `GET /paradigms/{id}/versions` 与 `GET /paradigms/{id}/links`（N+1，前端已改为有界并发、逐卡渐进水合来缓解首屏阻塞）。范式量增长后，全量拉取 + N+1 会成为明确的带宽与延迟瓶颈。
+
+请后端为 `GET /paradigms` 增加可选查询参数：
+
+- `q`（string，可选）：按 `title` / `summary` 做大小写不敏感的包含匹配；与 `target_kind` / `origin` 组合为 AND 语义。
+- `page`（number，可选，默认 1）、`page_size`（number，可选，给出默认值与上限，如默认 20、上限 100）。
+
+语义要求：
+
+- `total` 指应用全部过滤条件（含 `q`）后的匹配总数；`page` / `page_size` 在过滤后的结果集上生效；不传新参数时行为与现状完全一致（向后兼容，前端 v1 客户端过滤路径可平滑切换）。
+- 排序语义需明确：默认排序（建议 `updated_at` 降序）应文档化，并说明同值 tie-break；如同时提供 `sort` 参数，请枚举可选值（前端现有 `updated` / `title` / `links` 三种）。
+- 若可行，列表项内联 `link_count` 与 `current_version_no`（或等效聚合字段），消除每卡两次追加请求的 N+1。
+
+后端落地后，前端切换方式：货架页 queryFn 改为 `api.paradigms.list({ target_kind, origin, q, page, page_size })`（API client 同步补可选参数），删除客户端搜索防抖过滤与逐卡元数据水合，搜索/排序/分页 UI 保持不变。

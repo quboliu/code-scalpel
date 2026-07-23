@@ -244,6 +244,25 @@
       "loadingSources": "Загрузка исходных парадигм…",
       "sourceErrorsTitle": "Не удалось загрузить исходных парадигм: {count}",
       "sourceLoadFailed": "Не удалось загрузить эту исходную парадигму"
+    },
+    "shelf": {
+      "searchLabel": "Поиск парадигм по названию или описанию",
+      "searchPlaceholder": "Поиск по названию или описанию…",
+      "clearSearch": "Очистить поиск",
+      "sortLabel": "Сортировка парадигм",
+      "sortUpdated": "Недавно обновлённые",
+      "sortTitle": "По названию",
+      "sortLinks": "По числу связей",
+      "statsLoading": "Загрузка…",
+      "filteredOfLoaded": "Показано {count} из {loaded}",
+      "metaPending": "Загрузка деталей карточек…",
+      "metaFailed": "Не удалось загрузить детали карточек: {count}",
+      "metaRetry": "Повторить",
+      "emptySearchTitle": "По запросу ничего не найдено",
+      "selectionBarLabel": "Действия с выбором для слияния",
+      "selectedCount": "Выбрано: {count}",
+      "clearSelection": "Очистить",
+      "deselectForFusion": "Снять выбор: {title}"
     }
   },
   "cards": {
