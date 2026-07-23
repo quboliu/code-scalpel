@@ -1155,6 +1155,19 @@
     "viewMasonry": "マソンリー",
     "viewToggle": "表示モード"
   },
+  "docCollections": {
+    "closePreview": "プレビューを閉じる",
+    "extractParadigm": "✦ パラダイムを抽出",
+    "loadMore": "さらに読み込む（残り {count} 件）",
+    "loadMoreAnnouncement": "{total} 件中 {visible} 件を表示しています。",
+    "openDocument": "「{title}」の詳細を開く",
+    "previewDialogLabel": "ドキュメントプレビュー",
+    "previewDocument": "「{title}」をプレビュー",
+    "removeFilter": "フィルターを解除：{label}",
+    "selectedCount": "{count} 件選択中",
+    "selectionBarLabel": "選択中のドキュメント",
+    "selectionModeHint": "選択モード：行をクリックして選択、もう一度クリックで解除。ESC で終了します。"
+  },
   "draw": {
     "emptyDiagram": "Diagram is empty, cannot load",
     "loadFailed": "Failed to load diagram",

@@ -1337,6 +1337,19 @@
     "viewMasonry": "瀑布流",
     "viewToggle": "视图模式"
   },
+  "docCollections": {
+    "closePreview": "关闭预览",
+    "extractParadigm": "✦ 提取范式",
+    "loadMore": "加载更多 {count}",
+    "loadMoreAnnouncement": "已显示 {visible} 篇，共 {total} 篇。",
+    "openDocument": "打开《{title}》详情",
+    "previewDialogLabel": "文档预览",
+    "previewDocument": "预览《{title}》",
+    "removeFilter": "移除筛选：{label}",
+    "selectedCount": "已选 {count} 篇",
+    "selectionBarLabel": "已圈选的文档",
+    "selectionModeHint": "圈选模式：点击条目进行选择，再次点击取消选择。按 ESC 退出。"
+  },
   "draw": {
     "emptyDiagram": "该图集为空，无法加载",
     "loadFailed": "加载图集失败",

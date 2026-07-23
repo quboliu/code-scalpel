@@ -1155,6 +1155,19 @@
     "viewMasonry": "Плитка",
     "viewToggle": "Режим просмотра"
   },
+  "docCollections": {
+    "closePreview": "Закрыть предпросмотр",
+    "extractParadigm": "✦ Извлечь парадигму",
+    "loadMore": "Показать ещё {count}",
+    "loadMoreAnnouncement": "Показано {visible} из {total} документов.",
+    "openDocument": "Открыть подробности: {title}",
+    "previewDialogLabel": "Предпросмотр документа",
+    "previewDocument": "Предпросмотр: {title}",
+    "removeFilter": "Убрать фильтр: {label}",
+    "selectedCount": "Выбрано: {count}",
+    "selectionBarLabel": "Выбранные документы",
+    "selectionModeHint": "Режим выбора: щёлкните строку, чтобы выбрать, щёлкните ещё раз, чтобы снять выбор. ESC — выход."
+  },
   "draw": {
     "emptyDiagram": "Diagram is empty, cannot load",
     "loadFailed": "Failed to load diagram",

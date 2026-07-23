@@ -569,23 +569,8 @@
 }
 
 /* ---- Document collections paper list ---- */
-.doc-collection-index-grid {
-  --doc-filter-rail-width: calc((100vw - 18.5rem) / 4 + 3rem - 1.5px);
-  grid-template-columns: minmax(var(--doc-filter-rail-width), var(--doc-filter-rail-width)) minmax(0, 1fr);
-}
-.doc-collection-index-grid-empty {
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (min-width: 1280px) {
-  .doc-collection-index-grid {
-    --doc-filter-rail-width: calc((1280px - 18.5rem) / 4 + 3rem - 1.5px);
-  }
-}
-@media (min-width: 1536px) {
-  .doc-collection-index-grid {
-    --doc-filter-rail-width: calc((1536px - 18.5rem) / 4 + 3rem - 1.5px);
-  }
-}
+/* T8-G：doc-collection-index-grid(-empty) 已迁移为 page.tsx 内的 Tailwind 任意值
+   grid-cols utilities（含 xl/2xl 两档上限），此处不再保留全局定义。 */
 .doc-collection-list-scroll {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -654,12 +639,8 @@
 }
 /* 去卡片化列表（Stripe/Vercel 式）：条目不再是灰底阴影卡片——白底列表行 +
    细分隔线，hover 只给一层极轻底色；页面上唯一带阴影的实体是纸张缩略图
-   （paper-thumb-card），纸即文章的隐喻，不与容器抢戏。 */
-.pwc .paper-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
+   （paper-thumb-card），纸即文章的隐喻，不与容器抢戏。
+   T8-G：.paper-list（flex 纵排）已迁移为 page.tsx 内 Tailwind utilities。 */
 .pwc .paper-card {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
@@ -842,39 +823,8 @@
   border-radius: 9999px;
   background: currentColor;
 }
-.pwc .pwc-empty {
-  padding: 48px;
-  border: 1px dashed var(--hairline-strong);
-  border-radius: 8px;
-  color: var(--ink-soft);
-  font-family: var(--serif);
-  text-align: center;
-}
-.pwc .chip-clear {
-  cursor: pointer;
-  border: none;
-  background: none;
-  color: var(--accent-text);
-  font-family: var(--mono);
-  font-size: 11px;
-}
-.pwc .chip-clear:hover {
-  text-decoration: underline;
-}
-.pwc .load-more {
-  cursor: pointer;
-  padding: 8px 16px;
-  border: 1px solid var(--hairline-strong);
-  border-radius: 4px;
-  background: var(--bg-elevated);
-  color: var(--ink-soft);
-  font-family: var(--mono);
-  font-size: 11px;
-}
-.pwc .load-more:hover {
-  border-color: var(--ink);
-  color: var(--ink);
-}
+/* T8-G：.pwc-empty / .chip-clear / .load-more 已迁移为 page.tsx 内 Tailwind
+   token utilities（消费 .pwc 的 CSS 变量），确认无其它调用后删除全局定义。 */
 @media (max-width: 639px) {
   .pwc .paper-card {
     grid-template-columns: 96px minmax(0, 1fr);
