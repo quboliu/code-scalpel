@@ -350,7 +350,13 @@
       "linksError": "Failed to load linked instances. Please try again.",
       "emptyTitle": "No {kind} paradigms yet",
       "emptyDescription": "Circle-select instances to distill one, or wait for automatic extraction.",
-      "emptyAction": "Browse {kind}"
+      "emptyAction": "Browse {kind}",
+      "extractAction": "Extract paradigms",
+      "emptyGuidance": {
+        "codeset": "Go to your codesets, circle-select instances and distill your first paradigm — or wait for automatic extraction.",
+        "diagram": "Head to Diagram sets, circle-select diagram sets and distill your first diagram paradigm.",
+        "document": "Head to your document library, circle-select documents and distill your first writing paradigm."
+      }
     },
     "canvas": {
       "handmadeTitle": "Selected assets · authoring canvas",
