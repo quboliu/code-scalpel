@@ -2077,7 +2077,11 @@
     "privateHint": "Private projects stay owner-scoped.",
     "publicHint": "Public projects can be shared for read access.",
     "create": "Create Project",
-    "errorFallback": "Failed to create project"
+    "errorFallback": "Failed to create project",
+    "nameRequired": "プロジェクト名を入力してください。",
+    "nameTooLong": "プロジェクト名は {max} 文字以内で入力してください。",
+    "gitUrlProtocolHint": "https:// で始まる完全な URL を入力してください",
+    "createSuccess": "プロジェクトを作成しました"
   },
   "observability": {
     "attempts": "attempts",
@@ -2282,6 +2286,13 @@
     "emptyMatched": "No projects matched",
     "emptyTitle": "No codesets yet",
     "failedToLoad": "Failed to load projects.",
+    "loadErrorDescription": "コードセット一覧を読み込めませんでした。このページを離れずに再試行できます。",
+    "searchAriaLabel": "コードセットを検索",
+    "clearSearch": "検索をクリア",
+    "showMore": "さらに表示（残り {count} 件）",
+    "selectionModeHint": "選択モード：カードをクリックして選択し、もう一度クリックすると解除されます。ESC キーで終了します。",
+    "selectionBarLabel": "選択中のコードセット",
+    "selectedCount": "{count} 件選択中",
     "kicker": "Project Control Plane",
     "searchPlaceholder": "Search by project name, description, or language",
     "stats": {
