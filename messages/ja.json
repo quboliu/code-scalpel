@@ -262,10 +262,13 @@
       "selectionBarLabel": "融合選択アクション",
       "selectedCount": "{count} 件選択中",
       "clearSelection": "クリア",
-      "deselectForFusion": "{title} の選択を解除"
+      "deselectForFusion": "{title} の選択を解除",
+      "summaryShowMore": "概要をすべて表示",
+      "summaryShowLess": "概要を折りたたむ"
     },
     "space": {
       "extractAction": "パラダイムを抽出",
+      "linksRetry": "再試行",
       "emptyGuidance": {
         "codeset": "コードセット一覧でインスタンスを選択し、最初のパラダイムを抽出しましょう。自動抽出を待つこともできます。",
         "diagram": "ダイアグラムセット一覧で図を選択し、最初の図パラダイムを抽出しましょう。",
