@@ -1,22 +1,26 @@
 'use client'
 
 import type { SpaceFileItem } from '@/lib/api'
-import { type Locale } from '@/lib/i18n'
+import { useI18n, type Locale } from '@/lib/i18n'
 import { formatDate } from '@/lib/utils'
 import { engineDot, engineLabel } from './diagram-sets-model'
 import { DiagramSkeletonMasonry } from './DiagramMasonryGrid'
 
 export function SpaceDiagramSection({
     files,
+    total,
     isLoading,
     locale,
     onOpen,
 }: {
     files: SpaceFileItem[]
+    /** 服务端返回的同类文件总量（SpaceMyFilesResult.total）；缺失时不显示剩余量，绝不伪造。 */
+    total?: number
     isLoading: boolean
     locale: Locale
     onOpen: (file: SpaceFileItem) => void
 }) {
+    const { t } = useI18n()
     const zh = locale === 'zh'
     if (isLoading) {
         return (
@@ -28,6 +32,9 @@ export function SpaceDiagramSection({
     }
     if (files.length === 0) return null
 
+    // total 来自 /space/my-files 响应（与 files 同一次请求、同一 kinds 过滤），可可靠得出剩余量。
+    const remaining = typeof total === 'number' && total > files.length ? total - files.length : 0
+
     return (
         <section className="mt-6 space-y-3">
             <SectionTitle title={zh ? '来自我的 codeset' : 'From my codesets'} count={files.length} />
@@ -36,6 +43,11 @@ export function SpaceDiagramSection({
                     <SpaceDiagramTile key={file.id} file={file} locale={locale} onOpen={() => onOpen(file)} />
                 ))}
             </div>
+            {remaining > 0 ? (
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {t('diagrams.spaceMore', { count: remaining })}
+                </p>
+            ) : null}
         </section>
     )
 }
