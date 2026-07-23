@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DocCollectionsPage from '@/app/(dashboard)/doc-collections/page'
@@ -56,6 +56,8 @@ vi.mock('@/lib/api', () => ({
     },
 }))
 
+// T8-G 纠正 99：DocPreviewRail 新增 open/onOpenChange/mobileOpen/onMobileClose props，
+// 桩件只消费 doc，额外 props 自然忽略，无需跟进。
 vi.mock('@/app/(dashboard)/doc-collections/_components/doc-preview-rail', () => ({
     DocPreviewRail: ({ doc }: { doc: { id: string; title: string } | null }) => (
         <aside data-testid="doc-preview-rail">{doc ? `${doc.id}:${doc.title}` : 'none'}</aside>
@@ -80,7 +82,9 @@ function renderPage() {
     )
 }
 
-describe('/doc-collections URL preview selection', () => {
+// T8-G 纠正 99：本文件原为 hover/focus 自动预览 + 非法参数不清 URL 的旧契约；
+// T8-G 改为「显式点击预览、无效 ?doc 清参」，以下六项全部按新契约重写。
+describe('/doc-collections URL preview selection（T8-G 新契约）', () => {
     beforeEach(() => {
         mocks.search = ''
         mocks.replace.mockClear()
@@ -89,7 +93,7 @@ describe('/doc-collections URL preview selection', () => {
 
     afterEach(() => cleanup())
 
-    it('selects the document named by ?doc=doc-2 for the preview rail', async () => {
+    it('合法 ?doc=doc-2 恢复预览选中，且不改写 URL', async () => {
         mocks.search = 'doc=doc-2'
         renderPage()
 
@@ -98,46 +102,54 @@ describe('/doc-collections URL preview selection', () => {
         expect(mocks.replace).not.toHaveBeenCalled()
     })
 
-    it('falls back to the first feed entry for an illegal ?doc=missing without cleaning the URL', async () => {
+    it('非法 ?doc=missing 视觉回落首条，且用 replace 清除无效参数', async () => {
         mocks.search = 'doc=missing'
         renderPage()
 
+        // 视觉仍回落 feed[0]（useDocLibrary 派生不变）……
         const rail = await screen.findByTestId('doc-preview-rail')
         expect(rail.textContent).toBe('doc-1:First doc')
-        expect(mocks.replace).not.toHaveBeenCalled()
+        // ……但页面在加载完成后清掉无效 doc 参数（replace + scroll:false，无 history 噪音）
+        await waitFor(() =>
+            expect(mocks.replace).toHaveBeenCalledWith('/doc-collections', { scroll: false }),
+        )
     })
 
-    it('writes ?doc= via router.replace on hover, preserving unrelated params', async () => {
+    it('hover 不再自动预览：不调用 router.replace', async () => {
         mocks.search = 'foo=bar'
         renderPage()
 
         const [title] = await screen.findAllByText('First doc')
         fireEvent.mouseEnter(title.closest('article')!)
-        expect(mocks.replace).toHaveBeenCalledWith('/doc-collections?foo=bar&doc=doc-1', { scroll: false })
+        expect(mocks.replace).not.toHaveBeenCalled()
     })
 
-    it('writes ?doc= via router.replace on focus', async () => {
+    it('focus 不再自动预览：不调用 router.replace', async () => {
         renderPage()
 
         const [title] = await screen.findAllByText('Second doc')
         fireEvent.focus(title.closest('article')!)
-        expect(mocks.replace).toHaveBeenCalledWith('/doc-collections?doc=doc-2', { scroll: false })
-    })
-
-    it('skips router.replace when hovering the already-selected document', async () => {
-        mocks.search = 'doc=doc-1'
-        renderPage()
-
-        const [title] = await screen.findAllByText('First doc')
-        fireEvent.mouseEnter(title.closest('article')!)
         expect(mocks.replace).not.toHaveBeenCalled()
     })
 
-    it('still opens the full document with router.push', async () => {
+    it('已选中条目的显式行点击不重复 replace（query 未变时跳过）', async () => {
+        mocks.search = 'doc=doc-1'
+        renderPage()
+
+        // 点击行正文（非标题/非交互子元素）→ article onClick → selectDoc('doc-1')，
+        // 与当前 query 完全一致，useDocLibrary 跳过 replace。
+        const [summary] = await screen.findAllByText('first body')
+        fireEvent.click(summary)
+        expect(mocks.replace).not.toHaveBeenCalled()
+        expect(mocks.push).not.toHaveBeenCalled()
+    })
+
+    it('标题点击仍 router.push 打开详情，且不写预览 URL', async () => {
         renderPage()
 
         const titles = await screen.findAllByText('First doc')
         fireEvent.click(titles.find((el) => el.tagName === 'H3')!)
         expect(mocks.push).toHaveBeenCalledWith('/doc-collections/doc-1')
+        expect(mocks.replace).not.toHaveBeenCalled()
     })
 })

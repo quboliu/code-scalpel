@@ -1,7 +1,7 @@
 'use client'
 
-import { Suspense, useMemo, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Sparkles } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -9,6 +9,7 @@ import { api, type DocumentItem, type DocumentTagCount } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { buildDraftHref } from '@/modules/paradigms/draft-navigation'
+import { SelectionActionBar } from '@/components/hf/SelectionActionBar'
 import { emptyMessage } from './_components/doc-collections-model'
 import { DocFilterChips } from './_components/doc-filter-chips'
 import { DocFilterRail } from './_components/doc-filter-rail'
@@ -17,6 +18,20 @@ import { DocPreviewRail } from './_components/doc-preview-rail'
 import { DocToolbar } from './_components/doc-toolbar'
 import { useDocLibrary } from './_components/use-doc-library'
 import { Button } from '@/components/ui/button'
+
+// T8-G：原 globals.css 的 paper-list/pwc-empty/chip-clear/load-more/doc-collection-index-grid
+// 全部迁移为组件内 token utilities（消费 .pwc 提供的 CSS 变量），globals.css 定义已删除。
+const PAPER_LIST_CLASS = 'flex flex-col'
+const PWC_EMPTY_CLASS =
+    'p-12 rounded-lg border border-dashed [border-color:var(--hairline-strong)] text-center [font-family:var(--serif)] [color:var(--ink-soft)]'
+const CHIP_CLEAR_CLASS =
+    'cursor-pointer border-none bg-transparent [font-family:var(--mono)] text-[11px] [color:var(--accent-text)] hover:underline'
+const LOAD_MORE_CLASS =
+    'cursor-pointer rounded border [border-color:var(--hairline-strong)] [background-color:var(--bg-elevated)] px-4 py-2 [font-family:var(--mono)] text-[11px] [color:var(--ink-soft)] transition-colors hover:[border-color:var(--ink)] hover:[color:var(--ink)]'
+// 筛选栏宽度随视口四分之一收缩，并在 xl(1280)/2xl(1536) 上限处封顶——与原
+// .doc-collection-index-grid 的 calc + 两档 media query 一一对应。
+const INDEX_GRID_COLUMNS =
+    'lg:grid-cols-[minmax(calc((100vw_-_18.5rem)_/_4_+_3rem_-_1.5px),calc((100vw_-_18.5rem)_/_4_+_3rem_-_1.5px))_minmax(0,1fr)] xl:grid-cols-[minmax(calc((1280px_-_18.5rem)_/_4_+_3rem_-_1.5px),calc((1280px_-_18.5rem)_/_4_+_3rem_-_1.5px))_minmax(0,1fr)] 2xl:grid-cols-[minmax(calc((1536px_-_18.5rem)_/_4_+_3rem_-_1.5px),calc((1536px_-_18.5rem)_/_4_+_3rem_-_1.5px))_minmax(0,1fr)]'
 
 export default function DocCollectionsPage() {
     return (
@@ -30,7 +45,7 @@ function DocCollectionsFallback() {
     return (
         <main className="flex h-full min-h-0 overflow-hidden bg-white dark:bg-gray-950">
             <div className="pwc">
-                <div className="paper-list">
+                <div className={PAPER_LIST_CLASS}>
                     {Array.from({ length: 5 }).map((_, index) => (
                         <DocRowSkeleton key={index} />
                     ))}
@@ -43,6 +58,7 @@ function DocCollectionsFallback() {
 function DocCollectionsInner() {
     const { locale, t } = useI18n()
     const router = useRouter()
+    const pathname = usePathname()
     const searchParams = useSearchParams()
     // 预览选中文档以 URL `?doc=` 为外部选择意图，交给 useDocLibrary 派生与回落。
     const previewDocId = searchParams.get('doc')
@@ -52,6 +68,8 @@ function DocCollectionsInner() {
     const collectionsQuery = useQuery({
         queryKey: ['doc-collections-resolve-default'],
         queryFn: () => api.docCollections.list(),
+        // 默认 collection 很少变化：十分钟内复用缓存，不做 sessionStorage 持久化。
+        staleTime: 10 * 60 * 1000,
     })
     const defaultCollectionId = useMemo(() => {
         const list = collectionsQuery.data?.collections || []
@@ -79,6 +97,47 @@ function DocCollectionsInner() {
     const hasError = collectionsQuery.isError || documentsQuery.isError || tagsQuery.isError
     const showLibraryControls = library.hasDocuments
     const showPreviewRail = library.hasDocuments && !hasError
+
+    // 预览 URL 闭环：selectDoc（useDocLibrary）负责写入 ?doc=；这里负责清参——
+    // 关闭预览、或参数失效（id 不在当前 feed，如分享后文档被删/被筛掉）时移除，
+    // replace + scroll:false 不产生 history 噪音。
+    const clearPreviewParam = () => {
+        if (!searchParams.get('doc')) return
+        const params = new URLSearchParams(searchParams.toString())
+        params.delete('doc')
+        const query = params.toString()
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    }
+    useEffect(() => {
+        if (!previewDocId || isLoading) return
+        if (library.feed.some((entry) => entry.doc.id === previewDocId)) return
+        const params = new URLSearchParams(searchParams.toString())
+        params.delete('doc')
+        const query = params.toString()
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    }, [previewDocId, isLoading, library.feed, searchParams, pathname, router])
+
+    const handlePreviewOpenChange = (open: boolean) => {
+        library.setPreviewOpen(open)
+        if (!open) clearPreviewParam()
+    }
+
+    // 移动端（<xl）无右轨，显式预览意图（?doc= 有效）以底部抽屉呈现；刷新/分享可恢复。
+    const mobilePreviewOpen =
+        showPreviewRail && !!previewDocId && library.feed.some((entry) => entry.doc.id === previewDocId)
+
+    // ESC 退出圈选：清空选择并恢复常规模式（与 /codesets、/diagram-sets 同一契约）。
+    useEffect(() => {
+        if (!selectionMode) return
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setSelectionMode(false)
+                setSelectedIds(new Set())
+            }
+        }
+        window.addEventListener('keydown', handleKeyDown)
+        return () => window.removeEventListener('keydown', handleKeyDown)
+    }, [selectionMode])
 
     const selectionBarVisible = selectionMode && selectedIds.size > 0
     // T4-B：短选择走 ?assets= 深链，超 URL 预算走 selection_key handoff；
@@ -111,8 +170,8 @@ function DocCollectionsInner() {
                 <section className={cn('doc-collection-list-scroll min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-white dark:bg-gray-950', selectionBarVisible && 'pb-28')}>
                     <div className="pwc">
                         {hasError ? (
-                            <div className="pwc-empty">
-                                <p style={{ color: 'var(--ink)' }}>
+                            <div className={PWC_EMPTY_CLASS}>
+                                <p className="[color:var(--ink)]">
                                     {locale === 'zh' ? '文档库暂时无法加载。' : 'Document library could not be loaded.'}
                                 </p>
                                 <button
@@ -122,14 +181,13 @@ function DocCollectionsInner() {
                                         documentsQuery.refetch()
                                         tagsQuery.refetch()
                                     }}
-                                    className="load-more"
-                                    style={{ marginTop: 16 }}
+                                    className={cn(LOAD_MORE_CLASS, 'mt-4')}
                                 >
                                     {locale === 'zh' ? '重试' : 'Retry'}
                                 </button>
                             </div>
                         ) : (
-                            <div className={cn('doc-collection-index-grid min-h-0 lg:grid lg:items-start lg:gap-6', !showLibraryControls && 'doc-collection-index-grid-empty')}>
+                            <div className={cn('min-h-0 lg:grid lg:items-start lg:gap-6', showLibraryControls ? INDEX_GRID_COLUMNS : 'lg:grid-cols-[minmax(0,1fr)]')}>
                                 {showLibraryControls ? (
                                     <aside className="no-scrollbar hidden lg:sticky lg:top-0 lg:block lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain">
                                         <div className="mb-1 flex items-center justify-between px-1">
@@ -154,6 +212,16 @@ function DocCollectionsInner() {
                                         <Button size="sm" variant="outline" className="mt-0.5 flex-none" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}><Sparkles className="mr-1 h-3.5 w-3.5" />{t(selectionMode ? 'paradigms.actions.cancel' : 'paradigms.actions.distill')}</Button>
                                     </div>
 
+                                    {selectionMode ? (
+                                        <p
+                                            role="status"
+                                            aria-live="polite"
+                                            className="mb-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200"
+                                        >
+                                            {t('docCollections.selectionModeHint')}
+                                        </p>
+                                    ) : null}
+
                                     <DocFilterChips library={library} locale={locale} />
 
                                     {showLibraryControls && library.filtersOpen ? (
@@ -163,17 +231,17 @@ function DocCollectionsInner() {
                                     ) : null}
 
                                     {isLoading ? (
-                                        <div className="paper-list">
+                                        <div className={PAPER_LIST_CLASS}>
                                             {Array.from({ length: 5 }).map((_, index) => (
                                                 <DocRowSkeleton key={index} />
                                             ))}
                                         </div>
                                     ) : library.feed.length === 0 ? (
-                                        <div className="pwc-empty">
+                                        <div className={PWC_EMPTY_CLASS}>
                                             {emptyMessage({ locale, search: library.search, activeTags: library.activeTags, source: library.source })}
                                             {library.activeFilterCount > 0 ? (
                                                 <div>
-                                                    <button className="chip-clear" style={{ marginTop: 10 }} onClick={library.clearAllFilters}>
+                                                    <button className={cn(CHIP_CLEAR_CLASS, 'mt-2.5')} onClick={library.clearAllFilters}>
                                                         {locale === 'zh' ? '清除筛选' : 'Clear filters'}
                                                     </button>
                                                 </div>
@@ -181,7 +249,7 @@ function DocCollectionsInner() {
                                         </div>
                                     ) : (
                                         <>
-                                            <div className="paper-list">
+                                            <div className={PAPER_LIST_CLASS}>
                                                 {library.feed.slice(0, library.visible).map((entry) => (
                                                     <DocLibraryRow
                                                         key={entry.key}
@@ -197,12 +265,15 @@ function DocCollectionsInner() {
                                                 ))}
                                             </div>
                                             {library.visible < library.feed.length ? (
-                                                <div style={{ marginTop: 28, display: 'flex', justifyContent: 'center' }}>
-                                                    <button className="load-more" onClick={library.loadMore}>
-                                                        {locale === 'zh' ? `加载更多 ${library.feed.length - library.visible}` : `Load more ${library.feed.length - library.visible}`}
+                                                <div className="mt-7 flex justify-center">
+                                                    <button type="button" className={LOAD_MORE_CLASS} onClick={library.loadMore}>
+                                                        {t('docCollections.loadMore', { count: library.feed.length - library.visible })}
                                                     </button>
                                                 </div>
                                             ) : null}
+                                            <span role="status" aria-live="polite" className="sr-only">
+                                                {t('docCollections.loadMoreAnnouncement', { visible: Math.min(library.visible, library.feed.length), total: library.feed.length })}
+                                            </span>
                                         </>
                                     )}
                                 </div>
@@ -216,11 +287,29 @@ function DocCollectionsInner() {
                         doc={library.selectedDoc}
                         locale={locale}
                         open={library.previewOpen}
-                        onOpenChange={library.setPreviewOpen}
+                        onOpenChange={handlePreviewOpenChange}
+                        mobileOpen={mobilePreviewOpen}
+                        onMobileClose={clearPreviewParam}
                     />
                 ) : null}
             </div>
-            {selectionBarVisible ? <div className="fixed inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 shadow-lg"><span className="text-sm font-medium">{locale === 'zh' ? `已圈选 ${selectedIds.size} 个资产` : `${selectedIds.size} assets selected`}</span><Button size="sm" onClick={extractParadigm}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{locale === 'zh' ? '✦ 提取范式' : '✦ Extract paradigm'}</Button></div> : null}
+            {selectionBarVisible ? (
+                <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                    <SelectionActionBar
+                        count={selectedIds.size}
+                        label={t('docCollections.selectionBarLabel')}
+                        clearLabel={t('cards.common.clearSelection')}
+                        formatCount={(count) => t('docCollections.selectedCount', { count })}
+                        onClear={() => setSelectedIds(new Set())}
+                        primaryAction={
+                            <Button size="sm" onClick={extractParadigm}>
+                                <Sparkles className="mr-1.5 h-3.5 w-3.5" />{t('docCollections.extractParadigm')}
+                            </Button>
+                        }
+                        className="w-fit shadow-lg"
+                    />
+                </div>
+            ) : null}
         </main>
     )
 }

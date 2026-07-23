@@ -1337,6 +1337,19 @@
     "viewMasonry": "Masonry",
     "viewToggle": "View mode"
   },
+  "docCollections": {
+    "closePreview": "Close preview",
+    "extractParadigm": "✦ Extract paradigm",
+    "loadMore": "Load more {count}",
+    "loadMoreAnnouncement": "Showing {visible} of {total} documents.",
+    "openDocument": "Open details for {title}",
+    "previewDialogLabel": "Document preview",
+    "previewDocument": "Preview {title}",
+    "removeFilter": "Remove filter: {label}",
+    "selectedCount": "{count} selected",
+    "selectionBarLabel": "Selected documents",
+    "selectionModeHint": "Selection mode: click a row to select it, click again to deselect. Press ESC to exit."
+  },
   "draw": {
     "emptyDiagram": "Diagram is empty, cannot load",
     "loadFailed": "Failed to load diagram",

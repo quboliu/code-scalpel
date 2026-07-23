@@ -1155,6 +1155,19 @@
     "viewMasonry": "瀑布流",
     "viewToggle": "檢視模式"
   },
+  "docCollections": {
+    "closePreview": "關閉預覽",
+    "extractParadigm": "✦ 提取範式",
+    "loadMore": "載入更多 {count}",
+    "loadMoreAnnouncement": "已顯示 {visible} 篇，共 {total} 篇。",
+    "openDocument": "開啟《{title}》詳情",
+    "previewDialogLabel": "文件預覽",
+    "previewDocument": "預覽《{title}》",
+    "removeFilter": "移除篩選：{label}",
+    "selectedCount": "已選 {count} 篇",
+    "selectionBarLabel": "已圈選的文件",
+    "selectionModeHint": "圈選模式：點擊條目進行選擇，再次點擊取消選擇。按 ESC 退出。"
+  },
   "draw": {
     "emptyDiagram": "Diagram is empty, cannot load",
     "loadFailed": "Failed to load diagram",
