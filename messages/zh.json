@@ -2124,6 +2124,7 @@
   },
   "market": {
     "assets": {
+      "clearFilters": "清除筛选",
       "emptyDescription": "率先发布图集、文档、代码集或技能，填充社区广场。",
       "emptyFilteredDescription": "换个类型或搜索词再试试。",
       "emptyFilteredTitle": "无匹配资产",
@@ -2137,14 +2138,13 @@
         "language": "语言",
         "tag": "标签"
       },
+      "filtersActive": "已应用 {count} 个筛选",
       "kind": {
         "codeset": "代码集",
         "diagram": "图集",
         "doc": "文档",
         "skill": "技能"
       },
-      "loadMore": "加载更多",
-      "loadingMore": "加载中...",
       "nextPage": "下一页",
       "openAsset": "打开 {title}",
       "pageOf": "第 {page} / {total} 页",
@@ -2153,6 +2153,7 @@
       "retry": "重试",
       "searchLabel": "搜索资产",
       "searchPlaceholder": "搜索标题...",
+      "sectionFailed": "{label}加载失败",
       "showing": "已展示 {count} / {total}",
       "sort": {
         "created": "最早",
@@ -2176,6 +2177,7 @@
     "fork": "复刻",
     "forkError": "复刻失败，请重试。",
     "forkSuccess": "复刻成功！已存入我的图集 / 我的文档。",
+    "forkView": "查看",
     "forking": "复刻中...",
     "quicklook": {
       "meta": {

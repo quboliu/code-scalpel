@@ -91,9 +91,38 @@ function MarketPageContent() {
                         icon={<LayoutGrid className="h-10 w-10" />}
                         title={t(hasFilters ? 'market.assets.emptyFilteredTitle' : 'market.assets.emptyTitle')}
                         description={t(hasFilters ? 'market.assets.emptyFilteredDescription' : 'market.assets.emptyDescription')}
+                        action={
+                            hasFilters ? (
+                                <Button size="sm" variant="outline" onClick={market.clearFilters}>
+                                    {t('market.assets.clearFilters')}
+                                </Button>
+                            ) : undefined
+                        }
                     />
                 ) : browseMode ? (
                     <div className="space-y-10 pb-4">
+                        {/* 部分失败胶囊行：成功分区照常展示，失败分区逐项重试，不清空成功数据。 */}
+                        {market.failedSections.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-2" role="alert">
+                                {market.failedSections.map((failed) => (
+                                    <span
+                                        key={failed.kind}
+                                        className="inline-flex items-center gap-1.5 rounded-full border border-destructive/20 bg-destructive/5 px-2.5 py-1 text-xs text-destructive"
+                                    >
+                                        <AlertCircle className="h-3.5 w-3.5" />
+                                        {t('market.assets.sectionFailed', { label: t(failed.labelKey) })}
+                                        <button
+                                            type="button"
+                                            disabled={market.retryingKind !== null}
+                                            onClick={() => market.retrySection(failed.kind)}
+                                            className="font-medium underline underline-offset-2 transition-colors hover:text-destructive/80 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {t('market.assets.retry')}
+                                        </button>
+                                    </span>
+                                ))}
+                            </div>
+                        ) : null}
                         {sections.map((section) => (
                             <MarketSectionBlock key={section.kind} section={section} market={market} />
                         ))}
@@ -101,7 +130,23 @@ function MarketPageContent() {
                 ) : (
                     <div className="space-y-4 pb-4">
                         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-neutral-500">
-                            <span>{t('market.assets.showing', { count: String(items.length), total: String(total) })}</span>
+                            <span className="inline-flex flex-wrap items-center gap-2">
+                                <span>{t('market.assets.showing', { count: String(items.length), total: String(total) })}</span>
+                                {hasFilters ? (
+                                    <>
+                                        <span className="inline-flex items-center rounded-full border border-gray-200 px-2.5 py-0.5 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                                            {t('market.assets.filtersActive', { count: String(market.activeFilterCount) })}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={market.clearFilters}
+                                            className="text-xs font-medium text-gray-500 underline underline-offset-2 transition-colors hover:text-gray-950 dark:hover:text-gray-100"
+                                        >
+                                            {t('market.assets.clearFilters')}
+                                        </button>
+                                    </>
+                                ) : null}
+                            </span>
                             {error ? (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-destructive/20 bg-destructive/5 px-2.5 py-1 text-xs text-destructive">
                                     <AlertCircle className="h-3.5 w-3.5" />

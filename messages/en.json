@@ -2124,6 +2124,7 @@
   },
   "market": {
     "assets": {
+      "clearFilters": "Clear filters",
       "emptyDescription": "Be the first to publish a diagram, document, codeset, or skill.",
       "emptyFilteredDescription": "Try another type or search term.",
       "emptyFilteredTitle": "No matching assets",
@@ -2137,14 +2138,13 @@
         "language": "Language",
         "tag": "Tag"
       },
+      "filtersActive": "{count} active filters",
       "kind": {
         "codeset": "Codeset",
         "diagram": "Diagram",
         "doc": "Document",
         "skill": "Skill"
       },
-      "loadMore": "Load more",
-      "loadingMore": "Loading...",
       "nextPage": "Next page",
       "openAsset": "Open {title}",
       "pageOf": "Page {page} / {total}",
@@ -2153,6 +2153,7 @@
       "retry": "Retry",
       "searchLabel": "Search assets",
       "searchPlaceholder": "Search title...",
+      "sectionFailed": "{label} failed to load",
       "showing": "Showing {count} of {total}",
       "sort": {
         "created": "Earliest",
@@ -2176,6 +2177,7 @@
     "fork": "Fork",
     "forkError": "Fork failed. Please try again.",
     "forkSuccess": "Forked! Saved to My Diagrams / My Docs.",
+    "forkView": "View",
     "forking": "Forking...",
     "quicklook": {
       "meta": {
