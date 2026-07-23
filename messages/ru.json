@@ -2077,7 +2077,11 @@
     "privateHint": "Private projects stay owner-scoped.",
     "publicHint": "Public projects can be shared for read access.",
     "create": "Create Project",
-    "errorFallback": "Failed to create project"
+    "errorFallback": "Failed to create project",
+    "nameRequired": "Введите название проекта.",
+    "nameTooLong": "Название проекта должно содержать не более {max} символов.",
+    "gitUrlProtocolHint": "Используйте полный URL, начинающийся с https://",
+    "createSuccess": "Проект создан"
   },
   "observability": {
     "attempts": "attempts",
@@ -2282,6 +2286,13 @@
     "emptyMatched": "No projects matched",
     "emptyTitle": "No codesets yet",
     "failedToLoad": "Failed to load projects.",
+    "loadErrorDescription": "Не удалось загрузить список кодсетов. Повторите попытку, не покидая страницу.",
+    "searchAriaLabel": "Поиск кодсетов",
+    "clearSearch": "Очистить поиск",
+    "showMore": "Показать ещё (осталось {count})",
+    "selectionModeHint": "Режим выбора: нажмите карточку, чтобы выбрать её, нажмите ещё раз, чтобы снять выбор. ESC — выход.",
+    "selectionBarLabel": "Выбранные кодсеты",
+    "selectedCount": "Выбрано: {count}",
     "kicker": "Project Control Plane",
     "searchPlaceholder": "Search by project name, description, or language",
     "stats": {

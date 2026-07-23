@@ -2259,7 +2259,11 @@
     "privateHint": "私有项目仅限所有者访问。",
     "publicHint": "公开项目可共享只读访问。",
     "create": "创建项目",
-    "errorFallback": "创建项目失败"
+    "errorFallback": "创建项目失败",
+    "nameRequired": "请输入项目名称。",
+    "nameTooLong": "项目名称最长 {max} 个字符。",
+    "gitUrlProtocolHint": "请使用以 https:// 开头的完整地址",
+    "createSuccess": "项目创建成功"
   },
   "observability": {
     "attempts": "尝试次数",
@@ -2464,6 +2468,13 @@
     "emptyMatched": "没有匹配的 Codeset",
     "emptyTitle": "还没有 Codeset",
     "failedToLoad": "加载 Codeset 失败。",
+    "loadErrorDescription": "代码集列表加载失败，可不离开当前页面直接重试。",
+    "searchAriaLabel": "搜索代码集",
+    "clearSearch": "清除搜索",
+    "showMore": "显示更多（剩余 {count} 个）",
+    "selectionModeHint": "圈选模式：点击卡片进行选择，再次点击取消选择，按 ESC 退出圈选。",
+    "selectionBarLabel": "已选代码集",
+    "selectedCount": "已选 {count} 个",
     "kicker": "代码集控制平面",
     "searchPlaceholder": "按名称、描述或语言搜索…",
     "stats": {

@@ -2259,7 +2259,11 @@
     "privateHint": "Private projects stay owner-scoped.",
     "publicHint": "Public projects can be shared for read access.",
     "create": "Create Project",
-    "errorFallback": "Failed to create project"
+    "errorFallback": "Failed to create project",
+    "nameRequired": "Enter a project name.",
+    "nameTooLong": "Project name must be {max} characters or fewer.",
+    "gitUrlProtocolHint": "Use a full URL starting with https://",
+    "createSuccess": "Project created"
   },
   "observability": {
     "attempts": "attempts",
@@ -2464,6 +2468,13 @@
     "emptyMatched": "No projects matched",
     "emptyTitle": "No codesets yet",
     "failedToLoad": "Failed to load projects.",
+    "loadErrorDescription": "The codeset list could not be loaded. Retry without leaving this page.",
+    "searchAriaLabel": "Search codesets",
+    "clearSearch": "Clear search",
+    "showMore": "Show more ({count} remaining)",
+    "selectionModeHint": "Selection mode: click a card to select it, click again to deselect. Press ESC to exit.",
+    "selectionBarLabel": "Selected codesets",
+    "selectedCount": "{count} selected",
     "kicker": "Project Control Plane",
     "searchPlaceholder": "Search by project name, description, or language",
     "stats": {

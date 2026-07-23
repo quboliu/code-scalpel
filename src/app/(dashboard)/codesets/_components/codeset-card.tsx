@@ -1,6 +1,8 @@
 'use client'
 
 import Link from 'next/link'
+import { useQueryClient } from '@tanstack/react-query'
+import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { langColor } from '@/lib/lang-color'
 import { langIcon } from '@/lib/lang-icon'
@@ -18,12 +20,22 @@ import { frameworkIcon } from './codeset-icons'
 
 export function CodesetCard({ project, noDesc, selected = false, onToggleSelect }: { project: CodesetProject; noDesc: string; selected?: boolean; onToggleSelect?: () => void }) {
     const { t } = useI18n()
+    const queryClient = useQueryClient()
     const enumLabel = useEnumLabel()
     const status = project.analysis_status || 'none'
     const frameworks = (project.frameworks || []).slice(0, 2)
     const language = project.language || 'Unknown'
     const languageIcon = langIcon(project.language)
     const statusText = enumLabel('status', status, STATUS_TEXT[status] || STATUS_TEXT.none)
+
+    // 与详情 layout 同一 queryKey/queryFn（['project', id] → api.projects.get），
+    // hover/focus 预热缓存，进入详情即时命中。仅正常 Link 态挂载，选择模式不预取。
+    const prefetchDetail = () => {
+        queryClient.prefetchQuery({
+            queryKey: ['project', project.id],
+            queryFn: () => api.projects.get(project.id),
+        })
+    }
 
     const content = (
         <>
@@ -37,9 +49,9 @@ export function CodesetCard({ project, noDesc, selected = false, onToggleSelect 
                 <h3 className="min-w-0 flex-1 truncate font-mono text-[15px] font-semibold text-black group-hover:text-blue-700 dark:text-gray-100 dark:group-hover:text-blue-400" title={project.name}>
                     {project.name}
                 </h3>
-                <span className="flex flex-none items-center gap-1 text-[10px]">
+                <span className="flex flex-none items-center gap-1 text-xs">
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: statusColor(status) }} />
-                    <span className="text-gray-400">{statusText}</span>
+                    <span className="text-gray-600 dark:text-gray-400">{statusText}</span>
                 </span>
             </div>
             <p className="mt-1 line-clamp-2 text-xs text-gray-500">
@@ -75,6 +87,6 @@ export function CodesetCard({ project, noDesc, selected = false, onToggleSelect 
             </div>
         </>
     )
-    if (onToggleSelect) return <button type="button" onClick={onToggleSelect} aria-pressed={selected} className={cn('overview-card-wrapper group block w-full p-3 text-left', selected && 'ring-2 ring-[var(--cs-accent)] ring-offset-2')}>{content}</button>
-    return <Link href={`/codesets/${project.id}`} className="overview-card-wrapper group block p-3" aria-label={project.name}>{content}</Link>
+    if (onToggleSelect) return <button type="button" onClick={onToggleSelect} aria-pressed={selected} className={cn('overview-card-wrapper group block h-full min-h-36 w-full p-3 text-left', selected && 'ring-2 ring-[var(--cs-accent)] ring-offset-2')}>{content}</button>
+    return <Link href={`/codesets/${project.id}`} onMouseEnter={prefetchDetail} onFocus={prefetchDetail} className="overview-card-wrapper group block h-full min-h-36 p-3" aria-label={project.name}>{content}</Link>
 }

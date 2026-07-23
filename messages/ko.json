@@ -2077,7 +2077,11 @@
     "privateHint": "Private projects stay owner-scoped.",
     "publicHint": "Public projects can be shared for read access.",
     "create": "Create Project",
-    "errorFallback": "Failed to create project"
+    "errorFallback": "Failed to create project",
+    "nameRequired": "프로젝트 이름을 입력하세요.",
+    "nameTooLong": "프로젝트 이름은 최대 {max}자까지 입력할 수 있습니다.",
+    "gitUrlProtocolHint": "https:// 로 시작하는 전체 URL을 입력하세요",
+    "createSuccess": "프로젝트가 생성되었습니다"
   },
   "observability": {
     "attempts": "attempts",
@@ -2282,6 +2286,13 @@
     "emptyMatched": "No projects matched",
     "emptyTitle": "No codesets yet",
     "failedToLoad": "Failed to load projects.",
+    "loadErrorDescription": "코드셋 목록을 불러오지 못했습니다. 페이지를 떠나지 않고 다시 시도할 수 있습니다.",
+    "searchAriaLabel": "코드셋 검색",
+    "clearSearch": "검색 지우기",
+    "showMore": "더 보기 (남은 {count}개)",
+    "selectionModeHint": "선택 모드: 카드를 클릭해 선택하고, 다시 클릭하면 해제됩니다. ESC 키로 종료합니다.",
+    "selectionBarLabel": "선택된 코드셋",
+    "selectedCount": "{count}개 선택됨",
     "kicker": "Project Control Plane",
     "searchPlaceholder": "Search by project name, description, or language",
     "stats": {

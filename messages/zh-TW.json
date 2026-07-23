@@ -2077,7 +2077,11 @@
     "privateHint": "Private projects stay owner-scoped.",
     "publicHint": "Public projects can be shared for read access.",
     "create": "Create Project",
-    "errorFallback": "Failed to create project"
+    "errorFallback": "Failed to create project",
+    "nameRequired": "請輸入專案名稱。",
+    "nameTooLong": "專案名稱最長 {max} 個字元。",
+    "gitUrlProtocolHint": "請使用以 https:// 開頭的完整網址",
+    "createSuccess": "專案建立成功"
   },
   "observability": {
     "attempts": "attempts",
@@ -2282,6 +2286,13 @@
     "emptyMatched": "No projects matched",
     "emptyTitle": "No codesets yet",
     "failedToLoad": "Failed to load projects.",
+    "loadErrorDescription": "代碼集列表載入失敗，可直接重試而不離開此頁面。",
+    "searchAriaLabel": "搜尋代碼集",
+    "clearSearch": "清除搜尋",
+    "showMore": "顯示更多（剩餘 {count} 個）",
+    "selectionModeHint": "圈選模式：點擊卡片進行選擇，再次點擊取消選擇，按 ESC 退出圈選。",
+    "selectionBarLabel": "已選代碼集",
+    "selectedCount": "已選 {count} 個",
     "kicker": "Project Control Plane",
     "searchPlaceholder": "Search by project name, description, or language",
     "stats": {
