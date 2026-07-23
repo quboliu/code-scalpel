@@ -262,10 +262,13 @@
       "selectionBarLabel": "융합 선택 작업",
       "selectedCount": "{count}개 선택됨",
       "clearSelection": "지우기",
-      "deselectForFusion": "{title} 선택 해제"
+      "deselectForFusion": "{title} 선택 해제",
+      "summaryShowMore": "요약 전체 보기",
+      "summaryShowLess": "요약 접기"
     },
     "space": {
       "extractAction": "패러다임 추출",
+      "linksRetry": "다시 시도",
       "emptyGuidance": {
         "codeset": "코드셋 목록에서 인스턴스를 선택해 첫 번째 패러다임을 추출하세요. 자동 추출을 기다릴 수도 있습니다.",
         "diagram": "다이어그램 세트 목록에서 다이어그램을 선택해 첫 번째 다이어그램 패러다임을 추출하세요.",

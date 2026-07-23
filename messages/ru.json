@@ -262,10 +262,13 @@
       "selectionBarLabel": "Действия с выбором для слияния",
       "selectedCount": "Выбрано: {count}",
       "clearSelection": "Очистить",
-      "deselectForFusion": "Снять выбор: {title}"
+      "deselectForFusion": "Снять выбор: {title}",
+      "summaryShowMore": "Показать сводку полностью",
+      "summaryShowLess": "Свернуть сводку"
     },
     "space": {
       "extractAction": "Извлечь парадигмы",
+      "linksRetry": "Повторить",
       "emptyGuidance": {
         "codeset": "Перейдите к списку кодсетов, выберите экземпляры и извлеките первую парадигму — или дождитесь автоматического извлечения.",
         "diagram": "Перейдите к наборам диаграмм, выберите наборы и извлеките первую парадигму диаграмм.",

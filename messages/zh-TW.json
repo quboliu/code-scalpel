@@ -262,10 +262,13 @@
       "selectionBarLabel": "融合選取操作",
       "selectedCount": "已選 {count} 項",
       "clearSelection": "清除",
-      "deselectForFusion": "取消選取 {title}"
+      "deselectForFusion": "取消選取 {title}",
+      "summaryShowMore": "展開完整摘要",
+      "summaryShowLess": "收合摘要"
     },
     "space": {
       "extractAction": "提取範式",
+      "linksRetry": "重試",
       "emptyGuidance": {
         "codeset": "前往代碼集列表，圈選實例提取第一個範式；也可以等待系統自動抽取。",
         "diagram": "前往圖譜集列表，圈選圖集提取第一個圖範式。",
