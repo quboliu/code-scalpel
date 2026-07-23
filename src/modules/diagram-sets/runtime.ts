@@ -49,7 +49,9 @@ export const diagramSetsRuntime = {
                 order: 20,
                 fullPageHref: (asset) => `/diagram-sets/${asset.id}`,
                 fork: async (asset) => {
-                    await api.diagramSets.fork(asset.id)
+                    // POST /diagrams/:id/fork 返回 DiagramSetDetail（id 为必填字段）。
+                    const forked = await api.diagramSets.fork(asset.id)
+                    return forked && typeof forked.id === 'string' && forked.id ? { id: forked.id } : undefined
                 },
             },
         },

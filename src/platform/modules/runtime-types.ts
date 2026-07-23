@@ -49,7 +49,9 @@ export type MarketAssetRuntimeContribution = {
     kind: MarketAssetKind
     order: number
     fullPageHref?: (asset: Pick<MarketAsset, 'kind' | 'id'> & Partial<MarketAsset>) => string
-    fork?: (asset: MarketAsset) => Promise<void>
+    // T8-H/P17：契约向后兼容放宽 —— 旧实现 resolve void 仍合法；
+    // 能拿到新资产 id 的 runtime 返回 { id }，调用方据此提供「查看」导航。
+    fork?: (asset: MarketAsset) => Promise<{ id: string } | void>
 }
 
 export type ModuleRuntimeExtensionContribution =

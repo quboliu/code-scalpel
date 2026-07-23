@@ -37,7 +37,9 @@ export const docCollectionsRuntime = {
                 order: 30,
                 fullPageHref: (asset) => `/doc-collections/${asset.id}`,
                 fork: async (asset) => {
-                    await api.documents.fork(asset.id)
+                    // POST /documents/:id/fork 返回 DocumentItem（id 为必填字段）。
+                    const forked = await api.documents.fork(asset.id)
+                    return forked && typeof forked.id === 'string' && forked.id ? { id: forked.id } : undefined
                 },
             },
         },
