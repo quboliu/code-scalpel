@@ -87,6 +87,77 @@ export function DiagramMasonry({
     )
 }
 
+/**
+ * DiagramListView — 瀑布流的 a11y 替代视图（T8-F）。
+ * 单列、DOM 顺序 = 视觉顺序，role=list/listitem；卡片为原生 button（可聚焦，
+ * Enter/Space 显式打开既有抽屉）。只做轻量行展示（引擎点/名称/来源/描述），
+ * 不复制瀑布流卡片的缩略图/渲染/reindex 业务逻辑。
+ */
+export function DiagramListView({
+    items,
+    listLabel,
+    onOpen,
+    selectedIds,
+    onToggleSelect,
+}: {
+    items: DiagramSetRow[]
+    listLabel: string
+    onOpen: (diagram: DiagramSetRow) => void
+    selectedIds?: Set<string>
+    onToggleSelect?: (diagram: DiagramSetRow) => void
+}) {
+    return (
+        <div role="list" aria-label={listLabel} className="flex flex-col gap-2">
+            {items.map((diagram) => (
+                <div role="listitem" key={diagram.id} className="flex items-stretch gap-2">
+                    {onToggleSelect ? (
+                        <input
+                            type="checkbox"
+                            aria-label={diagram.name}
+                            checked={selectedIds?.has(diagram.id) ?? false}
+                            onChange={() => onToggleSelect(diagram)}
+                            className="mt-4 h-4 w-4 flex-none accent-[var(--cs-accent)]"
+                        />
+                    ) : null}
+                    <button
+                        type="button"
+                        onClick={() => onOpen(diagram)}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                // 阻止原生激活/滚动，统一由这里触发一次打开。
+                                event.preventDefault()
+                                onOpen(diagram)
+                            }
+                        }}
+                        className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left shadow-sm transition hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cs-accent)] dark:border-gray-800 dark:bg-gray-900 ${
+                            selectedIds?.has(diagram.id) ? 'ring-2 ring-[var(--cs-accent)] ring-offset-2' : ''
+                        }`}
+                    >
+                        <span
+                            aria-hidden="true"
+                            className="h-2 w-2 flex-none rounded-full"
+                            style={{ backgroundColor: engineDot(diagram.engine) }}
+                        />
+                        <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-medium text-gray-900 dark:text-gray-100">
+                                {diagram.name}
+                            </span>
+                            {diagram.description ? (
+                                <span className="mt-0.5 block truncate text-xs text-gray-500">{diagram.description}</span>
+                            ) : null}
+                        </span>
+                        <span className="flex-none text-[11px] text-gray-400">
+                            {engineLabel(diagram.engine)}
+                            <span className="mx-1 text-gray-300">·</span>
+                            {sourceLabel(diagram.source_kind)}
+                        </span>
+                    </button>
+                </div>
+            ))}
+        </div>
+    )
+}
+
 function DiagramTile({ diagram, onOpen, onReindex, selected, onToggleSelect }: { diagram: DiagramSetRow; onOpen: () => void; onReindex: () => void; selected: boolean; onToggleSelect?: () => void }) {
     const thumbnail = diagramThumbUrl(diagram)
     const renderable = RENDERABLE_ENGINES.has((diagram.engine || '').toLowerCase())
