@@ -263,6 +263,14 @@
       "selectedCount": "已選 {count} 項",
       "clearSelection": "清除",
       "deselectForFusion": "取消選取 {title}"
+    },
+    "space": {
+      "extractAction": "提取範式",
+      "emptyGuidance": {
+        "codeset": "前往代碼集列表，圈選實例提取第一個範式；也可以等待系統自動抽取。",
+        "diagram": "前往圖譜集列表，圈選圖集提取第一個圖範式。",
+        "document": "前往文件庫，圈選文件提取第一個寫作範式。"
+      }
     }
   },
   "cards": {

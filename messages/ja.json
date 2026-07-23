@@ -263,6 +263,14 @@
       "selectedCount": "{count} 件選択中",
       "clearSelection": "クリア",
       "deselectForFusion": "{title} の選択を解除"
+    },
+    "space": {
+      "extractAction": "パラダイムを抽出",
+      "emptyGuidance": {
+        "codeset": "コードセット一覧でインスタンスを選択し、最初のパラダイムを抽出しましょう。自動抽出を待つこともできます。",
+        "diagram": "ダイアグラムセット一覧で図を選択し、最初の図パラダイムを抽出しましょう。",
+        "document": "ドキュメントライブラリでドキュメントを選択し、最初のライティングパラダイムを抽出しましょう。"
+      }
     }
   },
   "cards": {
