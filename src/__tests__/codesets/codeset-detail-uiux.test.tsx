@@ -26,6 +26,7 @@ const apiMocks = vi.hoisted(() => ({
 }))
 
 const i18nState = vi.hoisted(() => ({ locale: 'en' }))
+const paradigmSoulStripMock = vi.hoisted(() => vi.fn(() => null))
 
 vi.mock('@/lib/api', async () => {
     const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
@@ -67,7 +68,7 @@ vi.mock('@/stores/useCodyPageContextStore', () => ({
 }))
 vi.mock('@/components/codeset-workspace/CodesetChatSidebar', () => ({ CodesetChatSidebar: () => null }))
 vi.mock('@/components/codeset-workspace/FilesTopbarControls', () => ({ FilesTopbarControls: () => null }))
-vi.mock('@/components/paradigms/ParadigmSoulStrip', () => ({ ParadigmSoulStrip: () => null }))
+vi.mock('@/components/paradigms/ParadigmSoulStrip', () => ({ ParadigmSoulStrip: paradigmSoulStripMock }))
 vi.mock('@/components/hf/Tag', () => ({
     Tag: ({ label }: { label?: string }) => createElement('span', { 'data-testid': 'hf-tag' }, label),
 }))
@@ -106,6 +107,7 @@ beforeEach(() => {
     apiMocks.rerunTrack.mockReset()
     apiMocks.uploadSourceArchive.mockReset()
     apiMocks.createJob.mockReset()
+    paradigmSoulStripMock.mockClear()
     i18nState.locale = 'en'
 })
 
@@ -284,6 +286,16 @@ describe('#1/#7 layout 顶栏：主切换结构与进行中徽章', () => {
 
         await screen.findByText('Demo Codeset')
         expect(screen.queryByRole('status')).toBeNull()
+    })
+
+    it('Codeset Profile 不渲染范式信息条，范式入口只保留在 Space', async () => {
+        apiMocks.getProject.mockResolvedValue(makeProject())
+        apiMocks.profileCard.mockResolvedValue({ found: false, status: { status: 'ready' } })
+        renderLayout()
+
+        await screen.findByText('Demo Codeset')
+        expect(paradigmSoulStripMock).not.toHaveBeenCalled()
+        expect(screen.getByRole('tab', { name: 'Space' })).toBeTruthy()
     })
 })
 
