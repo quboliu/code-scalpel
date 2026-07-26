@@ -3378,14 +3378,21 @@
   "tasks": {
     "action": {
       "open": "打开",
-      "stop": "停止"
+      "stop": "停止",
+      "stopCancel": "取消",
+      "stopConfirm": "确认停止",
+      "stopFailed": "停止失败，请重试。",
+      "stopRetry": "重试",
+      "stopTask": "停止 {name}",
+      "stopping": "停止中…"
     },
     "agentDesc": "Agent 会话指标、工具使用统计、Token 消耗和工作流模式。",
     "all": {
       "count": "显示 {total} 条中的 {count} 条",
       "emptyDesc": "试试调整筛选条件或搜索关键词。",
       "emptyTitle": "没有匹配的任务",
-      "note": "数据汇总自各来源的最近列表。"
+      "note": "数据汇总自各来源的最近列表。",
+      "sourcesNote": "合流口径：各来源取后端最近列表；其中 Profile Card 与例程运行各取最近 50 条，更早的历史不在本页显示。"
     },
     "filter": {
       "allLanguages": "全部语言",

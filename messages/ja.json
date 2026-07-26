@@ -3202,14 +3202,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "キャンセル",
+      "stopConfirm": "停止を確認",
+      "stopFailed": "タスクを停止できませんでした。再試行できます。",
+      "stopRetry": "再試行",
+      "stopTask": "{name} を停止",
+      "stopping": "停止中…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "集約ポリシー：各ソースはバックエンドの最新リストを提供します。Profile Card とルーチン実行はそれぞれ最新 50 件までのため、それ以前の履歴はこのページには表示されません。"
     },
     "filter": {
       "allLanguages": "All languages",

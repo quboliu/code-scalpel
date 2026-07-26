@@ -1,8 +1,9 @@
 'use client'
 
-import { Suspense, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { AlertTriangle, Check, Inbox, RefreshCw, Search } from 'lucide-react'
+import { Virtuoso } from 'react-virtuoso'
 import { Button } from '@/components/ui/button'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
@@ -10,8 +11,8 @@ import { FilterRail, type FilterRailSection } from '@/components/hf/FilterRail'
 import { langColor } from '@/lib/lang-color'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { useUnifiedTasks } from '@/lib/tasks/useUnifiedTasks'
-import { type NormalizedStatus, type TaskKind } from '@/lib/tasks/types'
+import { taskStopKey, useUnifiedTasks } from '@/lib/tasks/useUnifiedTasks'
+import { type NormalizedStatus, type TaskKind, type UnifiedTask } from '@/lib/tasks/types'
 import {
     getTaskKindMeta,
     getVisibleTaskKindMetas,
@@ -31,6 +32,10 @@ const STATUS_OPTIONS: (NormalizedStatus | 'all')[] = [
     'cancelled',
 ]
 
+// P38 #2：filtered 行数超过该阈值时改用 react-virtuoso 虚拟化渲染，
+// 阈值与 T6-B（P29 #7）定案一致；行内容两分支保持完全一致。
+const VIRTUALIZATION_THRESHOLD = 100
+
 interface TaskFilterState {
     kinds: Set<TaskKind>
     status: NormalizedStatus | 'all'
@@ -46,7 +51,7 @@ function AllTasksInner() {
     const searchParams = useSearchParams()
     const taskKindMetas = getVisibleTaskKindMetas()
 
-    const { tasks, counts, isLoading, isFetching, error, refetch, stopTask, unavailableSources, staleSources } = useUnifiedTasks()
+    const { tasks, counts, isLoading, isFetching, error, refetch, stopTask, stoppingTasks, stopErrors, unavailableSources, staleSources } = useUnifiedTasks()
 
     // URL 是筛选状态唯一真源：kind/status/language/q 全部由 query 派生；
     // 非法值只回落默认显示，不在 render/effect 中反向清洗 URL。
@@ -205,6 +210,17 @@ function AllTasksInner() {
             : []),
     ]
 
+    // 行渲染两分支（普通 map / virtuoso itemContent）共用，保证内容与停止接线完全一致。
+    const renderTaskRow = (task: UnifiedTask) => (
+        <TaskRow
+            task={task}
+            onStop={stopTask}
+            stopping={stoppingTasks.has(taskStopKey(task))}
+            stopError={stopErrors[taskStopKey(task)]}
+            showLive
+        />
+    )
+
     const header = (
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
@@ -362,9 +378,22 @@ function AllTasksInner() {
                             <p className="text-xs text-neutral-500">
                                 {t('tasks.all.count', { count: filtered.length, total: tasks.length })}
                             </p>
-                            {filtered.map((task) => (
-                                <TaskRow key={`${task.kind}-${task.id}`} task={task} onStop={stopTask} showLive />
-                            ))}
+                            {filtered.length <= VIRTUALIZATION_THRESHOLD ? (
+                                <div className="space-y-3">
+                                    {filtered.map((task) => (
+                                        <Fragment key={`${task.kind}-${task.id}`}>{renderTaskRow(task)}</Fragment>
+                                    ))}
+                                </div>
+                            ) : (
+                                <Virtuoso
+                                    useWindowScroll
+                                    data={filtered}
+                                    computeItemKey={(_index, task) => `${task.kind}-${task.id}`}
+                                    itemContent={(_index, task) => <div className="pb-3">{renderTaskRow(task)}</div>}
+                                />
+                            )}
+                            {/* P38 #5：合流来源口径透明——客户端显式 limit 的来源如实标注。 */}
+                            <p className="text-xs text-neutral-500">{t('tasks.all.sourcesNote')}</p>
                         </div>
                     )}
                 </main>

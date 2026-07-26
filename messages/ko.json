@@ -3202,14 +3202,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "취소",
+      "stopConfirm": "중지 확인",
+      "stopFailed": "작업을 중지하지 못했습니다. 다시 시도할 수 있습니다.",
+      "stopRetry": "다시 시도",
+      "stopTask": "{name} 중지",
+      "stopping": "중지 중…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "병합 기준: 각 소스는 백엔드의 최근 목록을 제공합니다. Profile Card와 루틴 실행은 각각 최근 50건으로 제한되어, 더 오래된 기록은 이 페이지에 표시되지 않습니다."
     },
     "filter": {
       "allLanguages": "All languages",

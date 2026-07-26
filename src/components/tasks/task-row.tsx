@@ -77,15 +77,21 @@ export function TaskRow({
     task,
     onStop,
     stopping,
+    stopError,
     showLive = false,
 }: {
     task: UnifiedTask
-    onStop?: (task: UnifiedTask) => void
+    /** 可观测 async mutation：resolve true = 已接受；false = 失败/不可停止（错误经 stopError 回传） */
+    onStop?: (task: UnifiedTask) => void | boolean | Promise<void | boolean>
     stopping?: boolean
+    /** 最近一次停止失败（按 `${kind}:${id}` 由调用方回传）；渲染行内错误 + 重试 */
+    stopError?: unknown
     showLive?: boolean
 }) {
     const { t } = useI18n()
     const [, force] = useState(0)
+    // 行内两段确认：第一次点击只进入确认态，第二次才真正派发（防误触中断）。
+    const [confirmingStop, setConfirmingStop] = useState(false)
     const isRunning = task.status === 'running' || task.status === 'pending'
 
     // 运行中任务每秒刷新耗时
@@ -97,6 +103,11 @@ export function TaskRow({
 
     const elapsed = task.createdAtMs ? formatElapsed(Date.now() - task.createdAtMs) : null
     const liveAgent = showLive && task.kind === 'agent' && task.status === 'running'
+    const taskName = task.projectName || task.projectId || task.id.slice(0, 8)
+    const dispatchStop = () => {
+        setConfirmingStop(false)
+        void onStop?.(task)
+    }
 
     return (
         <div className="rounded-xl border border-border bg-card p-4 transition hover:border-primary/30 hover:shadow-sm">
@@ -140,6 +151,20 @@ export function TaskRow({
                     {liveAgent ? (
                         <LiveStream sessionId={task.id} />
                     ) : null}
+
+                    {stopError != null && (
+                        <div role="alert" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="text-xs text-destructive">{t('tasks.action.stopFailed')}</span>
+                            <button
+                                type="button"
+                                onClick={dispatchStop}
+                                disabled={stopping}
+                                className="text-xs text-blue-600 hover:underline disabled:opacity-50 dark:text-blue-400"
+                            >
+                                {t('tasks.action.stopRetry')}
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
@@ -152,16 +177,50 @@ export function TaskRow({
                         </Button>
                     )}
                     {task.canStop && onStop && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onStop(task)}
-                            disabled={stopping}
-                            className="gap-1.5 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        >
-                            <Square className="h-3.5 w-3.5" />
-                            {t('tasks.action.stop')}
-                        </Button>
+                        confirmingStop ? (
+                            <>
+                                <Button
+                                    variant="destructive"
+                                    size="sm"
+                                    onClick={dispatchStop}
+                                    disabled={stopping}
+                                    aria-busy={stopping || undefined}
+                                    className="gap-1.5"
+                                >
+                                    {stopping ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <Square className="h-3.5 w-3.5" />
+                                    )}
+                                    {stopping ? t('tasks.action.stopping') : t('tasks.action.stopConfirm')}
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setConfirmingStop(false)}
+                                    disabled={stopping}
+                                >
+                                    {t('tasks.action.stopCancel')}
+                                </Button>
+                            </>
+                        ) : (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setConfirmingStop(true)}
+                                disabled={stopping}
+                                aria-label={t('tasks.action.stopTask', { name: taskName })}
+                                aria-busy={stopping || undefined}
+                                className="gap-1.5 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            >
+                                {stopping ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                    <Square className="h-3.5 w-3.5" />
+                                )}
+                                {stopping ? t('tasks.action.stopping') : t('tasks.action.stop')}
+                            </Button>
+                        )
                     )}
                 </div>
             </div>

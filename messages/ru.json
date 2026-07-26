@@ -3202,14 +3202,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "Отмена",
+      "stopConfirm": "Подтвердить остановку",
+      "stopFailed": "Не удалось остановить задачу. Повторите попытку.",
+      "stopRetry": "Повторить",
+      "stopTask": "Остановить {name}",
+      "stopping": "Остановка…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "Правила объединения: каждый источник отдаёт свой последний список с бэкенда; Profile Card и запуски рутин ограничены последними 50 записями, поэтому более ранняя история на этой странице не отображается."
     },
     "filter": {
       "allLanguages": "All languages",

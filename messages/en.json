@@ -3378,14 +3378,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "Cancel",
+      "stopConfirm": "Confirm stop",
+      "stopFailed": "Failed to stop the task. You can retry.",
+      "stopRetry": "Retry",
+      "stopTask": "Stop {name}",
+      "stopping": "Stopping…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "Merge policy: each source contributes its most recent backend list; Profile Cards and routine runs are limited to the latest 50 entries each, so older history is not shown on this page."
     },
     "filter": {
       "allLanguages": "All languages",
