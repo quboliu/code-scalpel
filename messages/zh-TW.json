@@ -277,6 +277,17 @@
         "diagram": "前往圖譜集列表，圈選圖集提取第一個圖範式。",
         "document": "前往文件庫，圈選文件提取第一個寫作範式。"
       }
+    },
+    "detail": {
+      "freezeConfirmTitle": "凍結目前版本？",
+      "freezeConfirmDescription": "將以目前正文建立凍結版本 v{version}，目前內容之後仍可繼續編輯。",
+      "freezeConfirmLabel": "確認凍結",
+      "confirmCancel": "取消",
+      "viewingVersionBanner": "正在檢視 v{version} 凍結正文（目前為 v{current}），此處內容為唯讀快照。",
+      "backToCurrentVersion": "回到目前",
+      "unsavedTitle": "放棄未儲存的修改？",
+      "unsavedDescription": "目前編輯尚未儲存，離開將遺失這些修改。",
+      "unsavedConfirm": "放棄修改"
     }
   },
   "cards": {
