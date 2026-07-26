@@ -3,7 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { BookOpen, FileText, ListTree, PanelRight } from 'lucide-react'
 import { type DocumentItem } from '@/lib/api'
-import { type Locale } from '@/lib/i18n'
+import { useI18n, type Locale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 import { MarkdownOutline } from '@/components/doc-collection/MarkdownOutline'
@@ -60,6 +60,7 @@ export function DocumentReaderWorkspace({
     editContent: ReactNode
     emptyAction?: ReactNode
 }) {
+    const { t } = useI18n()
     const headings = useMemo(() => extractMarkdownHeadings(markdown, DOC_HEADING_PREFIX), [markdown])
     const [activeId, setActiveId] = useState('')
     const [outlineOpen, setOutlineOpen] = useState(true)
@@ -69,6 +70,7 @@ export function DocumentReaderWorkspace({
     const markdownBodyRef = useRef<HTMLDivElement | null>(null)
 
     const articleWidthClassName = readerPreferences.fullWidth ? 'max-w-[1120px]' : 'max-w-[820px]'
+    const outlineTitle = t('docReader.outlineTitle')
 
     useEffect(() => {
         writeDocumentReaderPreferences(readerPreferences)
@@ -120,7 +122,7 @@ export function DocumentReaderWorkspace({
     }
 
     const gridStyle = {
-        '--doc-reader-grid-cols': `${outlineOpen ? '260px' : '44px'} minmax(0, 1fr) ${rightOpen ? '360px' : '44px'}`,
+        '--doc-reader-grid-cols': `${outlineOpen ? '260px' : '36px'} minmax(0, 1fr) ${rightOpen ? '360px' : '36px'}`,
     } as CSSProperties
 
     return (
@@ -146,7 +148,7 @@ export function DocumentReaderWorkspace({
             >
                 {outlineOpen ? (
                     <aside className="hidden min-h-0 border-r border-gray-100 bg-white lg:flex lg:flex-col dark:border-gray-800 dark:bg-gray-950">
-                        <ReaderPaneHeader icon={ListTree} title="Outline" meta={headings.length || undefined} side="left" onCollapse={() => setOutlineOpen(false)} />
+                        <ReaderPaneHeader icon={ListTree} title={outlineTitle} meta={headings.length || undefined} side="left" collapseLabel={t('docReader.collapsePane', { title: outlineTitle })} onCollapse={() => setOutlineOpen(false)} />
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                             <MarkdownOutline
                                 headings={headings}
@@ -158,7 +160,7 @@ export function DocumentReaderWorkspace({
                         </div>
                     </aside>
                 ) : (
-                    <ReaderCollapsedRail side="left" title="Outline" icon={ListTree} onOpen={() => setOutlineOpen(true)} />
+                    <ReaderCollapsedRail side="left" title={outlineTitle} icon={ListTree} toggleLabel={t('docReader.expandPane', { title: outlineTitle })} onOpen={() => setOutlineOpen(true)} />
                 )}
 
                 <section className="flex min-h-0 min-w-0 flex-col bg-white dark:bg-gray-950">
@@ -203,11 +205,11 @@ export function DocumentReaderWorkspace({
 
                 {rightOpen ? (
                     <aside className="hidden min-h-0 border-l border-gray-100 bg-white lg:flex lg:flex-col dark:border-gray-800 dark:bg-gray-950">
-                        <ReaderPaneHeader icon={PanelRight} title={rightTitle} meta={rightMeta} side="right" onCollapse={() => setRightOpen(false)} />
+                        <ReaderPaneHeader icon={PanelRight} title={rightTitle} meta={rightMeta} side="right" collapseLabel={t('docReader.collapsePane', { title: rightTitle })} onCollapse={() => setRightOpen(false)} />
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">{rightRail}</div>
                     </aside>
                 ) : (
-                    <ReaderCollapsedRail side="right" title={rightTitle} icon={PanelRight} onOpen={() => setRightOpen(true)} />
+                    <ReaderCollapsedRail side="right" title={rightTitle} icon={PanelRight} toggleLabel={t('docReader.expandPane', { title: rightTitle })} onOpen={() => setRightOpen(true)} />
                 )}
             </div>
         </main>
