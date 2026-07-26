@@ -101,6 +101,7 @@
       "completionTokens": "Completion Tokens",
       "errorCount": "Errors",
       "errorRate": "Error Rate",
+      "errorRateThresholdNote": "エラー率が 5% を超えるツールは赤色で表示されます。",
       "evalScore": "Quality Score",
       "noSessions": "No agent sessions visible yet.",
       "noToolStats": "No tool call data yet.",
@@ -112,6 +113,8 @@
       "relayFrom": "Relayed from",
       "relaySequence": "Relay #",
       "relayTo": "Relayed to",
+      "sessionLocated": "セッション {id} を特定し、リスト内でハイライトしました。",
+      "sessionNotInRecent": "セッション {id} は最近のセッション一覧にありません。直近の範囲外の可能性があります。",
       "sessionsTotal": "Total Sessions",
       "stepType": {
         "act": "Tool Call",

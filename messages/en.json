@@ -101,6 +101,7 @@
       "completionTokens": "Completion Tokens",
       "errorCount": "Errors",
       "errorRate": "Error Rate",
+      "errorRateThresholdNote": "Tools with an error rate above 5% are highlighted in red.",
       "evalScore": "Quality Score",
       "noSessions": "No agent sessions visible yet.",
       "noToolStats": "No tool call data yet.",
@@ -112,6 +113,8 @@
       "relayFrom": "Relayed from",
       "relaySequence": "Relay #",
       "relayTo": "Relayed to",
+      "sessionLocated": "Located session {id}; it is highlighted in the list.",
+      "sessionNotInRecent": "Session {id} is not in the recent sessions list; it may be outside the recent window.",
       "sessionsTotal": "Total Sessions",
       "stepType": {
         "act": "Tool Call",

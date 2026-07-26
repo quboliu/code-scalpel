@@ -101,6 +101,7 @@
       "completionTokens": "Completion Tokens",
       "errorCount": "Errors",
       "errorRate": "Error Rate",
+      "errorRateThresholdNote": "錯誤率超過 5% 的工具以紅色標出。",
       "evalScore": "Quality Score",
       "noSessions": "No agent sessions visible yet.",
       "noToolStats": "No tool call data yet.",
@@ -112,6 +113,8 @@
       "relayFrom": "Relayed from",
       "relaySequence": "Relay #",
       "relayTo": "Relayed to",
+      "sessionLocated": "已定位到會話 {id}，並在列表中突顯。",
+      "sessionNotInRecent": "會話 {id} 不在最近會話列表中，可能已超出最近範圍。",
       "sessionsTotal": "Total Sessions",
       "stepType": {
         "act": "Tool Call",
