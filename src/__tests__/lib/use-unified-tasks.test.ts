@@ -1,7 +1,9 @@
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { UNIFIED_TASK_SOURCES, useUnifiedTasks } from '@/lib/tasks/useUnifiedTasks'
+import { api } from '@/lib/api'
+import { taskStopKey, UNIFIED_TASK_SOURCES, useUnifiedTasks } from '@/lib/tasks/useUnifiedTasks'
+import { isActiveStatus, type UnifiedTask } from '@/lib/tasks/types'
 
 const queryMocks = vi.hoisted(() => ({
     results: [] as unknown[],
@@ -119,5 +121,230 @@ describe('useUnifiedTasks source health', () => {
         releaseFirst?.()
         await refresh
         expect(settled).toBe(true)
+    })
+})
+
+describe('useUnifiedTasks stopTask (P38 #3)', () => {
+    const cancelMock = vi.mocked(api.agent.cancel)
+
+    function makeTask(overrides: Partial<UnifiedTask> = {}): UnifiedTask {
+        return {
+            kind: 'agent',
+            id: 'session-1',
+            status: 'running',
+            rawStatus: 'running',
+            meta: [],
+            canStop: true,
+            ...overrides,
+        }
+    }
+
+    beforeEach(() => {
+        queryMocks.results = UNIFIED_TASK_SOURCES.map(() => queryResult())
+        queryMocks.useQueries.mockReset().mockImplementation(() => queryMocks.results)
+        queryMocks.invalidateQueries.mockReset()
+        cancelMock.mockReset()
+    })
+
+    it('resolves true, invalidates active sessions and records no error on success', async () => {
+        cancelMock.mockResolvedValue({ status: 'cancelled' })
+        const { result } = renderHook(() => useUnifiedTasks())
+
+        let outcome: boolean | undefined
+        await act(async () => {
+            outcome = await result.current.stopTask(makeTask())
+        })
+
+        expect(outcome).toBe(true)
+        expect(cancelMock).toHaveBeenCalledTimes(1)
+        expect(cancelMock).toHaveBeenCalledWith('session-1')
+        expect(queryMocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['active-sessions'] })
+        expect(result.current.stopErrors).toEqual({})
+        expect(result.current.stoppingTasks.size).toBe(0)
+    })
+
+    it('exposes the pending key while the mutation is in flight', async () => {
+        let release: (() => void) | undefined
+        cancelMock.mockReturnValue(new Promise<{ status: string }>((resolve) => {
+            release = () => resolve({ status: 'cancelled' })
+        }))
+        const { result } = renderHook(() => useUnifiedTasks())
+
+        let pending: Promise<boolean> | undefined
+        act(() => {
+            pending = result.current.stopTask(makeTask())
+        })
+        expect(result.current.stoppingTasks.has('agent:session-1')).toBe(true)
+
+        await act(async () => {
+            release?.()
+            await pending
+        })
+        expect(result.current.stoppingTasks.size).toBe(0)
+    })
+
+    it('keeps the failure observable and clears it on a successful retry', async () => {
+        const failure = new Error('cancel rejected')
+        cancelMock.mockRejectedValueOnce(failure)
+        const { result } = renderHook(() => useUnifiedTasks())
+        const task = makeTask()
+
+        let first: boolean | undefined
+        await act(async () => {
+            first = await result.current.stopTask(task)
+        })
+        // 失败绝不误报成功：resolve false + 错误按 key 保留 + 不做 invalidate
+        expect(first).toBe(false)
+        expect(result.current.stopErrors['agent:session-1']).toBe(failure)
+        expect(result.current.stoppingTasks.size).toBe(0)
+        expect(queryMocks.invalidateQueries).not.toHaveBeenCalled()
+
+        cancelMock.mockResolvedValueOnce({ status: 'cancelled' })
+        let second: boolean | undefined
+        await act(async () => {
+            second = await result.current.stopTask(task)
+        })
+        expect(second).toBe(true)
+        expect(result.current.stopErrors).toEqual({})
+        expect(queryMocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['active-sessions'] })
+    })
+
+    it('refuses tasks that cannot stop or have no cancel endpoint without calling the API', async () => {
+        const { result } = renderHook(() => useUnifiedTasks())
+
+        for (const task of [
+            makeTask({ canStop: false }),
+            makeTask({ kind: 'analysis' }),
+            makeTask({ kind: 'profile-card' }),
+            makeTask({ kind: 'routine' }),
+        ]) {
+            let outcome: boolean | undefined
+            await act(async () => {
+                outcome = await result.current.stopTask(task)
+            })
+            expect(outcome).toBe(false)
+        }
+        expect(cancelMock).not.toHaveBeenCalled()
+        expect(result.current.stopErrors).toEqual({})
+        expect(queryMocks.invalidateQueries).not.toHaveBeenCalled()
+    })
+
+    it('rejects a concurrent duplicate dispatch for the same key', async () => {
+        let release: (() => void) | undefined
+        cancelMock.mockReturnValue(new Promise<{ status: string }>((resolve) => {
+            release = () => resolve({ status: 'cancelled' })
+        }))
+        const { result } = renderHook(() => useUnifiedTasks())
+        const task = makeTask()
+
+        let firstPending: Promise<boolean> | undefined
+        let duplicate: boolean | undefined
+        act(() => {
+            firstPending = result.current.stopTask(task)
+        })
+        await act(async () => {
+            duplicate = await result.current.stopTask(task)
+        })
+        expect(duplicate).toBe(false)
+        expect(cancelMock).toHaveBeenCalledTimes(1)
+
+        await act(async () => {
+            release?.()
+            await firstPending
+        })
+        expect(result.current.stoppingTasks.size).toBe(0)
+    })
+
+    it('derives the stop key as `${kind}:${id}`', () => {
+        expect(taskStopKey({ kind: 'agent', id: 'abc' })).toBe('agent:abc')
+        expect(taskStopKey(makeTask({ kind: 'routine', id: 'r-1' }))).toBe('routine:r-1')
+    })
+})
+
+describe('useUnifiedTasks profile-card canStop root fix (T9-D)', () => {
+    const cancelMock = vi.mocked(api.agent.cancel)
+
+    function seedProfileCards(active: Array<Record<string, unknown>>) {
+        queryMocks.results[2] = queryResult({
+            data: { active, stale: [], recent: [] },
+        })
+    }
+
+    function makeProfileCardJob(overrides: Record<string, unknown> = {}) {
+        return {
+            id: 'pc-1',
+            project_id: 'project-1',
+            project_name: 'alpha',
+            status: 'running',
+            is_stale: false,
+            created_at: '2026-07-20T00:00:00Z',
+            locale: 'zh',
+            last_phase: 'render',
+            attempts: 1,
+            ...overrides,
+        }
+    }
+
+    beforeEach(() => {
+        queryMocks.results = UNIFIED_TASK_SOURCES.map(() => queryResult())
+        queryMocks.useQueries.mockReset().mockImplementation(() => queryMocks.results)
+        queryMocks.invalidateQueries.mockReset()
+        cancelMock.mockReset()
+    })
+
+    it('normalizes active profile-card jobs as canStop=false at the single source of truth', () => {
+        seedProfileCards([
+            makeProfileCardJob(),
+            makeProfileCardJob({ id: 'pc-2', status: 'pending' }),
+        ])
+
+        const { result } = renderHook(() => useUnifiedTasks())
+
+        const cards = result.current.tasks.filter((task) => task.kind === 'profile-card')
+        expect(cards).toHaveLength(2)
+        for (const card of cards) {
+            expect(isActiveStatus(card.status)).toBe(true)
+            expect(card.canStop).toBe(false)
+        }
+    })
+
+    it('keeps active agent sessions stoppable (real cancel endpoint preserved)', () => {
+        queryMocks.results[3] = queryResult({
+            data: {
+                sessions: [{
+                    id: 'session-1',
+                    project_id: 'project-1',
+                    status: 'running',
+                    task_type: 'analysis',
+                    strategy: 'free',
+                    step_count: 2,
+                    created_at: '2026-07-20T00:00:00Z',
+                }],
+            },
+        })
+
+        const { result } = renderHook(() => useUnifiedTasks())
+
+        const agentTask = result.current.tasks.find((task) => task.kind === 'agent')
+        expect(agentTask?.canStop).toBe(true)
+    })
+
+    it('never dispatches agent cancel for a normalized active profile-card task', async () => {
+        seedProfileCards([makeProfileCardJob()])
+
+        const { result } = renderHook(() => useUnifiedTasks())
+        const card = result.current.tasks.find((task) => task.kind === 'profile-card')
+        expect(card).toBeDefined()
+
+        let outcome: boolean | undefined
+        await act(async () => {
+            outcome = await result.current.stopTask(card as UnifiedTask)
+        })
+
+        expect(outcome).toBe(false)
+        expect(cancelMock).not.toHaveBeenCalled()
+        expect(result.current.stopErrors).toEqual({})
+        expect(result.current.stoppingTasks.size).toBe(0)
+        expect(queryMocks.invalidateQueries).not.toHaveBeenCalled()
     })
 })

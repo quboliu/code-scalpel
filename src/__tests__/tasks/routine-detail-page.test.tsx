@@ -57,8 +57,8 @@ vi.mock('@tanstack/react-query', () => ({
 }))
 
 vi.mock('next/link', () => ({
-    default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => (
-        <a href={href} className={className}>{children}</a>
+    default: ({ href, children, className, ...rest }: { href: string; children: ReactNode; className?: string; [key: string]: unknown }) => (
+        <a href={href} className={className} {...rest}>{children}</a>
     ),
 }))
 
@@ -97,12 +97,6 @@ vi.mock('@/components/hf/PageHeader', () => ({
 
 vi.mock('@/components/hf/AssetGrid', () => ({
     AssetGrid: ({ children }: { children: ReactNode }) => <div data-testid="routine-info-grid">{children}</div>,
-}))
-
-vi.mock('@/components/hf/AssetCard', () => ({
-    AssetCard: ({ title, description }: { title: ReactNode; description?: ReactNode }) => (
-        <article>{title}{description}</article>
-    ),
 }))
 
 vi.mock('@/components/hf/CardSkeleton', () => ({ CardSkeleton: () => <div data-testid="routine-skeleton" /> }))
@@ -329,5 +323,157 @@ describe('/tasks/routines/[id] state and recovery', () => {
             await mocks.mutationConfigs.trigger.mutationFn()
         })
         expect(mocks.triggerRoutine).toHaveBeenLastCalledWith('routine-b')
+    })
+})
+
+describe('/tasks/routines/[id] detail polish (T9-F / P40 #1/#3/#4/#5)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.routeId = 'routine-a'
+        mocks.queryConfigs = {}
+        mocks.mutationConfigs = {}
+        mocks.mutationCallIndex = 0
+        mocks.triggerMutation.isPending = false
+        mocks.stateMutation.isPending = false
+        mocks.queryResults = {
+            routine: queryResult(routineFixture()),
+            'routine-runs': queryResult({ runs: [runFixture] }),
+        }
+        mocks.invalidateQueries.mockResolvedValue(undefined)
+        mocks.getRoutine.mockResolvedValue(routineFixture())
+        mocks.getRuns.mockResolvedValue({ runs: [runFixture] })
+        mocks.triggerRoutine.mockResolvedValue(runFixture)
+        mocks.updateRoutine.mockResolvedValue(routineFixture('paused'))
+    })
+
+    afterEach(() => cleanup())
+
+    it('exposes a back link to the list and a labelled header action group (#1)', () => {
+        renderPage()
+
+        const back = screen.getByRole('link', { name: 'tasks.routines.detail.back' })
+        expect(back.getAttribute('href')).toBe('/tasks/routines')
+
+        const group = screen.getByRole('group', { name: 'tasks.routines.detail.actions' })
+        expect(within(group).getByRole('button', { name: 'tasks.routines.action.trigger' })).not.toBeNull()
+        expect(within(group).getByRole('button', { name: 'tasks.routines.action.pause' })).not.toBeNull()
+    })
+
+    it('hides the header actions when the routine itself is unavailable (#1)', () => {
+        mocks.queryResults.routine = queryResult(undefined, { error: new Error('initial routine failure') })
+        renderPage()
+
+        expect(screen.getByTestId('tasks.routines.detail.loadError')).not.toBeNull()
+        expect(screen.queryByRole('group')).toBeNull()
+        expect(screen.queryByRole('button', { name: 'tasks.routines.action.trigger' })).toBeNull()
+        expect(screen.queryByRole('button', { name: /tasks\.routines\.action\.(pause|enable)/ })).toBeNull()
+    })
+
+    it('renders routine metadata as dl/dt/dd term-definition pairs in the original order (#3)', () => {
+        renderPage()
+
+        const grid = screen.getByTestId('routine-info-grid')
+        const terms = within(grid).getAllByRole('term')
+        const definitions = within(grid).getAllByRole('definition')
+        expect(terms).toHaveLength(8)
+        expect(definitions).toHaveLength(8)
+
+        expect(terms.map((node) => node.textContent)).toEqual([
+            'tasks.routines.detail.state',
+            'tasks.routines.detail.kind',
+            'tasks.routines.detail.schedule',
+            'tasks.routines.detail.timezone',
+            'tasks.routines.detail.nextRun',
+            'tasks.routines.detail.lastRun',
+            'tasks.routines.detail.failures',
+            'tasks.routines.detail.origin',
+        ])
+        // 值保持既有后端口径（state 走 i18n 状态文案，schedule 为 kind:expr 原值）
+        expect(definitions[0].textContent).toBe('tasks.routines.state.enabled')
+        expect(definitions[2].textContent).toBe('interval:1h')
+    })
+
+    it('discloses long metadata values via aria-expanded toggle and keeps short values control-free (#3)', () => {
+        const longTimezone = 'America/Argentina/Buenos_Aires/Very/Long/Zone/Name'
+        mocks.queryResults.routine = queryResult({ ...routineFixture(), timezone: longTimezone })
+        renderPage()
+
+        const grid = screen.getByTestId('routine-info-grid')
+        const toggle = within(grid).getByRole('button', { name: 'tasks.routines.detail.expand' })
+        expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+        const controlsId = toggle.getAttribute('aria-controls')
+        expect(controlsId).toBe('routine-detail-timezone')
+        expect(document.querySelectorAll(`[id="${controlsId}"]`)).toHaveLength(1)
+        const dd = document.getElementById(controlsId as string)
+        // 折叠时完整原值仍在 DOM，不依赖 title 悬浮
+        expect(dd?.textContent).toBe(longTimezone)
+
+        fireEvent.click(toggle)
+        expect(toggle.getAttribute('aria-expanded')).toBe('true')
+        expect(within(grid).getByRole('button', { name: 'tasks.routines.detail.collapse' })).not.toBeNull()
+
+        fireEvent.click(screen.getByRole('button', { name: 'tasks.routines.detail.collapse' }))
+        expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+        // 其余短值卡不出展开/收起控件
+        expect(within(grid).getAllByRole('button')).toHaveLength(1)
+    })
+
+    it('keeps a long agentic prompt inside a focusable scrollable region (#4)', () => {
+        const longPrompt = 'Review the repository\n'.repeat(50)
+        mocks.queryResults.routine = queryResult({ ...routineFixture(), prompt: longPrompt })
+        renderPage()
+
+        const region = screen.getByLabelText('tasks.routines.detail.prompt')
+        expect(region.getAttribute('tabindex')).toBe('0')
+        expect(region.className).toContain('max-h-[320px]')
+        expect(region.className).toContain('overflow-y-auto')
+        expect(region.textContent).toBe(longPrompt)
+    })
+
+    it('omits the prompt section entirely for non-agentic routines (#4)', () => {
+        mocks.queryResults.routine = queryResult({ ...routineFixture(), kind: 'handler', prompt: undefined })
+        renderPage()
+
+        expect(screen.queryByLabelText('tasks.routines.detail.prompt')).toBeNull()
+        expect(screen.queryByText('Review the repository')).toBeNull()
+    })
+
+    it('formats every run duration via formatDurationMs and marks the 50-run window cap (#5)', () => {
+        mocks.queryResults['routine-runs'] = queryResult({
+            runs: [
+                { ...runFixture, id: 'run-short', duration_ms: 1200 },
+                { ...runFixture, id: 'run-long', duration_ms: 90_000 },
+                { ...runFixture, id: 'run-zero', duration_ms: 0 },
+            ],
+        })
+        renderPage()
+
+        const articles = screen.getAllByRole('article', { name: 'tasks.routines.detail.runLabel' })
+        expect(articles).toHaveLength(3)
+        expect(within(articles[0]).getByText('1.2s')).not.toBeNull()
+        expect(within(articles[1]).getByText('1.5m')).not.toBeNull()
+        // 0/invalid 时长沿用共享工具的 — 语义
+        expect(within(articles[2]).getByText('—')).not.toBeNull()
+
+        expect(screen.getByText('tasks.routines.detail.historyWindow')).not.toBeNull()
+    })
+
+    it('labels run articles and trace links with the run id and only links runs with a session (#5)', () => {
+        mocks.queryResults['routine-runs'] = queryResult({
+            runs: [
+                { ...runFixture, id: 'run-with-trace', session_id: 'session-1' },
+                { ...runFixture, id: 'run-no-trace' },
+            ],
+        })
+        renderPage()
+
+        const articles = screen.getAllByRole('article', { name: 'tasks.routines.detail.runLabel' })
+        expect(articles).toHaveLength(2)
+
+        const trace = within(articles[0]).getByRole('link', { name: 'tasks.routines.detail.viewTraceForRun' })
+        expect(trace.getAttribute('href')).toBe('/tasks/agent')
+        expect(within(articles[1]).queryByRole('link', { name: 'tasks.routines.detail.viewTraceForRun' })).toBeNull()
     })
 })

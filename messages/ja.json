@@ -3208,14 +3208,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "キャンセル",
+      "stopConfirm": "停止を確認",
+      "stopFailed": "タスクを停止できませんでした。再試行できます。",
+      "stopRetry": "再試行",
+      "stopTask": "{name} を停止",
+      "stopping": "停止中…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "集約ポリシー：各ソースはバックエンドの最新リストを提供します。Profile Card とルーチン実行はそれぞれ最新 50 件までのため、それ以前の履歴はこのページには表示されません。"
     },
     "filter": {
       "allLanguages": "All languages",
@@ -3288,14 +3295,26 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "「{name}」を削除",
+        "enable": "「{name}」を有効化",
+        "fork": "ルーチン「{name}」を Fork",
+        "pause": "「{name}」を一時停止",
+        "trigger": "「{name}」を今すぐ実行"
+      },
+      "actionsFor": "ルーチン「{name}」の操作",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "ルーチンを削除しますか？",
       "deleteFailed": "ルーチンを削除できませんでした。もう一度お試しください。",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
+        "actions": "ルーチン操作",
         "back": "Back to routines",
+        "collapse": "折りたたむ",
+        "expand": "展開",
         "failures": "Consecutive failures",
         "history": "Run History",
+        "historyWindow": "直近 50 件の実行のみを表示",
         "kind": "Kernel",
         "lastRun": "Last run",
         "loadError": "Failed to load routine.",
@@ -3304,6 +3323,7 @@
         "noRunsDesc": "Runs will appear here after the routine is triggered.",
         "origin": "Origin",
         "prompt": "Instruction",
+        "runLabel": "実行 {id}",
         "runsLoadError": "Failed to load run history.",
         "schedule": "Schedule",
         "state": "State",
@@ -3312,7 +3332,8 @@
         "title": "Routine Detail",
         "triggerManual": "Manual",
         "triggerScheduled": "Scheduled",
-        "viewTrace": "View trace"
+        "viewTrace": "View trace",
+        "viewTraceForRun": "実行 {id} のトレースを表示"
       },
       "emptyDesc": "Create one manually, or ask Cody to schedule recurring work for you.",
       "emptyFilteredDesc": "Try another search term or filter.",
@@ -3375,6 +3396,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} 件失敗",
+        "ariaOther": "{count} 件その他",
+        "ariaPending": "{count} 件待機中",
+        "ariaRunning": "{count} 件実行中",
+        "ariaSuccess": "{count} 件成功",
+        "ariaTotal": "直近 {total} 回の実行",
+        "scope": "全体の直近 50 件の実行（このルーチンを含まない場合があります）",
+        "unavailable": "実行セルは一時的に利用できません。"
+      },
       "stateUpdateFailed": "ルーチンの状態を更新できませんでした。もう一度お試しください。",
       "triggerFailed": "ルーチンを実行できませんでした。もう一度お試しください。",
       "triggerSuccess": "ルーチンを実行しました。",

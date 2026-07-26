@@ -3208,14 +3208,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "취소",
+      "stopConfirm": "중지 확인",
+      "stopFailed": "작업을 중지하지 못했습니다. 다시 시도할 수 있습니다.",
+      "stopRetry": "다시 시도",
+      "stopTask": "{name} 중지",
+      "stopping": "중지 중…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "병합 기준: 각 소스는 백엔드의 최근 목록을 제공합니다. Profile Card와 루틴 실행은 각각 최근 50건으로 제한되어, 더 오래된 기록은 이 페이지에 표시되지 않습니다."
     },
     "filter": {
       "allLanguages": "All languages",
@@ -3288,14 +3295,26 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "{name} 삭제",
+        "enable": "{name} 활성화",
+        "fork": "루틴 {name} 포크",
+        "pause": "{name} 일시 중지",
+        "trigger": "{name} 지금 실행"
+      },
+      "actionsFor": "루틴 {name} 작업",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "루틴을 삭제할까요?",
       "deleteFailed": "루틴을 삭제하지 못했습니다. 다시 시도해 주세요.",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
+        "actions": "루틴 작업",
         "back": "Back to routines",
+        "collapse": "접기",
+        "expand": "펼치기",
         "failures": "Consecutive failures",
         "history": "Run History",
+        "historyWindow": "최근 50개의 실행만 표시",
         "kind": "Kernel",
         "lastRun": "Last run",
         "loadError": "Failed to load routine.",
@@ -3304,6 +3323,7 @@
         "noRunsDesc": "Runs will appear here after the routine is triggered.",
         "origin": "Origin",
         "prompt": "Instruction",
+        "runLabel": "실행 {id}",
         "runsLoadError": "Failed to load run history.",
         "schedule": "Schedule",
         "state": "State",
@@ -3312,7 +3332,8 @@
         "title": "Routine Detail",
         "triggerManual": "Manual",
         "triggerScheduled": "Scheduled",
-        "viewTrace": "View trace"
+        "viewTrace": "View trace",
+        "viewTraceForRun": "실행 {id} 트레이스 보기"
       },
       "emptyDesc": "Create one manually, or ask Cody to schedule recurring work for you.",
       "emptyFilteredDesc": "Try another search term or filter.",
@@ -3375,6 +3396,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count}개 실패",
+        "ariaOther": "{count}개 기타",
+        "ariaPending": "{count}개 대기 중",
+        "ariaRunning": "{count}개 실행 중",
+        "ariaSuccess": "{count}개 성공",
+        "ariaTotal": "최근 {total}회 실행",
+        "scope": "전역 최근 50개 실행(이 루틴이 포함되지 않을 수 있음)",
+        "unavailable": "실행 셀을 일시적으로 사용할 수 없습니다."
+      },
       "stateUpdateFailed": "루틴 상태를 업데이트하지 못했습니다. 다시 시도해 주세요.",
       "triggerFailed": "루틴을 실행하지 못했습니다. 다시 시도해 주세요.",
       "triggerSuccess": "루틴을 실행했습니다.",

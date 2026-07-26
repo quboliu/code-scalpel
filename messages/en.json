@@ -3384,14 +3384,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "Cancel",
+      "stopConfirm": "Confirm stop",
+      "stopFailed": "Failed to stop the task. You can retry.",
+      "stopRetry": "Retry",
+      "stopTask": "Stop {name}",
+      "stopping": "Stopping…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "Merge policy: each source contributes its most recent backend list; Profile Cards and routine runs are limited to the latest 50 entries each, so older history is not shown on this page."
     },
     "filter": {
       "allLanguages": "All languages",
@@ -3464,14 +3471,26 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "Delete {name}",
+        "enable": "Enable {name}",
+        "fork": "Fork routine {name}",
+        "pause": "Pause {name}",
+        "trigger": "Trigger {name} now"
+      },
+      "actionsFor": "Actions for routine {name}",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "Delete routine?",
       "deleteFailed": "Failed to delete routine. Please try again.",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
+        "actions": "Routine actions",
         "back": "Back to routines",
+        "collapse": "Collapse",
+        "expand": "Expand",
         "failures": "Consecutive failures",
         "history": "Run History",
+        "historyWindow": "Showing up to the 50 most recent runs",
         "kind": "Kernel",
         "lastRun": "Last run",
         "loadError": "Failed to load routine.",
@@ -3480,6 +3499,7 @@
         "noRunsDesc": "Runs will appear here after the routine is triggered.",
         "origin": "Origin",
         "prompt": "Instruction",
+        "runLabel": "Run {id}",
         "runsLoadError": "Failed to load run history.",
         "schedule": "Schedule",
         "state": "State",
@@ -3488,7 +3508,8 @@
         "title": "Routine Detail",
         "triggerManual": "Manual",
         "triggerScheduled": "Scheduled",
-        "viewTrace": "View trace"
+        "viewTrace": "View trace",
+        "viewTraceForRun": "View trace for run {id}"
       },
       "emptyDesc": "Create one manually, or ask Cody to schedule recurring work for you.",
       "emptyFilteredDesc": "Try another search term or filter.",
@@ -3551,6 +3572,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} failed",
+        "ariaOther": "{count} other",
+        "ariaPending": "{count} pending",
+        "ariaRunning": "{count} running",
+        "ariaSuccess": "{count} succeeded",
+        "ariaTotal": "Last {total} runs",
+        "scope": "Latest 50 runs globally (may not include this routine)",
+        "unavailable": "Run cells are temporarily unavailable."
+      },
       "stateUpdateFailed": "Failed to update routine state. Please try again.",
       "triggerFailed": "Failed to trigger routine. Please try again.",
       "triggerSuccess": "Routine triggered.",

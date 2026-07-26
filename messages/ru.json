@@ -3208,14 +3208,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "Отмена",
+      "stopConfirm": "Подтвердить остановку",
+      "stopFailed": "Не удалось остановить задачу. Повторите попытку.",
+      "stopRetry": "Повторить",
+      "stopTask": "Остановить {name}",
+      "stopping": "Остановка…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "Правила объединения: каждый источник отдаёт свой последний список с бэкенда; Profile Card и запуски рутин ограничены последними 50 записями, поэтому более ранняя история на этой странице не отображается."
     },
     "filter": {
       "allLanguages": "All languages",
@@ -3288,14 +3295,26 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "Удалить «{name}»",
+        "enable": "Включить «{name}»",
+        "fork": "Форкнуть процедуру «{name}»",
+        "pause": "Приостановить «{name}»",
+        "trigger": "Запустить «{name}» сейчас"
+      },
+      "actionsFor": "Действия для процедуры «{name}»",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "Удалить процедуру?",
       "deleteFailed": "Не удалось удалить процедуру. Повторите попытку.",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
+        "actions": "Действия с рутиной",
         "back": "Back to routines",
+        "collapse": "Свернуть",
+        "expand": "Развернуть",
         "failures": "Consecutive failures",
         "history": "Run History",
+        "historyWindow": "Показано не более 50 последних запусков",
         "kind": "Kernel",
         "lastRun": "Last run",
         "loadError": "Failed to load routine.",
@@ -3304,6 +3323,7 @@
         "noRunsDesc": "Runs will appear here after the routine is triggered.",
         "origin": "Origin",
         "prompt": "Instruction",
+        "runLabel": "Запуск {id}",
         "runsLoadError": "Failed to load run history.",
         "schedule": "Schedule",
         "state": "State",
@@ -3312,7 +3332,8 @@
         "title": "Routine Detail",
         "triggerManual": "Manual",
         "triggerScheduled": "Scheduled",
-        "viewTrace": "View trace"
+        "viewTrace": "View trace",
+        "viewTraceForRun": "Открыть трассировку запуска {id}"
       },
       "emptyDesc": "Create one manually, or ask Cody to schedule recurring work for you.",
       "emptyFilteredDesc": "Try another search term or filter.",
@@ -3375,6 +3396,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} неудачно",
+        "ariaOther": "{count} прочее",
+        "ariaPending": "{count} в ожидании",
+        "ariaRunning": "{count} выполняется",
+        "ariaSuccess": "{count} успешно",
+        "ariaTotal": "Последние {total} запусков",
+        "scope": "Последние 50 запусков глобально (эта процедура может не входить)",
+        "unavailable": "Ячейки запусков временно недоступны."
+      },
       "stateUpdateFailed": "Не удалось обновить состояние процедуры. Повторите попытку.",
       "triggerFailed": "Не удалось запустить процедуру. Повторите попытку.",
       "triggerSuccess": "Процедура запущена.",

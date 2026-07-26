@@ -3208,14 +3208,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "取消",
+      "stopConfirm": "確認停止",
+      "stopFailed": "停止失敗，請重試。",
+      "stopRetry": "重試",
+      "stopTask": "停止 {name}",
+      "stopping": "停止中…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "合流口徑：各來源取後端最近列表；其中 Profile Card 與例程運行各取最近 50 條，更早的歷史不在本頁顯示。"
     },
     "filter": {
       "allLanguages": "All languages",
@@ -3288,14 +3295,26 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "刪除《{name}》",
+        "enable": "啟用《{name}》",
+        "fork": "Fork 例程《{name}》",
+        "pause": "暫停《{name}》",
+        "trigger": "立即觸發《{name}》"
+      },
+      "actionsFor": "例程《{name}》的操作",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "刪除例程？",
       "deleteFailed": "刪除例程失敗，請稍後再試。",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
+        "actions": "例程操作",
         "back": "Back to routines",
+        "collapse": "收合",
+        "expand": "展開",
         "failures": "Consecutive failures",
         "history": "Run History",
+        "historyWindow": "僅顯示最近 50 次執行",
         "kind": "Kernel",
         "lastRun": "Last run",
         "loadError": "Failed to load routine.",
@@ -3304,6 +3323,7 @@
         "noRunsDesc": "Runs will appear here after the routine is triggered.",
         "origin": "Origin",
         "prompt": "Instruction",
+        "runLabel": "執行 {id}",
         "runsLoadError": "Failed to load run history.",
         "schedule": "Schedule",
         "state": "State",
@@ -3312,7 +3332,8 @@
         "title": "Routine Detail",
         "triggerManual": "Manual",
         "triggerScheduled": "Scheduled",
-        "viewTrace": "View trace"
+        "viewTrace": "View trace",
+        "viewTraceForRun": "查看執行 {id} 的軌跡"
       },
       "emptyDesc": "Create one manually, or ask Cody to schedule recurring work for you.",
       "emptyFilteredDesc": "Try another search term or filter.",
@@ -3375,6 +3396,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} 失敗",
+        "ariaOther": "{count} 其他",
+        "ariaPending": "{count} 等待中",
+        "ariaRunning": "{count} 運行中",
+        "ariaSuccess": "{count} 成功",
+        "ariaTotal": "近 {total} 次運行",
+        "scope": "全域最近 50 條運行（未必包含本例程）",
+        "unavailable": "運行格暫不可用。"
+      },
       "stateUpdateFailed": "更新例程狀態失敗，請稍後再試。",
       "triggerFailed": "觸發例程失敗，請稍後再試。",
       "triggerSuccess": "已觸發例程。",
