@@ -2179,6 +2179,8 @@
     "createSuccess": "프로젝트가 생성되었습니다"
   },
   "observability": {
+    "ariaOpenInferred": "새 탭에서 {name}의 추정 주소 열기",
+    "ariaOpenNamed": "새 탭에서 {name} 열기",
     "attempts": "attempts",
     "available": "available",
     "byLanguage": "By Language",
@@ -2195,6 +2197,7 @@
     "generationProvider": "provider",
     "generationTarget": "target",
     "generationTemplate": "template",
+    "internalService": "내부 서비스 — 외부 진입점 없음",
     "kicker": "Runtime Visibility",
     "lastUpdated": "Updated {date}",
     "link": {
@@ -2215,6 +2218,7 @@
         "label": "Prometheus"
       }
     },
+    "linkUnavailable": "링크 사용 불가 — 보고된 URL이 유효한 http(s) 주소가 아닙니다",
     "loadError": "Failed to load observability snapshot.",
     "metric": {
       "generation_failed_1h": "Failed generation runs (1h)",
@@ -2237,8 +2241,10 @@
     "noStalled": "No jobs currently look stalled.",
     "noteBody": "This page combines live health checks, database-backed analysis and generation visibility, Prometheus-derived metrics, and direct operator links. Deeper tracing and alerting can be layered on later without changing the current operator flow.",
     "noteTitle": "Coverage note",
+    "openInferred": "추정 주소 열기",
     "openService": "Open service",
     "progress": "progress",
+    "promqlQuery": "PromQL 쿼리",
     "quickLinks": "Operator Entry Points",
     "recentGenerationRuns": "Recent Generation Runs",
     "recentJobs": "Recent Jobs",

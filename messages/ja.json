@@ -2179,6 +2179,8 @@
     "createSuccess": "プロジェクトを作成しました"
   },
   "observability": {
+    "ariaOpenInferred": "{name} の推定アドレスを新しいタブで開く",
+    "ariaOpenNamed": "{name} を新しいタブで開く",
     "attempts": "attempts",
     "available": "available",
     "byLanguage": "By Language",
@@ -2195,6 +2197,7 @@
     "generationProvider": "provider",
     "generationTarget": "target",
     "generationTemplate": "template",
+    "internalService": "内部サービス — 外部エントリポイントなし",
     "kicker": "Runtime Visibility",
     "lastUpdated": "Updated {date}",
     "link": {
@@ -2215,6 +2218,7 @@
         "label": "Prometheus"
       }
     },
+    "linkUnavailable": "リンク利用不可 — 報告された URL は有効な http(s) アドレスではありません",
     "loadError": "Failed to load observability snapshot.",
     "metric": {
       "generation_failed_1h": "Failed generation runs (1h)",
@@ -2237,8 +2241,10 @@
     "noStalled": "No jobs currently look stalled.",
     "noteBody": "This page combines live health checks, database-backed analysis and generation visibility, Prometheus-derived metrics, and direct operator links. Deeper tracing and alerting can be layered on later without changing the current operator flow.",
     "noteTitle": "Coverage note",
+    "openInferred": "推定アドレスを開く",
     "openService": "Open service",
     "progress": "progress",
+    "promqlQuery": "PromQL クエリ",
     "quickLinks": "Operator Entry Points",
     "recentGenerationRuns": "Recent Generation Runs",
     "recentJobs": "Recent Jobs",
