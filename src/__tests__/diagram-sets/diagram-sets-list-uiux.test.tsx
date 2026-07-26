@@ -236,8 +236,13 @@ describe('/diagram-sets 列表 UIUX（T8-F）', () => {
 
         // 累积 250 条：第 201 条（diagram-200）在列表视图中真实可达，且无更多时按钮消失
         fireEvent.click(screen.getByRole('button', { name: 'diagrams.viewList' }))
-        expect(screen.getAllByRole('listitem')).toHaveLength(250)
-        expect(screen.getByText('diagram-200')).toBeTruthy()
+        const list = screen.getByRole('list', { name: 'diagrams.listLabel' })
+        // 这个压力用例刻意渲染 250 行。验证直属语义节点而不是对全页重复做
+        // 可访问名称计算，避免在全量并发门禁中把测试自身推过 5 秒上限。
+        const listItems = Array.from(list.children).filter((item) => item.getAttribute('role') === 'listitem')
+        expect(listItems).toHaveLength(250)
+        const item201 = listItems.find((item) => item.textContent?.includes('diagram-200'))
+        expect(item201?.querySelector('button')).toBeTruthy()
         expect(screen.queryByRole('button', { name: 'diagrams.loadMore' })).toBeNull()
         expect(screen.getByText('250')).toBeTruthy()
 
@@ -245,7 +250,7 @@ describe('/diagram-sets 列表 UIUX（T8-F）', () => {
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'x' } })
         expect(mocks.lastFilter?.q).toBe('x')
         expect(mocks.lastFilter?.page).toBe(1)
-        expect(screen.getAllByRole('listitem')).toHaveLength(200)
+        expect(Array.from(list.children).filter((item) => item.getAttribute('role') === 'listitem')).toHaveLength(200)
         expect(screen.getAllByText('200 / 250').length).toBeGreaterThan(0)
         expect(screen.getByRole('button', { name: 'diagrams.loadMore' })).toBeTruthy()
     })
