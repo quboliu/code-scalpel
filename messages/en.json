@@ -3458,6 +3458,14 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "Delete {name}",
+        "enable": "Enable {name}",
+        "fork": "Fork routine {name}",
+        "pause": "Pause {name}",
+        "trigger": "Trigger {name} now"
+      },
+      "actionsFor": "Actions for routine {name}",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "Delete routine?",
       "deleteFailed": "Failed to delete routine. Please try again.",
@@ -3545,6 +3553,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} failed",
+        "ariaOther": "{count} other",
+        "ariaPending": "{count} pending",
+        "ariaRunning": "{count} running",
+        "ariaSuccess": "{count} succeeded",
+        "ariaTotal": "Last {total} runs",
+        "scope": "Latest 50 runs globally (may not include this routine)",
+        "unavailable": "Run cells are temporarily unavailable."
+      },
       "stateUpdateFailed": "Failed to update routine state. Please try again.",
       "triggerFailed": "Failed to trigger routine. Please try again.",
       "triggerSuccess": "Routine triggered.",

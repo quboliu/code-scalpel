@@ -121,7 +121,7 @@ export function CreateForm({ onDone }: { onDone: () => void }) {
                 </Field>
             </div>
 
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="ghost" onClick={onDone}>{t('common.cancel')}</Button>
                 <Button onClick={submit} disabled={create.isPending}>

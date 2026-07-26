@@ -3282,6 +3282,14 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "刪除《{name}》",
+        "enable": "啟用《{name}》",
+        "fork": "Fork 例程《{name}》",
+        "pause": "暫停《{name}》",
+        "trigger": "立即觸發《{name}》"
+      },
+      "actionsFor": "例程《{name}》的操作",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "刪除例程？",
       "deleteFailed": "刪除例程失敗，請稍後再試。",
@@ -3369,6 +3377,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} 失敗",
+        "ariaOther": "{count} 其他",
+        "ariaPending": "{count} 等待中",
+        "ariaRunning": "{count} 運行中",
+        "ariaSuccess": "{count} 成功",
+        "ariaTotal": "近 {total} 次運行",
+        "scope": "全域最近 50 條運行（未必包含本例程）",
+        "unavailable": "運行格暫不可用。"
+      },
       "stateUpdateFailed": "更新例程狀態失敗，請稍後再試。",
       "triggerFailed": "觸發例程失敗，請稍後再試。",
       "triggerSuccess": "已觸發例程。",

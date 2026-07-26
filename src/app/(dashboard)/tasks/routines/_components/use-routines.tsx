@@ -43,6 +43,11 @@ export function useRoutines() {
         queryFn: () => api.routines.recentRuns(50),
         staleTime: 15000,
     })
+    // 运行格数据源失败不能静默消失——暴露给页面级细条 + 重试。
+    const recentRunsError = recentRunsQuery.isError
+    const retryRecentRuns = () => {
+        void recentRunsQuery.refetch()
+    }
     // 每条例程的近期运行成败色带（StatusStrip），扫一眼即知节律。
     const runCellsByRoutine = useMemo(() => {
         const map = new Map<string, StatusCell[]>()
@@ -223,6 +228,8 @@ export function useRoutines() {
         error,
         refetch,
         runCellsByRoutine,
+        recentRunsError,
+        retryRecentRuns,
         invalidate,
         setState,
         trigger,
