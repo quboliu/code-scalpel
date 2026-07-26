@@ -2179,6 +2179,8 @@
     "createSuccess": "專案建立成功"
   },
   "observability": {
+    "ariaOpenInferred": "在新分頁開啟 {name} 的推斷位址",
+    "ariaOpenNamed": "在新分頁開啟 {name}",
     "attempts": "attempts",
     "available": "available",
     "byLanguage": "By Language",
@@ -2195,6 +2197,7 @@
     "generationProvider": "provider",
     "generationTarget": "target",
     "generationTemplate": "template",
+    "internalService": "內部服務 — 無對外入口",
     "kicker": "Runtime Visibility",
     "lastUpdated": "Updated {date}",
     "link": {
@@ -2215,6 +2218,7 @@
         "label": "Prometheus"
       }
     },
+    "linkUnavailable": "連結不可用 — 回報的 URL 不是合法的 http(s) 位址",
     "loadError": "Failed to load observability snapshot.",
     "metric": {
       "generation_failed_1h": "Failed generation runs (1h)",
@@ -2237,8 +2241,10 @@
     "noStalled": "No jobs currently look stalled.",
     "noteBody": "This page combines live health checks, database-backed analysis and generation visibility, Prometheus-derived metrics, and direct operator links. Deeper tracing and alerting can be layered on later without changing the current operator flow.",
     "noteTitle": "Coverage note",
+    "openInferred": "開啟推斷位址",
     "openService": "Open service",
     "progress": "progress",
+    "promqlQuery": "PromQL 查詢",
     "quickLinks": "Operator Entry Points",
     "recentGenerationRuns": "Recent Generation Runs",
     "recentJobs": "Recent Jobs",

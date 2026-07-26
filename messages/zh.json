@@ -2355,6 +2355,8 @@
     "createSuccess": "项目创建成功"
   },
   "observability": {
+    "ariaOpenInferred": "在新标签页打开 {name} 的推断地址",
+    "ariaOpenNamed": "在新标签页打开 {name}",
     "attempts": "尝试次数",
     "available": "可用",
     "byLanguage": "按语言",
@@ -2371,6 +2373,7 @@
     "generationProvider": "提供方",
     "generationTarget": "目标",
     "generationTemplate": "模板",
+    "internalService": "内部服务 — 无对外入口",
     "kicker": "运行态可见性",
     "lastUpdated": "更新时间 {date}",
     "link": {
@@ -2391,6 +2394,7 @@
         "label": "Prometheus"
       }
     },
+    "linkUnavailable": "链接不可用 — 上报的 URL 不是合法的 http(s) 地址",
     "loadError": "加载可观测快照失败。",
     "metric": {
       "generation_failed_1h": "1 小时失败生成运行",
@@ -2413,8 +2417,10 @@
     "noStalled": "当前没有看起来卡住的任务。",
     "noteBody": "该页面聚合了实时健康检查、基于数据库的分析与生成可见性、Prometheus 派生指标和运维跳转入口。后续如果补 tracing 或告警，也不需要打断当前运维流程。",
     "noteTitle": "覆盖说明",
+    "openInferred": "打开推断地址",
     "openService": "打开服务",
     "progress": "进度",
+    "promqlQuery": "PromQL 查询",
     "quickLinks": "运维入口",
     "recentGenerationRuns": "最近生成运行",
     "recentJobs": "最近任务",

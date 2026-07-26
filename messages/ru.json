@@ -2179,6 +2179,8 @@
     "createSuccess": "Проект создан"
   },
   "observability": {
+    "ariaOpenInferred": "Открыть вычисленный адрес {name} в новой вкладке",
+    "ariaOpenNamed": "Открыть {name} в новой вкладке",
     "attempts": "attempts",
     "available": "available",
     "byLanguage": "By Language",
@@ -2195,6 +2197,7 @@
     "generationProvider": "provider",
     "generationTarget": "target",
     "generationTemplate": "template",
+    "internalService": "Внутренний сервис — внешняя точка входа отсутствует",
     "kicker": "Runtime Visibility",
     "lastUpdated": "Updated {date}",
     "link": {
@@ -2215,6 +2218,7 @@
         "label": "Prometheus"
       }
     },
+    "linkUnavailable": "Ссылка недоступна — полученный URL не является допустимым http(s)-адресом",
     "loadError": "Failed to load observability snapshot.",
     "metric": {
       "generation_failed_1h": "Failed generation runs (1h)",
@@ -2237,8 +2241,10 @@
     "noStalled": "No jobs currently look stalled.",
     "noteBody": "This page combines live health checks, database-backed analysis and generation visibility, Prometheus-derived metrics, and direct operator links. Deeper tracing and alerting can be layered on later without changing the current operator flow.",
     "noteTitle": "Coverage note",
+    "openInferred": "Открыть вычисленный адрес",
     "openService": "Open service",
     "progress": "progress",
+    "promqlQuery": "PromQL-запрос",
     "quickLinks": "Operator Entry Points",
     "recentGenerationRuns": "Recent Generation Runs",
     "recentJobs": "Recent Jobs",
