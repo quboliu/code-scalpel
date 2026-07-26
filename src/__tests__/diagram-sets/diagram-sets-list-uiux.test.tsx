@@ -82,11 +82,59 @@ vi.mock('@/components/paradigms', () => ({
     ),
 }))
 
-// 瀑布流本身依赖 ResizeObserver/缩略图抓取，桩掉；列表视图 DiagramListView 保留真实实现以断言 a11y 契约。
-vi.mock('@/modules/diagram-sets/pages/_components/DiagramMasonryGrid', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@/modules/diagram-sets/pages/_components/DiagramMasonryGrid')>()
-    return { ...actual, DiagramMasonry: () => null }
-})
+// 瀑布流依赖 ResizeObserver/缩略图抓取，桩掉。父页压力用例只验证分页状态把完整
+// items 交给列表；列表本体的真实语义与键盘交互由本文件的小数据量用例覆盖。
+// 这样不在全量并发门禁中为状态测试渲染 250 个复杂行而越过 5 秒上限。
+vi.mock('@/modules/diagram-sets/pages/_components/DiagramMasonryGrid', () => ({
+    DiagramMasonry: () => null,
+    DiagramSkeletonMasonry: () => <div data-testid="diagram-skeleton-masonry" />,
+    DiagramListView: ({
+        items,
+        listLabel,
+        onOpen,
+        selectedIds,
+        onToggleSelect,
+    }: {
+        items: DiagramSetRow[]
+        listLabel: string
+        onOpen: (diagram: DiagramSetRow) => void
+        selectedIds?: Set<string>
+        onToggleSelect?: (diagram: DiagramSetRow) => void
+    }) => (
+        <div
+            role="list"
+            aria-label={listLabel}
+            data-item-count={items.length}
+            data-has-diagram-200={items.some((item) => item.name === 'diagram-200') ? 'true' : 'false'}
+        >
+            {items.slice(0, 20).map((diagram) => (
+                <div role="listitem" key={diagram.id}>
+                    {onToggleSelect ? (
+                        <input
+                            type="checkbox"
+                            aria-label={diagram.name}
+                            checked={selectedIds?.has(diagram.id) ?? false}
+                            onChange={() => onToggleSelect(diagram)}
+                        />
+                    ) : null}
+                    <button
+                        type="button"
+                        aria-label={diagram.name}
+                        onClick={() => onOpen(diagram)}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault()
+                                onOpen(diagram)
+                            }
+                        }}
+                    >
+                        {diagram.name}
+                    </button>
+                </div>
+            ))}
+        </div>
+    ),
+}))
 
 function makeDiagram(index: number): DiagramSetRow {
     return {
@@ -187,6 +235,24 @@ describe('/diagram-sets 列表 UIUX（T8-F）', () => {
         expect(screen.getByRole('dialog').textContent).toContain('diagram-1')
     })
 
+    it('真实 DiagramListView 保留 list/listitem 与键盘激活语义', async () => {
+        const actual = await vi.importActual<typeof import('@/modules/diagram-sets/pages/_components/DiagramMasonryGrid')>(
+            '@/modules/diagram-sets/pages/_components/DiagramMasonryGrid',
+        )
+        const onOpen = vi.fn()
+        render(<actual.DiagramListView items={makeDiagrams(3)} listLabel="真实列表" onOpen={onOpen} />)
+
+        expect(screen.getByRole('list', { name: '真实列表' })).toBeTruthy()
+        expect(screen.getAllByRole('listitem')).toHaveLength(3)
+        const first = screen.getByRole('button', { name: /diagram-0/ })
+        first.focus()
+        expect(document.activeElement).toBe(first)
+        fireEvent.keyDown(first, { key: 'Enter' })
+        fireEvent.keyDown(screen.getByRole('button', { name: /diagram-1/ }), { key: ' ' })
+        expect(onOpen).toHaveBeenNthCalledWith(1, makeDiagram(0))
+        expect(onOpen).toHaveBeenNthCalledWith(2, makeDiagram(1))
+    })
+
     it('圈选模式：aria-live 提示横幅、SelectionActionBar、清除与 ESC 退出、提取范式跳转', () => {
         mocks.pages = { 1: makeDiagrams(2) }
         mocks.total = 2
@@ -236,8 +302,9 @@ describe('/diagram-sets 列表 UIUX（T8-F）', () => {
 
         // 累积 250 条：第 201 条（diagram-200）在列表视图中真实可达，且无更多时按钮消失
         fireEvent.click(screen.getByRole('button', { name: 'diagrams.viewList' }))
-        expect(screen.getAllByRole('listitem')).toHaveLength(250)
-        expect(screen.getByText('diagram-200')).toBeTruthy()
+        const list = screen.getByRole('list', { name: 'diagrams.listLabel' })
+        expect(list.getAttribute('data-item-count')).toBe('250')
+        expect(list.getAttribute('data-has-diagram-200')).toBe('true')
         expect(screen.queryByRole('button', { name: 'diagrams.loadMore' })).toBeNull()
         expect(screen.getByText('250')).toBeTruthy()
 
@@ -245,7 +312,8 @@ describe('/diagram-sets 列表 UIUX（T8-F）', () => {
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'x' } })
         expect(mocks.lastFilter?.q).toBe('x')
         expect(mocks.lastFilter?.page).toBe(1)
-        expect(screen.getAllByRole('listitem')).toHaveLength(200)
+        expect(list.getAttribute('data-item-count')).toBe('200')
+        expect(list.getAttribute('data-has-diagram-200')).toBe('false')
         expect(screen.getAllByText('200 / 250').length).toBeGreaterThan(0)
         expect(screen.getByRole('button', { name: 'diagrams.loadMore' })).toBeTruthy()
     })

@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { TaskDataHealthNotice } from '@/components/tasks/task-data-health-notice'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import type { Routine } from '@/lib/api'
@@ -43,6 +44,8 @@ export default function RoutinesPage() {
         error,
         refetch,
         runCellsByRoutine,
+        recentRunsError,
+        retryRecentRuns,
         invalidate,
         setState,
         trigger,
@@ -177,6 +180,19 @@ export default function RoutinesPage() {
                                 {zh ? '清除全部' : 'Clear all'}
                             </button>
                         </div>
+                    )}
+
+                    {recentRunsError && (
+                        <TaskDataHealthNotice variant="unavailable" testId="routine-run-cells-unavailable">
+                            <p className="flex-1">{t('tasks.routines.runCells.unavailable')}</p>
+                            <button
+                                type="button"
+                                onClick={retryRecentRuns}
+                                className="shrink-0 font-semibold underline underline-offset-2 hover:no-underline"
+                            >
+                                {t('observability.refresh')}
+                            </button>
+                        </TaskDataHealthNotice>
                     )}
 
                     {isLoading ? (

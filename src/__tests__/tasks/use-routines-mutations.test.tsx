@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from 'react'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Routine } from '@/lib/api'
@@ -151,5 +151,35 @@ describe('useRoutines mutation feedback', () => {
         expect(mocks.toastError).toHaveBeenNthCalledWith(2, 'tasks.routines.triggerFailed')
         expect(mocks.toastError).toHaveBeenNthCalledWith(3, 'tasks.routines.deleteFailed')
         expect(mocks.toastError).toHaveBeenNthCalledWith(4, 'tasks.routines.forkFailed')
+    })
+
+    it('groups the single recent-runs query by routine without per-routine fetches', async () => {
+        mocks.recentRuns.mockResolvedValue({
+            runs: [
+                { id: 'run-1', routine_id: 'routine-a', status: 'success', duration_ms: 2000, created_at: '2026-07-20T00:00:00Z' },
+                { id: 'run-2', routine_id: 'routine-a', status: 'timeout', duration_ms: null, created_at: '2026-07-20T00:05:00Z' },
+                { id: 'run-3', routine_id: 'routine-b', status: 'running', duration_ms: null, created_at: '2026-07-20T00:06:00Z' },
+            ],
+        })
+        const { result } = renderUseRoutines()
+
+        await waitFor(() => expect(result.current.runCellsByRoutine.size).toBe(2))
+
+        expect(mocks.recentRuns).toHaveBeenCalledTimes(1)
+        expect(mocks.recentRuns).toHaveBeenCalledWith(50)
+        expect(result.current.runCellsByRoutine.get('routine-a')?.map((cell) => cell.status)).toEqual(['success', 'failed'])
+        expect(result.current.runCellsByRoutine.get('routine-b')?.map((cell) => cell.status)).toEqual(['running'])
+    })
+
+    it('exposes recent-runs failure and refetches on demand', async () => {
+        mocks.recentRuns.mockRejectedValueOnce(new Error('recent runs down'))
+        const { result } = renderUseRoutines()
+
+        await waitFor(() => expect(result.current.recentRunsError).toBe(true))
+
+        mocks.recentRuns.mockResolvedValue({ runs: [] })
+        act(() => result.current.retryRecentRuns())
+        await waitFor(() => expect(result.current.recentRunsError).toBe(false))
+        expect(mocks.recentRuns).toHaveBeenCalledTimes(2)
     })
 })
