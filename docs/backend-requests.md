@@ -79,3 +79,20 @@ TODO-004 前端已新增 `e2e/commercial-smoke.spec.ts`，其中 Market fork/ref
 - 只能返回当前 JWT 用户有权读取的会话；无权访问与不存在均不得泄露其它用户元数据。
 - 返回的状态、时长、token 口径须与 `GET /observability/agent` 的 recent sessions 一致，避免详情页与监控页互相矛盾。
 - 前端接入 v2 时：保留最近列表内的即时定位；未命中时才请求该端点，成功后以单条详情呈现，404/无权时继续使用当前诚实提示，不把失败伪装成空会话。
+
+## B2 · Observability 服务 canonical URL（202607192147 T9-G 登记）
+
+`GET /observability` 当前服务与快捷链接仅给出 `port` / `path`。前端 v1 因而只能用当前浏览器 host 拼接地址，并且已经明确标注为「推断地址」；它不应被当成真实、可跨环境使用的服务入口。
+
+请在以下两类返回项补充可选的 canonical URL：
+
+- `services[]`：`url?: string`
+- `links[]`：`url?: string`
+
+语义要求：
+
+- 值必须是后端配置并确认可访问的绝对 `http://` 或 `https://` URL，可包含端口、路径、查询参数；不应返回内部主机名、相对路径、`javascript:` / `data:` 等非 HTTP(S) 值。
+- 有合法 `url` 时它优先于现有 `port` / `path`；前端将直接使用该 canonical URL。
+- 不提供字段表示「尚无 canonical URL」，前端才保留 host+port 的推断 fallback，并清楚标示其推断性质。
+- 若后端显式下发空字符串或非法 URL，前端会显示「链接不可用」且**不会**静默回退到端口拼接；这样配置错误可被观察到而不会伪装成可用入口。
+- 不传该字段时现有响应与前端 v1 行为保持兼容。
