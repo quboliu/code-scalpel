@@ -101,6 +101,7 @@
       "completionTokens": "Completion Tokens",
       "errorCount": "Errors",
       "errorRate": "Error Rate",
+      "errorRateThresholdNote": "エラー率が 5% を超えるツールは赤色で表示されます。",
       "evalScore": "Quality Score",
       "noSessions": "No agent sessions visible yet.",
       "noToolStats": "No tool call data yet.",
@@ -112,6 +113,8 @@
       "relayFrom": "Relayed from",
       "relaySequence": "Relay #",
       "relayTo": "Relayed to",
+      "sessionLocated": "セッション {id} を特定し、リスト内でハイライトしました。",
+      "sessionNotInRecent": "セッション {id} は最近のセッション一覧にありません。直近の範囲外の可能性があります。",
       "sessionsTotal": "Total Sessions",
       "stepType": {
         "act": "Tool Call",
@@ -3279,6 +3282,14 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "「{name}」を削除",
+        "enable": "「{name}」を有効化",
+        "fork": "ルーチン「{name}」を Fork",
+        "pause": "「{name}」を一時停止",
+        "trigger": "「{name}」を今すぐ実行"
+      },
+      "actionsFor": "ルーチン「{name}」の操作",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "ルーチンを削除しますか？",
       "deleteFailed": "ルーチンを削除できませんでした。もう一度お試しください。",
@@ -3372,6 +3383,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} 件失敗",
+        "ariaOther": "{count} 件その他",
+        "ariaPending": "{count} 件待機中",
+        "ariaRunning": "{count} 件実行中",
+        "ariaSuccess": "{count} 件成功",
+        "ariaTotal": "直近 {total} 回の実行",
+        "scope": "全体の直近 50 件の実行（このルーチンを含まない場合があります）",
+        "unavailable": "実行セルは一時的に利用できません。"
+      },
       "stateUpdateFailed": "ルーチンの状態を更新できませんでした。もう一度お試しください。",
       "triggerFailed": "ルーチンを実行できませんでした。もう一度お試しください。",
       "triggerSuccess": "ルーチンを実行しました。",

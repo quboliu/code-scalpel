@@ -65,3 +65,17 @@ TODO-004 前端已新增 `e2e/commercial-smoke.spec.ts`，其中 Market fork/ref
 - 若可行，列表项内联 `link_count` 与 `current_version_no`（或等效聚合字段），消除每卡两次追加请求的 N+1。
 
 后端落地后，前端切换方式：货架页 queryFn 改为 `api.paradigms.list({ target_kind, origin, q, page, page_size })`（API client 同步补可选参数），删除客户端搜索防抖过滤与逐卡元数据水合，搜索/排序/分页 UI 保持不变。
+
+## B7 · Agent 会话按 ID 查询（202607192147 T9-C 登记）
+
+`/tasks/agent?session=<id>` 的前端 v1 只会在已加载的 `recent` 列表中定位并高亮会话；若该会话不在最近窗口，页面会明确提示而不会伪造数据。这不支持可分享的稳定深链或历史会话直接打开。
+
+请后端新增按 ID 查询 Agent 会话的端点，例如：
+
+- `GET /agent/sessions/{id}`：返回与 observability `recent` 条目至少同等的会话字段（id、项目、类型/策略、状态、步数、时长、工具调用、token、创建时间），并明确当前用户的鉴权与不存在时的 404 语义。
+
+语义要求：
+
+- 只能返回当前 JWT 用户有权读取的会话；无权访问与不存在均不得泄露其它用户元数据。
+- 返回的状态、时长、token 口径须与 `GET /observability/agent` 的 recent sessions 一致，避免详情页与监控页互相矛盾。
+- 前端接入 v2 时：保留最近列表内的即时定位；未命中时才请求该端点，成功后以单条详情呈现，404/无权时继续使用当前诚实提示，不把失败伪装成空会话。

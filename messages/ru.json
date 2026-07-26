@@ -101,6 +101,7 @@
       "completionTokens": "Completion Tokens",
       "errorCount": "Errors",
       "errorRate": "Error Rate",
+      "errorRateThresholdNote": "Инструменты с долей ошибок выше 5% выделены красным.",
       "evalScore": "Quality Score",
       "noSessions": "No agent sessions visible yet.",
       "noToolStats": "No tool call data yet.",
@@ -112,6 +113,8 @@
       "relayFrom": "Relayed from",
       "relaySequence": "Relay #",
       "relayTo": "Relayed to",
+      "sessionLocated": "Сессия {id} найдена и выделена в списке.",
+      "sessionNotInRecent": "Сессии {id} нет в списке недавних сессий; возможно, она вышла за пределы недавнего окна.",
       "sessionsTotal": "Total Sessions",
       "stepType": {
         "act": "Tool Call",
@@ -3279,6 +3282,14 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "Удалить «{name}»",
+        "enable": "Включить «{name}»",
+        "fork": "Форкнуть процедуру «{name}»",
+        "pause": "Приостановить «{name}»",
+        "trigger": "Запустить «{name}» сейчас"
+      },
+      "actionsFor": "Действия для процедуры «{name}»",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "Удалить процедуру?",
       "deleteFailed": "Не удалось удалить процедуру. Повторите попытку.",
@@ -3372,6 +3383,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} неудачно",
+        "ariaOther": "{count} прочее",
+        "ariaPending": "{count} в ожидании",
+        "ariaRunning": "{count} выполняется",
+        "ariaSuccess": "{count} успешно",
+        "ariaTotal": "Последние {total} запусков",
+        "scope": "Последние 50 запусков глобально (эта процедура может не входить)",
+        "unavailable": "Ячейки запусков временно недоступны."
+      },
       "stateUpdateFailed": "Не удалось обновить состояние процедуры. Повторите попытку.",
       "triggerFailed": "Не удалось запустить процедуру. Повторите попытку.",
       "triggerSuccess": "Процедура запущена.",

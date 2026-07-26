@@ -101,6 +101,7 @@
       "completionTokens": "Completion Tokens",
       "errorCount": "Errors",
       "errorRate": "Error Rate",
+      "errorRateThresholdNote": "Tools with an error rate above 5% are highlighted in red.",
       "evalScore": "Quality Score",
       "noSessions": "No agent sessions visible yet.",
       "noToolStats": "No tool call data yet.",
@@ -112,6 +113,8 @@
       "relayFrom": "Relayed from",
       "relaySequence": "Relay #",
       "relayTo": "Relayed to",
+      "sessionLocated": "Located session {id}; it is highlighted in the list.",
+      "sessionNotInRecent": "Session {id} is not in the recent sessions list; it may be outside the recent window.",
       "sessionsTotal": "Total Sessions",
       "stepType": {
         "act": "Tool Call",
@@ -3455,6 +3458,14 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "Delete {name}",
+        "enable": "Enable {name}",
+        "fork": "Fork routine {name}",
+        "pause": "Pause {name}",
+        "trigger": "Trigger {name} now"
+      },
+      "actionsFor": "Actions for routine {name}",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "Delete routine?",
       "deleteFailed": "Failed to delete routine. Please try again.",
@@ -3548,6 +3559,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} failed",
+        "ariaOther": "{count} other",
+        "ariaPending": "{count} pending",
+        "ariaRunning": "{count} running",
+        "ariaSuccess": "{count} succeeded",
+        "ariaTotal": "Last {total} runs",
+        "scope": "Latest 50 runs globally (may not include this routine)",
+        "unavailable": "Run cells are temporarily unavailable."
+      },
       "stateUpdateFailed": "Failed to update routine state. Please try again.",
       "triggerFailed": "Failed to trigger routine. Please try again.",
       "triggerSuccess": "Routine triggered.",
