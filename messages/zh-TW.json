@@ -3284,9 +3284,13 @@
       "deleteFailed": "刪除例程失敗，請稍後再試。",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
+        "actions": "例程操作",
         "back": "Back to routines",
+        "collapse": "收合",
+        "expand": "展開",
         "failures": "Consecutive failures",
         "history": "Run History",
+        "historyWindow": "僅顯示最近 50 次執行",
         "kind": "Kernel",
         "lastRun": "Last run",
         "loadError": "Failed to load routine.",
@@ -3295,6 +3299,7 @@
         "noRunsDesc": "Runs will appear here after the routine is triggered.",
         "origin": "Origin",
         "prompt": "Instruction",
+        "runLabel": "執行 {id}",
         "runsLoadError": "Failed to load run history.",
         "schedule": "Schedule",
         "state": "State",
@@ -3303,7 +3308,8 @@
         "title": "Routine Detail",
         "triggerManual": "Manual",
         "triggerScheduled": "Scheduled",
-        "viewTrace": "View trace"
+        "viewTrace": "View trace",
+        "viewTraceForRun": "查看執行 {id} 的軌跡"
       },
       "emptyDesc": "Create one manually, or ask Cody to schedule recurring work for you.",
       "emptyFilteredDesc": "Try another search term or filter.",
