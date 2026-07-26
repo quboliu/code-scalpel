@@ -274,6 +274,17 @@
         "diagram": "다이어그램 세트 목록에서 다이어그램을 선택해 첫 번째 다이어그램 패러다임을 추출하세요.",
         "document": "문서 라이브러리에서 문서를 선택해 첫 번째 문서 패러다임을 추출하세요."
       }
+    },
+    "detail": {
+      "freezeConfirmTitle": "현재 버전을 동결할까요?",
+      "freezeConfirmDescription": "현재 본문으로 동결 버전 v{version}을 만듭니다. 현재 내용은 이후에도 계속 편집할 수 있습니다.",
+      "freezeConfirmLabel": "동결 확인",
+      "confirmCancel": "취소",
+      "viewingVersionBanner": "동결 본문 v{version}을 보고 있습니다(현재는 v{current}). 읽기 전용 스냅숏입니다.",
+      "backToCurrentVersion": "현재로 돌아가기",
+      "unsavedTitle": "저장하지 않은 변경 사항을 버릴까요?",
+      "unsavedDescription": "편집 내용이 아직 저장되지 않았습니다. 나가면 변경 사항이 사라집니다.",
+      "unsavedConfirm": "변경 사항 버리기"
     }
   },
   "cards": {

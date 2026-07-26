@@ -274,6 +274,17 @@
         "diagram": "ダイアグラムセット一覧で図を選択し、最初の図パラダイムを抽出しましょう。",
         "document": "ドキュメントライブラリでドキュメントを選択し、最初のライティングパラダイムを抽出しましょう。"
       }
+    },
+    "detail": {
+      "freezeConfirmTitle": "現在のバージョンを凍結しますか？",
+      "freezeConfirmDescription": "現在の本文から凍結バージョン v{version} を作成します。現在の内容はその後も編集できます。",
+      "freezeConfirmLabel": "凍結する",
+      "confirmCancel": "キャンセル",
+      "viewingVersionBanner": "凍結本文 v{version} を表示しています（現在は v{current}）。これは読み取り専用のスナップショットです。",
+      "backToCurrentVersion": "現在に戻る",
+      "unsavedTitle": "未保存の変更を破棄しますか？",
+      "unsavedDescription": "編集内容はまだ保存されていません。離れると変更は失われます。",
+      "unsavedConfirm": "変更を破棄"
     }
   },
   "cards": {
