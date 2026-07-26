@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
 import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -57,6 +57,11 @@ vi.mock('next/navigation', () => ({
     useSearchParams: () => new URLSearchParams(),
 }))
 
+// 这条契约必须覆盖真实的 StudioShell + CodeMirror 输入链路；但把模块动态 import 放在
+// 每个 it 内，会把首次编译/初始化计入 5 秒用例预算。Vitest 会在静态 import 前提升
+// 上面的 vi.mock，因此 mock 边界保持不变，而冷启动只发生一次、也不再伪装成产品回归。
+import StudioShell from '@/components/studio/StudioShell'
+
 /** 拿到真实的 CodeMirror 视图并改写文档——这才是用户「敲键盘」的等价物。 */
 function typeIntoEditor(text: string) {
     const host = document.querySelector('.cm-content')
@@ -81,10 +86,29 @@ function renderShell(Shell: React.ComponentType) {
     )
 }
 
-describe('StudioShell —— 内容加载失败时绝不覆盖真实文件（D6）', () => {
-    it('getContent 失败后，用户输入不得触发任何 saveContent', async () => {
-        const { default: StudioShell } = await import('@/components/studio/StudioShell')
+/**
+ * autosave 是产品契约的一部分，但测试不能靠真实时间等待它发生。
+ *
+ * 原用例硬等 1200ms（超过 800ms autosave 窗口），再叠加 StudioShell 的动态加载与
+ * CodeMirror 初始化；在并发 Vitest worker 被调度时会随机越过默认 5 秒限时。这里在
+ * 用户输入前接管时钟，精确跨过生产的 800ms 窗口：既不缩短、不跳过 autosave 路径，
+ * 也不会把 CI 的机器负载变成测试结果的一部分。
+ */
+async function advanceAutosaveWindow() {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(800)
+    })
+}
 
+describe('StudioShell —— 内容加载失败时绝不覆盖真实文件（D6）', () => {
+    afterEach(() => {
+        // Fake timers 是每个用例的局部测试装置；还原并卸载，避免影响同 worker 的其它 Studio 用例。
+        cleanup()
+        vi.clearAllTimers()
+        vi.useRealTimers()
+    })
+
+    it('getContent 失败后，用户输入不得触发任何 saveContent', async () => {
         // 模拟网络抖动：内容加载失败。
         getContent.mockRejectedValue(new Error('network hiccup'))
         saveContent.mockClear()
@@ -103,10 +127,10 @@ describe('StudioShell —— 内容加载失败时绝不覆盖真实文件（D6�
         // 现在用户开始输入（他以为这是个空文件）。
         // 必须驱动**真实的 CodeMirror 文档**：DOM 里那个 textarea 是 CM 的隐藏 IME 输入框，
         // 对它 fireEvent.change 打不到编辑器文档上，测试会**假绿**（我已实测踩过这个坑）。
+        // 先接管时钟再输入，确保若实现退化，真实的 800ms autosave 回调会被完整执行。
+        vi.useFakeTimers()
         typeIntoEditor('用户以为这是空文件，开始打字')
-
-        // 等过 autosave 的 800ms 窗口。
-        await new Promise((r) => setTimeout(r, 1200))
+        await advanceAutosaveWindow()
 
         // —— 核心断言：**一次 saveContent 都不许发生**。
         // 修复前，这里会发生一次把空内容写上去的 PATCH，真实文件当场被销毁。
@@ -114,8 +138,6 @@ describe('StudioShell —— 内容加载失败时绝不覆盖真实文件（D6�
     })
 
     it('加载成功时，正常的自动保存必须照旧工作（零功能损失）', async () => {
-        const { default: StudioShell } = await import('@/components/studio/StudioShell')
-
         getContent.mockResolvedValue('# 真实内容')
         saveContent.mockClear()
 
@@ -131,7 +153,9 @@ describe('StudioShell —— 内容加载失败时绝不覆盖真实文件（D6�
         // 加载成功后不该有错误态。
         expect(screen.queryByText(/加载失败|Failed to load/)).toBeNull()
 
+        vi.useFakeTimers()
         typeIntoEditor('# 真实内容\n追加一行')
-        await waitFor(() => expect(saveContent).toHaveBeenCalled(), { timeout: 2500 })
+        await advanceAutosaveWindow()
+        expect(saveContent).toHaveBeenCalledOnce()
     })
 })
