@@ -430,7 +430,16 @@
       "editFormLabel": "编辑范式四字段",
       "updateSuccess": "范式已更新",
       "freezeSuccess": "当前正文已冻结为新版本",
-      "freezeError": "冻结版本失败"
+      "freezeError": "冻结版本失败",
+      "freezeConfirmTitle": "冻结当前版本？",
+      "freezeConfirmDescription": "将以当前正文创建冻结版本 v{version}，当前内容之后仍可继续编辑。",
+      "freezeConfirmLabel": "确认冻结",
+      "confirmCancel": "取消",
+      "viewingVersionBanner": "正在查看 v{version} 冻结正文（当前为 v{current}），此处内容为只读快照。",
+      "backToCurrentVersion": "回到当前",
+      "unsavedTitle": "放弃未保存的修改？",
+      "unsavedDescription": "当前编辑尚未保存，离开将丢失这些修改。",
+      "unsavedConfirm": "放弃修改"
     }
   },
   "cards": {

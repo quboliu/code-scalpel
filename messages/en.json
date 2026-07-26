@@ -430,7 +430,16 @@
       "editFormLabel": "Edit the four paradigm fields",
       "updateSuccess": "Paradigm updated",
       "freezeSuccess": "Current body frozen as a new version",
-      "freezeError": "Failed to freeze version"
+      "freezeError": "Failed to freeze version",
+      "freezeConfirmTitle": "Freeze the current version?",
+      "freezeConfirmDescription": "This creates frozen version v{version} from the current body. You can keep editing the current content afterwards.",
+      "freezeConfirmLabel": "Freeze",
+      "confirmCancel": "Cancel",
+      "viewingVersionBanner": "Viewing frozen body v{version} (current is v{current}). This is a read-only snapshot.",
+      "backToCurrentVersion": "Back to current",
+      "unsavedTitle": "Discard unsaved changes?",
+      "unsavedDescription": "Your edits have not been saved. Leaving will discard them.",
+      "unsavedConfirm": "Discard changes"
     }
   },
   "cards": {

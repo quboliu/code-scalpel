@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({
     useParams: () => ({ id: 'paradigm-1' }),
+    useRouter: () => ({ push: vi.fn() }),
 }))
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
