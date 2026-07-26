@@ -3295,9 +3295,13 @@
       "deleteFailed": "Не удалось удалить процедуру. Повторите попытку.",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
+        "actions": "Действия с рутиной",
         "back": "Back to routines",
+        "collapse": "Свернуть",
+        "expand": "Развернуть",
         "failures": "Consecutive failures",
         "history": "Run History",
+        "historyWindow": "Показано не более 50 последних запусков",
         "kind": "Kernel",
         "lastRun": "Last run",
         "loadError": "Failed to load routine.",
@@ -3306,6 +3310,7 @@
         "noRunsDesc": "Runs will appear here after the routine is triggered.",
         "origin": "Origin",
         "prompt": "Instruction",
+        "runLabel": "Запуск {id}",
         "runsLoadError": "Failed to load run history.",
         "schedule": "Schedule",
         "state": "State",
@@ -3314,7 +3319,8 @@
         "title": "Routine Detail",
         "triggerManual": "Manual",
         "triggerScheduled": "Scheduled",
-        "viewTrace": "View trace"
+        "viewTrace": "View trace",
+        "viewTraceForRun": "Открыть трассировку запуска {id}"
       },
       "emptyDesc": "Create one manually, or ask Cody to schedule recurring work for you.",
       "emptyFilteredDesc": "Try another search term or filter.",

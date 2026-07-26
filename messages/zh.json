@@ -3471,9 +3471,13 @@
       "deleteFailed": "删除例程失败，请稍后再试。",
       "deleteConfirm": "删除例程《{name}》？不可恢复。",
       "detail": {
+        "actions": "例程操作",
         "back": "返回例程列表",
+        "collapse": "收起",
+        "expand": "展开",
         "failures": "连续失败",
         "history": "运行历史",
+        "historyWindow": "仅显示最近 50 次运行",
         "kind": "内核",
         "lastRun": "上次运行",
         "loadError": "加载例程失败。",
@@ -3482,6 +3486,7 @@
         "noRunsDesc": "例程触发后，运行记录会显示在这里。",
         "origin": "来源",
         "prompt": "指令",
+        "runLabel": "运行 {id}",
         "runsLoadError": "加载运行历史失败。",
         "schedule": "调度",
         "state": "状态",
@@ -3490,7 +3495,8 @@
         "title": "例程详情",
         "triggerManual": "手动",
         "triggerScheduled": "定时",
-        "viewTrace": "查看轨迹"
+        "viewTrace": "查看轨迹",
+        "viewTraceForRun": "查看运行 {id} 的轨迹"
       },
       "emptyDesc": "可以手动新建，或让 Cody 帮你安排周期性工作。",
       "emptyFilteredDesc": "试试调整搜索关键词或筛选条件。",

@@ -3295,9 +3295,13 @@
       "deleteFailed": "ルーチンを削除できませんでした。もう一度お試しください。",
       "deleteConfirm": "Delete routine \"{name}\"? This cannot be undone.",
       "detail": {
+        "actions": "ルーチン操作",
         "back": "Back to routines",
+        "collapse": "折りたたむ",
+        "expand": "展開",
         "failures": "Consecutive failures",
         "history": "Run History",
+        "historyWindow": "直近 50 件の実行のみを表示",
         "kind": "Kernel",
         "lastRun": "Last run",
         "loadError": "Failed to load routine.",
@@ -3306,6 +3310,7 @@
         "noRunsDesc": "Runs will appear here after the routine is triggered.",
         "origin": "Origin",
         "prompt": "Instruction",
+        "runLabel": "実行 {id}",
         "runsLoadError": "Failed to load run history.",
         "schedule": "Schedule",
         "state": "State",
@@ -3314,7 +3319,8 @@
         "title": "Routine Detail",
         "triggerManual": "Manual",
         "triggerScheduled": "Scheduled",
-        "viewTrace": "View trace"
+        "viewTrace": "View trace",
+        "viewTraceForRun": "実行 {id} のトレースを表示"
       },
       "emptyDesc": "Create one manually, or ask Cody to schedule recurring work for you.",
       "emptyFilteredDesc": "Try another search term or filter.",

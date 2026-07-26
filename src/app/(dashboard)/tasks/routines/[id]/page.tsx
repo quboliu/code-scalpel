@@ -2,13 +2,12 @@
 
 // 单条例程详情 —— schedule + 下次触发 + 连续成败 + 历次 Run 历史（task 202606100327）。
 
-import { use } from 'react'
+import { use, useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, Bot, Clock3, History, Pause, Play, RefreshCw, Repeat, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Bot, Clock3, History, Pause, Play, RefreshCw, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type RoutineKind, type RoutineOrigin, type RoutineRun, type RoutineState } from '@/lib/api'
-import { AssetCard } from '@/components/hf/AssetCard'
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
@@ -18,6 +17,10 @@ import { Button } from '@/components/ui/button'
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { statusTone, normalizeStatus } from '@/lib/tasks/types'
+import { formatDurationMs } from '@/components/viz/theme'
+
+// 超过该字符数的元数据值提供展开/收起控件；短值不出控件（P40 #3）。
+const LONG_VALUE_THRESHOLD = 40
 
 function fmt(s: string | undefined, locale: Locale): string {
     if (!s) return '—'
@@ -101,7 +104,7 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
                 description={routine?.description || t('tasks.routines.detail.subtitle')}
                 action={
                     routine && nextState ? (
-                        <div className="flex items-center gap-2">
+                        <div role="group" aria-label={t('tasks.routines.detail.actions')} className="flex items-center gap-2">
                             <Button
                                 type="button"
                                 size="sm"
@@ -161,14 +164,14 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
                         </TaskDataHealthNotice>
                     ) : null}
                     <AssetGrid className="sm:grid-cols-2 xl:grid-cols-4">
-                        <InfoCard label={t('tasks.routines.detail.state')} value={routineStateLabel(routine.state, t)} tone={stateTone(routine.state)} zh={zh} />
-                        <InfoCard label={t('tasks.routines.detail.kind')} value={routineKindDetail(routine.kind, routine.handler_key, t)} zh={zh} />
-                        <InfoCard label={t('tasks.routines.detail.schedule')} value={`${routine.schedule_kind}:${routine.schedule_expr}`} zh={zh} />
-                        <InfoCard label={t('tasks.routines.detail.timezone')} value={routine.timezone} zh={zh} />
-                        <InfoCard label={t('tasks.routines.detail.nextRun')} value={fmt(routine.next_run_at, locale)} zh={zh} />
-                        <InfoCard label={t('tasks.routines.detail.lastRun')} value={fmt(routine.last_run_at, locale)} zh={zh} />
-                        <InfoCard label={t('tasks.routines.detail.failures')} value={String(routine.consecutive_failures)} tone={routine.consecutive_failures > 0 ? 'text-rose-700' : undefined} zh={zh} />
-                        <InfoCard label={t('tasks.routines.detail.origin')} value={routineOriginLabel(routine.origin, t)} zh={zh} />
+                        <InfoCard valueId="routine-detail-state" label={t('tasks.routines.detail.state')} value={routineStateLabel(routine.state, t)} tone={stateTone(routine.state)} />
+                        <InfoCard valueId="routine-detail-kind" label={t('tasks.routines.detail.kind')} value={routineKindDetail(routine.kind, routine.handler_key, t)} />
+                        <InfoCard valueId="routine-detail-schedule" label={t('tasks.routines.detail.schedule')} value={`${routine.schedule_kind}:${routine.schedule_expr}`} />
+                        <InfoCard valueId="routine-detail-timezone" label={t('tasks.routines.detail.timezone')} value={routine.timezone} />
+                        <InfoCard valueId="routine-detail-next-run" label={t('tasks.routines.detail.nextRun')} value={fmt(routine.next_run_at, locale)} />
+                        <InfoCard valueId="routine-detail-last-run" label={t('tasks.routines.detail.lastRun')} value={fmt(routine.last_run_at, locale)} />
+                        <InfoCard valueId="routine-detail-failures" label={t('tasks.routines.detail.failures')} value={String(routine.consecutive_failures)} tone={routine.consecutive_failures > 0 ? 'text-rose-700' : undefined} />
+                        <InfoCard valueId="routine-detail-origin" label={t('tasks.routines.detail.origin')} value={routineOriginLabel(routine.origin, t)} />
                     </AssetGrid>
 
                     {routine.kind === 'agentic' && routine.prompt && (
@@ -179,7 +182,13 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
                                 </span>
                                 <h2 className="text-sm font-semibold text-neutral-900">{t('tasks.routines.detail.prompt')}</h2>
                             </div>
-                            <p className="whitespace-pre-wrap text-sm leading-6 text-neutral-700">{routine.prompt}</p>
+                            <div
+                                tabIndex={0}
+                                aria-label={t('tasks.routines.detail.prompt')}
+                                className="max-h-[320px] overflow-y-auto"
+                            >
+                                <p className="whitespace-pre-wrap text-sm leading-6 text-neutral-700">{routine.prompt}</p>
+                            </div>
                         </section>
                     )}
                 </>
@@ -192,6 +201,7 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
                     </span>
                     <h2 className="text-sm font-semibold text-neutral-900">{t('tasks.routines.detail.history')}</h2>
                     <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] text-neutral-500">{runs.length}</span>
+                    <span className="text-[11px] text-neutral-400">{t('tasks.routines.detail.historyWindow')}</span>
                 </div>
 
                 {runsLoading ? (
@@ -255,24 +265,42 @@ export default function RoutineDetailPage({ params }: { params: Promise<{ id: st
 function InfoCard({
     label,
     value,
+    valueId,
     tone,
-    zh,
 }: {
     label: string
     value: string
+    valueId: string
     tone?: string
-    zh: boolean
 }) {
+    const { t } = useI18n()
+    const [expanded, setExpanded] = useState(false)
+    const isLong = value.length > LONG_VALUE_THRESHOLD
     return (
-        <AssetCard
-            title={<span className={cn('truncate text-[15px] font-semibold text-neutral-950', tone)}>{value}</span>}
-            titleText={value}
-            description={label}
-            typeLabel={zh ? '详情' : 'Detail'}
-            typeIcon={<Repeat className="h-3.5 w-3.5" />}
-            typeIconClassName="border-emerald-100 bg-emerald-50 text-emerald-700"
-            tags={[{ key: 'label', label, variant: 'neutral' }]}
-        />
+        <dl className="rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
+            <div className="space-y-1">
+                <dt className="text-xs font-medium text-neutral-500">{label}</dt>
+                <dd
+                    id={valueId}
+                    className={cn('break-words text-[15px] font-semibold text-neutral-950', tone, isLong && !expanded && 'line-clamp-2')}
+                >
+                    {value}
+                </dd>
+            </div>
+            {isLong && (
+                <div className="mt-1">
+                    <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-controls={valueId}
+                        onClick={() => setExpanded((prev) => !prev)}
+                        className="text-xs font-medium text-neutral-500 hover:text-neutral-950 hover:underline"
+                    >
+                        {expanded ? t('tasks.routines.detail.collapse') : t('tasks.routines.detail.expand')}
+                    </button>
+                </div>
+            )}
+        </dl>
     )
 }
 
@@ -280,7 +308,7 @@ function RunRow({ run, locale }: { run: RoutineRun; locale: Locale }) {
     const { t } = useI18n()
     const ns = normalizeStatus(run.status)
     return (
-        <article className="px-4 py-3">
+        <article aria-label={t('tasks.routines.detail.runLabel', { id: run.id })} className="px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
                 <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold', statusTone(ns))}>
                     {run.status}
@@ -289,11 +317,13 @@ function RunRow({ run, locale }: { run: RoutineRun; locale: Locale }) {
                     {run.trigger === 'manual' ? t('tasks.routines.detail.triggerManual') : t('tasks.routines.detail.triggerScheduled')}
                 </span>
                 <span className="text-xs text-neutral-500">{fmt(run.created_at, locale)}</span>
-                {run.duration_ms > 0 && (
-                    <span className="text-xs text-neutral-500">{(run.duration_ms / 1000).toFixed(1)}s</span>
-                )}
+                <span className="text-xs text-neutral-500">{formatDurationMs(run.duration_ms)}</span>
                 {run.session_id && (
-                    <Link href="/tasks/agent" className="text-xs font-medium text-neutral-700 hover:text-neutral-950 hover:underline">
+                    <Link
+                        href="/tasks/agent"
+                        aria-label={t('tasks.routines.detail.viewTraceForRun', { id: run.id })}
+                        className="text-xs font-medium text-neutral-700 hover:text-neutral-950 hover:underline"
+                    >
                         {t('tasks.routines.detail.viewTrace')}
                     </Link>
                 )}
