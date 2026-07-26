@@ -3279,6 +3279,14 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "{name} 삭제",
+        "enable": "{name} 활성화",
+        "fork": "루틴 {name} 포크",
+        "pause": "{name} 일시 중지",
+        "trigger": "{name} 지금 실행"
+      },
+      "actionsFor": "루틴 {name} 작업",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "루틴을 삭제할까요?",
       "deleteFailed": "루틴을 삭제하지 못했습니다. 다시 시도해 주세요.",
@@ -3366,6 +3374,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count}개 실패",
+        "ariaOther": "{count}개 기타",
+        "ariaPending": "{count}개 대기 중",
+        "ariaRunning": "{count}개 실행 중",
+        "ariaSuccess": "{count}개 성공",
+        "ariaTotal": "최근 {total}회 실행",
+        "scope": "전역 최근 50개 실행(이 루틴이 포함되지 않을 수 있음)",
+        "unavailable": "실행 셀을 일시적으로 사용할 수 없습니다."
+      },
       "stateUpdateFailed": "루틴 상태를 업데이트하지 못했습니다. 다시 시도해 주세요.",
       "triggerFailed": "루틴을 실행하지 못했습니다. 다시 시도해 주세요.",
       "triggerSuccess": "루틴을 실행했습니다.",

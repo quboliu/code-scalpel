@@ -3279,6 +3279,14 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "Удалить «{name}»",
+        "enable": "Включить «{name}»",
+        "fork": "Форкнуть процедуру «{name}»",
+        "pause": "Приостановить «{name}»",
+        "trigger": "Запустить «{name}» сейчас"
+      },
+      "actionsFor": "Действия для процедуры «{name}»",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "Удалить процедуру?",
       "deleteFailed": "Не удалось удалить процедуру. Повторите попытку.",
@@ -3366,6 +3374,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} неудачно",
+        "ariaOther": "{count} прочее",
+        "ariaPending": "{count} в ожидании",
+        "ariaRunning": "{count} выполняется",
+        "ariaSuccess": "{count} успешно",
+        "ariaTotal": "Последние {total} запусков",
+        "scope": "Последние 50 запусков глобально (эта процедура может не входить)",
+        "unavailable": "Ячейки запусков временно недоступны."
+      },
       "stateUpdateFailed": "Не удалось обновить состояние процедуры. Повторите попытку.",
       "triggerFailed": "Не удалось запустить процедуру. Повторите попытку.",
       "triggerSuccess": "Процедура запущена.",

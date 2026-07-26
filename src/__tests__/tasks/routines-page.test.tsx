@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     stateMutate: vi.fn(),
     removeMutate: vi.fn(),
     refetch: vi.fn(),
+    retryRecentRuns: vi.fn(),
 }))
 
 vi.mock('@/app/(dashboard)/tasks/routines/_components/use-routines', () => ({
@@ -39,9 +40,31 @@ vi.mock('@/lib/i18n', () => ({
                 'tasks.routines.deleteDialogTitle': 'Delete routine?',
                 'tasks.routines.new': 'New Routine',
                 'tasks.routines.subtitle': 'Manage routines',
+                'tasks.routines.runCells.scope': 'Latest 50 runs globally (may not include this routine)',
+                'tasks.routines.runCells.unavailable': 'Run cells are temporarily unavailable.',
             }
             if (key === 'tasks.routines.deleteConfirm') {
                 return `Delete routine "${String(values?.name)}"? This cannot be undone.`
+            }
+            if (key === 'tasks.routines.actionsFor') {
+                return `Actions for ${String(values?.name)}`
+            }
+            if (key.startsWith('tasks.routines.actionAria.')) {
+                const action = labels[key.replace('actionAria', 'action')] ?? key
+                return `${action} ${String(values?.name)}`
+            }
+            if (key === 'tasks.routines.runCells.ariaTotal') {
+                return `Last ${String(values?.total)} runs`
+            }
+            if (key.startsWith('tasks.routines.runCells.aria')) {
+                const part: Record<string, string> = {
+                    'tasks.routines.runCells.ariaSuccess': 'succeeded',
+                    'tasks.routines.runCells.ariaFailed': 'failed',
+                    'tasks.routines.runCells.ariaRunning': 'running',
+                    'tasks.routines.runCells.ariaPending': 'pending',
+                    'tasks.routines.runCells.ariaOther': 'other',
+                }
+                return `${String(values?.count)} ${part[key]}`
             }
             return labels[key] ?? key
         },
@@ -131,6 +154,8 @@ function createRoutinesState() {
         error: null,
         refetch: mocks.refetch,
         runCellsByRoutine: new Map(),
+        recentRunsError: false,
+        retryRecentRuns: mocks.retryRecentRuns,
         invalidate: vi.fn(),
         setState: {
             mutate: mocks.stateMutate,
@@ -183,14 +208,69 @@ describe('/tasks/routines action feedback', () => {
         const alpha = rowFor('Routine Alpha')
         const beta = rowFor('Routine Beta')
 
-        expect((alpha.getByRole('button', { name: 'Fork' }) as HTMLButtonElement).disabled).toBe(true)
-        expect((beta.getByRole('button', { name: 'Fork' }) as HTMLButtonElement).disabled).toBe(false)
-        expect((alpha.getByRole('button', { name: 'Trigger now' }) as HTMLButtonElement).disabled).toBe(false)
-        expect((beta.getByRole('button', { name: 'Trigger now' }) as HTMLButtonElement).disabled).toBe(true)
-        expect((alpha.getByRole('button', { name: 'Pause' }) as HTMLButtonElement).disabled).toBe(true)
-        expect((beta.getByRole('button', { name: 'Pause' }) as HTMLButtonElement).disabled).toBe(false)
-        expect((alpha.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(false)
-        expect((beta.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(true)
+        expect((alpha.getByRole('button', { name: 'Fork Routine Alpha' }) as HTMLButtonElement).disabled).toBe(true)
+        expect((beta.getByRole('button', { name: 'Fork Routine Beta' }) as HTMLButtonElement).disabled).toBe(false)
+        expect((alpha.getByRole('button', { name: 'Trigger now Routine Alpha' }) as HTMLButtonElement).disabled).toBe(false)
+        expect((beta.getByRole('button', { name: 'Trigger now Routine Beta' }) as HTMLButtonElement).disabled).toBe(true)
+        expect((alpha.getByRole('button', { name: 'Pause Routine Alpha' }) as HTMLButtonElement).disabled).toBe(true)
+        expect((beta.getByRole('button', { name: 'Pause Routine Beta' }) as HTMLButtonElement).disabled).toBe(false)
+        expect((alpha.getByRole('button', { name: 'Delete Routine Alpha' }) as HTMLButtonElement).disabled).toBe(false)
+        expect((beta.getByRole('button', { name: 'Delete Routine Beta' }) as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it('names the action group and each action button after its routine', () => {
+        const state = createRoutinesState()
+        state.setState.isPending = false
+        state.trigger.isPending = false
+        state.remove.isPending = false
+        state.fork.isPending = false
+        mocks.useRoutines.mockReturnValue(state)
+        render(<RoutinesPage />)
+
+        const group = screen.getByRole('group', { name: 'Actions for Routine Alpha' })
+        expect(within(group).getByRole('button', { name: 'Fork Routine Alpha' })).not.toBeNull()
+        expect(within(group).getByRole('button', { name: 'Trigger now Routine Alpha' })).not.toBeNull()
+        expect(within(group).getByRole('button', { name: 'Pause Routine Alpha' })).not.toBeNull()
+        expect(within(group).getByRole('button', { name: 'Delete Routine Alpha' })).not.toBeNull()
+    })
+
+    it('announces the run-cell distribution and the global-50 scope on the strip', () => {
+        const state = createRoutinesState()
+        state.runCellsByRoutine = new Map([
+            [
+                routineA.id,
+                [
+                    { key: 'run-1', status: 'success' },
+                    { key: 'run-2', status: 'success' },
+                    { key: 'run-3', status: 'failed' },
+                ],
+            ],
+        ])
+        mocks.useRoutines.mockReturnValue(state)
+        render(<RoutinesPage />)
+
+        const strip = rowFor('Routine Alpha').getByRole('img', { name: 'Last 3 runs: 2 succeeded, 1 failed' })
+        expect(strip.getAttribute('title')).toBe('Latest 50 runs globally (may not include this routine)')
+    })
+
+    it('shows a page-level strip with retry when the recent-runs query fails', () => {
+        const state = createRoutinesState()
+        state.recentRunsError = true
+        mocks.useRoutines.mockReturnValue(state)
+        render(<RoutinesPage />)
+
+        const notice = screen.getByTestId('routine-run-cells-unavailable')
+        expect(notice.textContent).toContain('Run cells are temporarily unavailable.')
+
+        fireEvent.click(within(notice).getByRole('button', { name: 'Refresh' }))
+        expect(mocks.retryRecentRuns).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the list intact without the strip while recent runs load fine', () => {
+        mocks.useRoutines.mockReturnValue(createRoutinesState())
+        render(<RoutinesPage />)
+
+        expect(screen.queryByTestId('routine-run-cells-unavailable')).toBeNull()
     })
 
     it('uses the shared confirmation, cancels without a request, and closes only after delete success', () => {
@@ -199,7 +279,7 @@ describe('/tasks/routines action feedback', () => {
         const nativeConfirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
         const view = render(<RoutinesPage />)
 
-        fireEvent.click(rowFor('Routine Alpha').getByRole('button', { name: 'Delete' }))
+        fireEvent.click(rowFor('Routine Alpha').getByRole('button', { name: 'Delete Routine Alpha' }))
 
         expect(nativeConfirm).not.toHaveBeenCalled()
         let dialog = screen.getByRole('dialog', { name: 'Delete routine?' })
@@ -219,7 +299,7 @@ describe('/tasks/routines action feedback', () => {
         expect(mocks.removeMutate).not.toHaveBeenCalled()
         expect(screen.queryByRole('dialog')).toBeNull()
 
-        fireEvent.click(rowFor('Routine Alpha').getByRole('button', { name: 'Delete' }))
+        fireEvent.click(rowFor('Routine Alpha').getByRole('button', { name: 'Delete Routine Alpha' }))
         dialog = screen.getByRole('dialog', { name: 'Delete routine?' })
         fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 

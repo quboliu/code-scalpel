@@ -3279,6 +3279,14 @@
         "pause": "Pause",
         "trigger": "Trigger now"
       },
+      "actionAria": {
+        "delete": "「{name}」を削除",
+        "enable": "「{name}」を有効化",
+        "fork": "ルーチン「{name}」を Fork",
+        "pause": "「{name}」を一時停止",
+        "trigger": "「{name}」を今すぐ実行"
+      },
+      "actionsFor": "ルーチン「{name}」の操作",
       "createFailed": "Failed to create routine",
       "deleteDialogTitle": "ルーチンを削除しますか？",
       "deleteFailed": "ルーチンを削除できませんでした。もう一度お試しください。",
@@ -3366,6 +3374,16 @@
       },
       "removeFilter": "Remove filter",
       "removeSearch": "Remove search",
+      "runCells": {
+        "ariaFailed": "{count} 件失敗",
+        "ariaOther": "{count} 件その他",
+        "ariaPending": "{count} 件待機中",
+        "ariaRunning": "{count} 件実行中",
+        "ariaSuccess": "{count} 件成功",
+        "ariaTotal": "直近 {total} 回の実行",
+        "scope": "全体の直近 50 件の実行（このルーチンを含まない場合があります）",
+        "unavailable": "実行セルは一時的に利用できません。"
+      },
       "stateUpdateFailed": "ルーチンの状態を更新できませんでした。もう一度お試しください。",
       "triggerFailed": "ルーチンを実行できませんでした。もう一度お試しください。",
       "triggerSuccess": "ルーチンを実行しました。",
