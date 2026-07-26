@@ -12,6 +12,7 @@ import {
     Globe,
     Globe2,
     LayoutDashboard,
+    Loader2,
     Lock,
     Library,
     MessageSquare,
@@ -24,7 +25,6 @@ import { Tag } from '@/components/hf/Tag'
 import { AnimatedSegmentedSwitch } from '@/components/codeset-workspace/AnimatedSegmentedSwitch'
 import { CodesetChatSidebar } from '@/components/codeset-workspace/CodesetChatSidebar'
 import { FilesTopbarControls } from '@/components/codeset-workspace/FilesTopbarControls'
-import { ParadigmSoulStrip } from '@/components/paradigms/ParadigmSoulStrip'
 import { useCodyPageContextStore } from '@/stores/useCodyPageContextStore'
 
 export default function CodesetDetailLayout({
@@ -45,6 +45,14 @@ export default function CodesetDetailLayout({
         queryFn: () => api.projects.get(codesetId),
     })
 
+    // 壳顶栏全局进度徽章的数据源：与 page.tsx 同一 queryKey/同一 API 合约，
+    // 命中概览页轮询更新的缓存；layout 自身不引入轮询（频率语义不变）。
+    const { data: profileCard } = useQuery({
+        queryKey: ['space-profile-card', codesetId, locale],
+        queryFn: () => api.space.profileCard(codesetId, locale === 'zh' ? 'zh' : 'en'),
+        staleTime: 60_000,
+    })
+
     const zh = locale === 'zh'
     const projectName = project?.name || codesetId.slice(0, 8)
     const languageLabel = project?.language || (zh ? '未知语言' : 'Unknown language')
@@ -63,9 +71,9 @@ export default function CodesetDetailLayout({
     }
 
     // Check if current page is a full-content page (files/graph/space)
-    // space 路由也需要 flex-1 + overflow-hidden 的父链，否则 SpaceShell 内
-    // 的 aside / section / editor 各自的 overflow 接不上，左右两栏滚动会
-    // 一起被页级 scroll 接管或彻底失效。
+    // space 路由也需要 flex-1 + overflow-hidden 的父链，否则 SpaceStudioView
+    // （StudioShell 只读壳）内的 aside / section / editor 各自的 overflow
+    // 接不上，左右两栏滚动会一起被页级 scroll 接管或彻底失效。
     const isFullContentPage = pathname.includes('/files') || pathname.includes('/graph') || pathname.includes('/space')
     const isGraphPage = pathname.includes('/graph')
     const isFilesPage = pathname.includes('/files')
@@ -92,6 +100,17 @@ export default function CodesetDetailLayout({
         if (rawTarget === 'map' || rawTarget === 'cards') return rawTarget
         return 'graph'
     })()
+
+    // 顶栏进行中徽章：说明当前进度类型（分析中 / Profile 排队 / Profile 生成中），
+    // 终态自动消失；纯缓存驱动，切换 Code/Visual/Space 后仍由 layout 显示。
+    const shellProfileStatus = profileCard?.status?.status
+    const shellProgressLabel = project?.analysis_status === 'analyzing'
+        ? t('projectOverview.progressAnalyzing')
+        : shellProfileStatus === 'generating'
+            ? t('projectOverview.progressProfileGenerating')
+            : shellProfileStatus === 'queued'
+                ? t('projectOverview.progressProfileQueued')
+                : null
     const graphViewTabs = [
         { key: 'graph', href: `/codesets/${codesetId}/graph`, label: 'Graph', icon: GitBranch, testId: 'graph-view-graph' },
         { key: 'map', href: `/codesets/${codesetId}/graph?view=map`, label: 'Map', icon: Globe2, testId: 'graph-view-map' },
@@ -125,11 +144,21 @@ export default function CodesetDetailLayout({
                             onChange={(key) => {
                                 if (key === 'chat') setChatOpen((current) => !current)
                             }}
-                            showLabels={false}
+                            responsiveLabels
                             variant="topbar"
                         />
                     </nav>
-                    <div className="min-w-2 flex-1" aria-hidden="true" />
+                    <div className="flex min-w-2 flex-1 items-center">
+                        {shellProgressLabel ? (
+                            <span
+                                role="status"
+                                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300"
+                            >
+                                <Loader2 className="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                                <span className="truncate">{shellProgressLabel}</span>
+                            </span>
+                        ) : null}
+                    </div>
                     <nav className="flex min-h-8 shrink-0 items-center justify-end" aria-label={isFilesPage ? (zh ? '源码视图工具' : 'Source view tools') : (zh ? '图谱视图切换' : 'Graph view switch')}>
                         {isGraphPage ? (
                             <AnimatedSegmentedSwitch
@@ -145,9 +174,6 @@ export default function CodesetDetailLayout({
                             <FilesTopbarControls />
                         ) : null}
                     </nav>
-                </div>
-                <div className="empty:hidden px-3 pb-3 sm:px-4">
-                    <ParadigmSoulStrip assetKind="codeset" assetId={codesetId} variant="full" />
                 </div>
             </div>
 

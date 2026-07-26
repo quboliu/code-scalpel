@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { FileArchive, FolderGit2, Globe, Lock } from 'lucide-react'
+import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +24,9 @@ import { useI18n } from '@/lib/i18n'
 type SourceType = 'zip_upload' | 'git_url'
 type Visibility = 'private' | 'public'
 
+// 客户端名称长度上限，与 openapi 中同类 name 字段（maxLength 255）对齐；超长在前端拦截，不发请求。
+const NAME_MAX_LENGTH = 255
+
 interface NewCodesetDialogProps {
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -39,6 +43,14 @@ export function NewCodesetDialog({ open, onOpenChange }: NewCodesetDialogProps) 
     const [sourceUrl, setSourceUrl] = useState('')
     const [language, setLanguage] = useState('go')
     const [error, setError] = useState('')
+    const sourceUrlInputRef = useRef<HTMLInputElement>(null)
+
+    // 切换到 Git 导入时把焦点移到条件渲染的 URL 字段（字段此时才挂载，autoFocus 不可靠）。
+    useEffect(() => {
+        if (sourceType === 'git_url') {
+            sourceUrlInputRef.current?.focus()
+        }
+    }, [sourceType])
 
     const resetForm = () => {
         setName('')
@@ -51,9 +63,9 @@ export function NewCodesetDialog({ open, onOpenChange }: NewCodesetDialogProps) 
     }
 
     const createMutation = useMutation({
-        mutationFn: () =>
+        mutationFn: (trimmedName: string) =>
             api.projects.create({
-                name,
+                name: trimmedName,
                 description,
                 visibility,
                 source_type: sourceType,
@@ -62,6 +74,7 @@ export function NewCodesetDialog({ open, onOpenChange }: NewCodesetDialogProps) 
             }),
         onSuccess: (project) => {
             queryClient.invalidateQueries({ queryKey: ['projects'] })
+            toast.success(t('newProject.createSuccess'))
             onOpenChange(false)
             resetForm()
             router.push(`/codesets/${project.id}`)
@@ -80,7 +93,16 @@ export function NewCodesetDialog({ open, onOpenChange }: NewCodesetDialogProps) 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault()
         setError('')
-        createMutation.mutate()
+        const trimmedName = name.trim()
+        if (!trimmedName) {
+            setError(t('newProject.nameRequired'))
+            return
+        }
+        if (trimmedName.length > NAME_MAX_LENGTH) {
+            setError(t('newProject.nameTooLong', { max: NAME_MAX_LENGTH }))
+            return
+        }
+        createMutation.mutate(trimmedName)
     }
 
     return (
@@ -97,7 +119,7 @@ export function NewCodesetDialog({ open, onOpenChange }: NewCodesetDialogProps) 
 
                 <form onSubmit={handleSubmit} className="space-y-5">
                     {error && (
-                        <div className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2.5 text-sm font-medium text-destructive">
+                        <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2.5 text-sm font-medium text-destructive">
                             {error}
                         </div>
                     )}
@@ -108,6 +130,7 @@ export function NewCodesetDialog({ open, onOpenChange }: NewCodesetDialogProps) 
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         required
+                        autoFocus
                     />
 
                     <Textarea
@@ -131,14 +154,20 @@ export function NewCodesetDialog({ open, onOpenChange }: NewCodesetDialogProps) 
                             ]}
                         />
                         {sourceType === 'git_url' && (
-                            <Input
-                                type="url"
-                                aria-label={t('newProject.sourceUrl')}
-                                placeholder={t('newProject.sourceUrlPlaceholder')}
-                                value={sourceUrl}
-                                onChange={(e) => setSourceUrl(e.target.value)}
-                                required
-                            />
+                            <>
+                                <Input
+                                    ref={sourceUrlInputRef}
+                                    type="url"
+                                    label={t('newProject.sourceUrl')}
+                                    placeholder={t('newProject.sourceUrlPlaceholder')}
+                                    value={sourceUrl}
+                                    onChange={(e) => setSourceUrl(e.target.value)}
+                                    required
+                                />
+                                <p className="text-xs leading-relaxed text-muted-foreground">
+                                    {t('newProject.gitUrlProtocolHint')}
+                                </p>
+                            </>
                         )}
                         <p className="text-xs leading-relaxed text-muted-foreground">
                             {sourceType === 'zip_upload' ? t('newProject.zipHint') : t('newProject.gitHint')}

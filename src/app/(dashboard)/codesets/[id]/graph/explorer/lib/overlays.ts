@@ -63,9 +63,6 @@ export async function fetchOverlayData(
     return data
 }
 
-export const OVERLAY_LABELS: Record<Exclude<ExplorerOverlayKind, 'none'>, string> = {
-    complexity: '复杂度着色',
-    hotspot: '调用热点',
-    deadcode: '死代码',
-    cycles: '循环依赖',
-}
+// 叠加层种类的稳定顺序；用户可见 label 走 messages/* 的 graph.overlay* 翻译键，
+// 由 ExplorerView 用 useTranslations('graph') 解析（见 OVERLAY_LABEL_KEYS）。
+export const OVERLAY_KINDS: Array<Exclude<ExplorerOverlayKind, 'none'>> = ['complexity', 'hotspot', 'deadcode', 'cycles']

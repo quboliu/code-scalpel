@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import { LogOut, MonitorSmartphone, RefreshCw, TerminalSquare } from 'lucide-react'
+import { toast } from 'sonner'
 import { Avatar } from '@/components/Avatar'
+import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { api, type AuthSession } from '@/lib/api'
 import { AVATAR_STYLES, DEFAULT_AVATAR_STYLE, getAvatarStyle, setAvatarStyle, type AvatarStyle } from '@/lib/avatar'
 import { useI18n, type Locale } from '@/lib/i18n'
@@ -16,6 +21,7 @@ export default function AccountPage() {
     const [sessions, setSessions] = useState<AuthSession[]>([])
     const [sessionsLoading, setSessionsLoading] = useState(false)
     const [sessionsError, setSessionsError] = useState('')
+    const [logoutAllOpen, setLogoutAllOpen] = useState(false)
     const [logoutAllPending, setLogoutAllPending] = useState(false)
 
     useEffect(() => {
@@ -28,6 +34,7 @@ export default function AccountPage() {
         if (!user?.email) return
         setStyle(nextStyle)
         setAvatarStyle(user.email, nextStyle)
+        toast.success(t('account.avatarHint'))
     }
 
     const loadSessions = async () => {
@@ -53,6 +60,7 @@ export default function AccountPage() {
         setLogoutAllPending(true)
         try {
             await logoutAll()
+            setLogoutAllOpen(false)
         } finally {
             setLogoutAllPending(false)
         }
@@ -62,143 +70,222 @@ export default function AccountPage() {
         <div className="flex-1 overflow-y-auto">
             <main className="mx-auto w-full max-w-3xl px-4 py-10">
                 <h1 className="text-2xl font-bold tracking-tight">{t('account.title')}</h1>
-                <p className="mt-1 text-sm text-gray-500">{t('account.subtitle')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('account.subtitle')}</p>
 
                 {!user ? (
-                    <div className="mt-8 text-sm text-gray-400">{t('account.loading')}</div>
+                    <AccountSkeleton label={t('account.loading')} />
                 ) : (
-                    <>
-                        <section className="mt-8 flex items-center gap-4 rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:bg-gray-900 dark:ring-gray-800">
-                            <Avatar email={user.email} name={user.display_name} style={style} size={64} />
-                            <div className="min-w-0">
-                                <div className="truncate text-lg font-semibold">{user.display_name || user.email}</div>
-                                <div className="truncate text-sm text-gray-500">{user.email}</div>
-                            </div>
+                    <div className="mt-8 space-y-8">
+                        <section>
+                            <Card>
+                                <CardContent className="flex items-center gap-4 pt-5">
+                                    <Avatar email={user.email} name={user.display_name} style={style} size={64} />
+                                    <div className="min-w-0">
+                                        <div className="truncate text-lg font-semibold">{user.display_name || user.email}</div>
+                                        <div className="truncate text-sm text-muted-foreground">{user.email}</div>
+                                    </div>
+                                </CardContent>
+                            </Card>
                         </section>
 
-                        <section className="mt-8">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t('account.sessionsTitle')}</h2>
-                                    <p className="mt-1 text-sm text-gray-500">{t('account.sessionsSubtitle')}</p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => void loadSessions()}
-                                        disabled={sessionsLoading}
-                                        className="inline-flex h-9 items-center gap-2 rounded-md border border-gray-200 px-3 text-sm text-gray-700 transition hover:border-gray-300 hover:bg-gray-50 disabled:opacity-60 dark:border-gray-800 dark:text-gray-200 dark:hover:border-gray-700 dark:hover:bg-gray-900"
-                                    >
-                                        <RefreshCw className={`h-4 w-4 ${sessionsLoading ? 'animate-spin' : ''}`} />
-                                        {t('account.sessionsRefresh')}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => void handleLogoutAll()}
-                                        disabled={logoutAllPending}
-                                        className="inline-flex h-9 items-center gap-2 rounded-md border border-red-200 px-3 text-sm text-red-700 transition hover:border-red-300 hover:bg-red-50 disabled:opacity-60 dark:border-red-900/60 dark:text-red-300 dark:hover:bg-red-950/30"
-                                    >
-                                        <LogOut className="h-4 w-4" />
-                                        {t('account.logoutAll')}
-                                    </button>
-                                </div>
-                            </div>
-
-                            {sessionsError ? (
-                                <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
-                                    {sessionsError}
-                                </div>
-                            ) : null}
-
-                            <div className="mt-4 divide-y divide-gray-100 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgb(16,24,40,0.04)] ring-1 ring-gray-200/80 dark:divide-gray-800 dark:bg-gray-900 dark:ring-gray-800">
-                                {sessionsLoading && sessions.length === 0 ? (
-                                    Array.from({ length: 3 }).map((_, index) => (
-                                        <div key={index} className="flex items-center gap-3 px-4 py-3.5">
-                                            <div className="h-8 w-8 flex-none animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />
-                                            <div className="min-w-0 flex-1 space-y-2">
-                                                <div className="h-3.5 w-40 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
-                                                <div className="h-3 w-24 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
-                                            </div>
-                                        </div>
-                                    ))
-                                ) : sessions.length === 0 && !sessionsLoading ? (
-                                    <div className="px-4 py-5 text-sm text-gray-500">{t('account.noSessions')}</div>
-                                ) : sessions.map((session) => {
-                                    const device = describeUserAgent(session.user_agent, t)
-                                    return (
-                                        <div key={session.id} className="grid gap-2 px-4 py-3.5 sm:grid-cols-[1fr_auto] sm:items-center">
-                                            <div className="flex min-w-0 items-center gap-3">
-                                                <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                                                    {device.kind === 'api' ? <TerminalSquare className="h-4 w-4" /> : <MonitorSmartphone className="h-4 w-4" />}
-                                                </span>
-                                                <div className="min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <span className="truncate text-sm font-medium text-gray-900 dark:text-gray-100" title={session.user_agent || undefined}>
-                                                            {device.label}
-                                                        </span>
-                                                        {session.current ? (
-                                                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                                                                {t('account.currentSession')}
-                                                            </span>
-                                                        ) : null}
-                                                    </div>
-                                                    <div className="mt-0.5 text-xs text-gray-500">
-                                                        {session.ip_address || t('account.unknownIp')}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div className="text-xs text-gray-500 sm:text-right">
-                                                <div title={formatSessionTime(session.last_seen_at, locale)}>
-                                                    {t('account.lastSeen', { time: relativeSessionTime(session.last_seen_at, locale) })}
-                                                </div>
-                                                <div className="mt-0.5 text-gray-400">{t('account.expiresAt', { time: formatSessionTime(session.expires_at, locale) })}</div>
-                                            </div>
-                                        </div>
-                                    )
-                                })}
-                            </div>
-                        </section>
-
-                        <section className="mt-8">
-                            <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t('account.avatarStyle')}</h2>
-                            <p className="mt-1 text-sm text-gray-500">{t('account.avatarHint')}</p>
-
-                            <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-7">
-                                {AVATAR_STYLES.map((avatarStyle) => {
-                                    const selected = avatarStyle.id === style
-                                    return (
-                                        <button
-                                            key={avatarStyle.id}
+                        <section>
+                            <Card>
+                                <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+                                    <div className="space-y-1.5">
+                                        <CardTitle>{t('account.sessionsTitle')}</CardTitle>
+                                        <CardDescription>{t('account.sessionsSubtitle')}</CardDescription>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Button
                                             type="button"
-                                            onClick={() => pick(avatarStyle.id)}
-                                            aria-pressed={selected}
-                                            className={`flex flex-col items-center gap-2 rounded-xl border p-3 transition ${
-                                                selected
-                                                    ? 'border-blue-500 ring-2 ring-blue-200 dark:ring-blue-900'
-                                                    : 'border-gray-100 hover:border-gray-300 dark:border-gray-800 dark:hover:border-gray-600'
-                                            }`}
+                                            onClick={() => void loadSessions()}
+                                            variant="outline"
+                                            isLoading={sessionsLoading}
                                         >
-                                            <Avatar email={user.email} name={user.display_name} style={avatarStyle.id} size={56} />
-                                            <span className="text-xs text-gray-600 dark:text-gray-300">{t(avatarStyle.labelKey)}</span>
-                                        </button>
-                                    )
-                                })}
-                            </div>
+                                            {!sessionsLoading ? <RefreshCw className="h-4 w-4" /> : null}
+                                            {t('account.sessionsRefresh')}
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            onClick={() => setLogoutAllOpen(true)}
+                                            disabled={logoutAllPending}
+                                            variant="destructive"
+                                        >
+                                            <LogOut className="h-4 w-4" />
+                                            {t('account.logoutAll')}
+                                        </Button>
+                                    </div>
+                                </CardHeader>
+                                <CardContent>
+                                    {sessionsError ? (
+                                        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
+                                            {sessionsError}
+                                        </div>
+                                    ) : null}
 
-                            <p className="mt-4 text-xs text-gray-400">
-                                {t('account.attribution')}{' '}
-                                <a href="https://www.dicebear.com/" target="_blank" rel="noreferrer" className="underline">
-                                    DiceBear
-                                </a>
-                                {' / '}
-                                <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="underline">
-                                    CC BY 4.0
-                                </a>
-                            </p>
+                                    <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60">
+                                        {sessionsLoading && sessions.length === 0 ? (
+                                            Array.from({ length: 3 }).map((_, index) => (
+                                                <SessionRowSkeleton key={index} />
+                                            ))
+                                        ) : sessions.length === 0 && !sessionsLoading ? (
+                                            <div className="px-4 py-5 text-sm text-muted-foreground">{t('account.noSessions')}</div>
+                                        ) : sessions.map((session) => {
+                                            const device = describeUserAgent(session.user_agent, t)
+                                            return (
+                                                <div key={session.id} className="grid gap-2 px-4 py-3.5 sm:grid-cols-[1fr_auto] sm:items-center">
+                                                    <div className="flex min-w-0 items-center gap-3">
+                                                        <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                                                            {device.kind === 'api' ? <TerminalSquare className="h-4 w-4" /> : <MonitorSmartphone className="h-4 w-4" />}
+                                                        </span>
+                                                        <div className="min-w-0">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className="truncate text-sm font-medium text-foreground" title={session.user_agent || undefined}>
+                                                                    {device.label}
+                                                                </span>
+                                                                {session.current ? (
+                                                                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                                                        {t('account.currentSession')}
+                                                                    </span>
+                                                                ) : null}
+                                                            </div>
+                                                            <div className="mt-0.5 text-xs text-muted-foreground">
+                                                                {session.ip_address || t('account.unknownIp')}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-xs text-muted-foreground sm:text-right">
+                                                        <div title={formatSessionTime(session.last_seen_at, locale)}>
+                                                            {t('account.lastSeen', { time: relativeSessionTime(session.last_seen_at, locale) })}
+                                                        </div>
+                                                        <div className="mt-0.5">{t('account.expiresAt', { time: formatSessionTime(session.expires_at, locale) })}</div>
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                </CardContent>
+                            </Card>
                         </section>
-                    </>
+
+                        <section>
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>{t('account.avatarStyle')}</CardTitle>
+                                    <CardDescription>{t('account.avatarHint')}</CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+                                        {AVATAR_STYLES.map((avatarStyle) => {
+                                            const selected = avatarStyle.id === style
+                                            return (
+                                                <button
+                                                    key={avatarStyle.id}
+                                                    type="button"
+                                                    onClick={() => pick(avatarStyle.id)}
+                                                    aria-pressed={selected}
+                                                    className={`flex flex-col items-center gap-2 rounded-xl border p-3 transition ${
+                                                        selected
+                                                            ? 'border-primary ring-2 ring-ring/30'
+                                                            : 'border-border/60 hover:border-border'
+                                                    }`}
+                                                >
+                                                    <Avatar email={user.email} name={user.display_name} style={avatarStyle.id} size={56} />
+                                                    <span className="text-xs text-muted-foreground">{t(avatarStyle.labelKey)}</span>
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
+
+                                    <p className="mt-4 text-xs text-muted-foreground">
+                                        {t('account.attribution')}{' '}
+                                        <a href="https://www.dicebear.com/" target="_blank" rel="noreferrer" className="underline">
+                                            DiceBear
+                                        </a>
+                                        {' / '}
+                                        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="underline">
+                                            CC BY 4.0
+                                        </a>
+                                    </p>
+                                </CardContent>
+                            </Card>
+                        </section>
+                    </div>
                 )}
             </main>
+            <ConfirmDialog
+                open={logoutAllOpen}
+                title={t('account.logoutAllConfirmTitle')}
+                description={t('account.logoutAllConfirmDescription')}
+                confirmLabel={t('account.logoutAllConfirmAction')}
+                cancelLabel={t('common.cancel')}
+                danger
+                pending={logoutAllPending}
+                onConfirm={() => void handleLogoutAll()}
+                onCancel={() => setLogoutAllOpen(false)}
+            />
+        </div>
+    )
+}
+
+// 会话行的加载占位：圆角（图标 rounded-lg、行内 rounded-md）与真实会话行保持一致，
+// 表面统一走 Skeleton 的 bg-muted，避免加载→内容的视觉跳变。
+function SessionRowSkeleton() {
+    return (
+        <div className="flex items-center gap-3 px-4 py-3.5">
+            <Skeleton className="h-8 w-8 flex-none rounded-lg" />
+            <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-3.5 w-40 max-w-full" />
+                <Skeleton className="h-3 w-24 max-w-full" />
+            </div>
+        </div>
+    )
+}
+
+// user 未就绪时的整页骨架：与真实页面的「资料卡 + 会话卡 + 头像风格卡」三段结构一致，
+// 避免从单行 loading 跳到完整页面的布局突变。
+function AccountSkeleton({ label }: { label: string }) {
+    return (
+        <div role="status" aria-busy="true" aria-label={label} className="mt-8 space-y-8">
+            <span className="sr-only">{label}</span>
+
+            <Card>
+                <CardContent className="flex items-center gap-4 pt-5">
+                    <Skeleton className="h-16 w-16 flex-none rounded-full" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                        <Skeleton className="h-5 w-40 max-w-full" />
+                        <Skeleton className="h-4 w-56 max-w-full" />
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <Skeleton className="h-4 w-32 max-w-full" />
+                    <Skeleton className="h-4 w-64 max-w-full" />
+                </CardHeader>
+                <CardContent>
+                    <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60">
+                        {Array.from({ length: 3 }).map((_, index) => (
+                            <SessionRowSkeleton key={index} />
+                        ))}
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <Skeleton className="h-4 w-24 max-w-full" />
+                    <Skeleton className="h-4 w-48 max-w-full" />
+                </CardHeader>
+                <CardContent>
+                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+                        {Array.from({ length: 7 }).map((_, index) => (
+                            <Skeleton key={index} className="h-24 rounded-xl" />
+                        ))}
+                    </div>
+                </CardContent>
+            </Card>
         </div>
     )
 }

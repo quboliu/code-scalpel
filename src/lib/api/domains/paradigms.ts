@@ -20,16 +20,18 @@ import type {
 } from '../types'
 
 export const paradigmsApi = {
-    createDraft: (data: ParadigmCreateDraftRequest) =>
+    createDraft: (data: ParadigmCreateDraftRequest, options?: { signal?: AbortSignal }) =>
         fetchApi<ParadigmDraft>('/paradigms/draft', {
             method: 'POST',
             body: JSON.stringify(data),
+            signal: options?.signal,
         }),
 
-    createFusionDraft: (data: ParadigmCreateFusionDraftRequest) =>
+    createFusionDraft: (data: ParadigmCreateFusionDraftRequest, options?: { signal?: AbortSignal }) =>
         fetchApi<FusionParadigmDraft>('/paradigms/fuse/draft', {
             method: 'POST',
             body: JSON.stringify(data),
+            signal: options?.signal,
         }),
 
     create: (data: ParadigmCreateRequest) =>

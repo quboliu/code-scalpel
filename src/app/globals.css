@@ -29,6 +29,15 @@
     --cs-paradigm-to: #7c3aed;
     --cs-paradigm-gradient: linear-gradient(120deg, var(--cs-paradigm-from), var(--cs-paradigm-to));
     --cs-paradigm-soft: #f4f4ff;
+
+    /* ── Chrome 基础 token（foundation-chrome canonical 组件）──
+       --code-bg / --code-fg：页内局部暗色代码面（CodeBlock），亮/暗主题下统一保持暗面，
+       色值与既有 tiptap 代码面一致，故 .dark 不覆盖。
+       --topbar-h：顶部导航高度，对应既有 TopNavbar h-16（4rem），供 sticky 偏移/布局计算共用。 */
+    --code-bg: #1e1e2e;
+    --code-fg: #cdd6f4;
+    --topbar-h: 4rem;
+
     --cm-fg: #1f2937;
     --cm-comment: #6b7280;
     --cm-keyword: #1d4ed8;
@@ -487,8 +496,9 @@
     border-color: rgb(20 28 46 / 1);
     background-color: rgb(3 7 18 / 1);
   }
+  /* 收敛为 semantic token（亮/暗随主题变量自动切换），补齐 focus-visible / disabled / aria-invalid */
   .form-input {
-    @apply block w-full rounded-md border-2 border-gray-200 bg-white px-3 py-2.5 text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-blue-300 focus:outline-none focus:ring focus:ring-blue-200/50 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100;
+    @apply block w-full rounded-md border-2 border-input bg-background px-3 py-2.5 text-foreground shadow-sm transition placeholder:text-muted-foreground focus:border-ring/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-destructive/70;
   }
 
   .tag {
@@ -520,11 +530,11 @@
   }
   /* 主 CTA：黑实底（设计语言「黑只上组件」），.btn 保持幽灵/次级 */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-gray-950 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-gray-800 active:bg-black disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-gray-950 dark:hover:bg-gray-200;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90 active:bg-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60;
   }
   /* 原生 select 统一重皮：药丸（列表工具栏）与块级（表单）两个变体，行为保持原生 */
   .cs-select {
-    @apply h-9 cursor-pointer appearance-none rounded-full border border-gray-200 bg-white pl-3 pr-8 text-sm text-gray-700 transition hover:border-gray-300 focus:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-200/70 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200;
+    @apply h-9 cursor-pointer appearance-none rounded-full border border-input bg-background pl-3 pr-8 text-sm text-foreground transition hover:border-foreground/30 focus:border-ring/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-position: right 0.65rem center;
     background-repeat: no-repeat;
@@ -559,23 +569,8 @@
 }
 
 /* ---- Document collections paper list ---- */
-.doc-collection-index-grid {
-  --doc-filter-rail-width: calc((100vw - 18.5rem) / 4 + 3rem - 1.5px);
-  grid-template-columns: minmax(var(--doc-filter-rail-width), var(--doc-filter-rail-width)) minmax(0, 1fr);
-}
-.doc-collection-index-grid-empty {
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (min-width: 1280px) {
-  .doc-collection-index-grid {
-    --doc-filter-rail-width: calc((1280px - 18.5rem) / 4 + 3rem - 1.5px);
-  }
-}
-@media (min-width: 1536px) {
-  .doc-collection-index-grid {
-    --doc-filter-rail-width: calc((1536px - 18.5rem) / 4 + 3rem - 1.5px);
-  }
-}
+/* T8-G：doc-collection-index-grid(-empty) 已迁移为 page.tsx 内的 Tailwind 任意值
+   grid-cols utilities（含 xl/2xl 两档上限），此处不再保留全局定义。 */
 .doc-collection-list-scroll {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -644,12 +639,8 @@
 }
 /* 去卡片化列表（Stripe/Vercel 式）：条目不再是灰底阴影卡片——白底列表行 +
    细分隔线，hover 只给一层极轻底色；页面上唯一带阴影的实体是纸张缩略图
-   （paper-thumb-card），纸即文章的隐喻，不与容器抢戏。 */
-.pwc .paper-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
+   （paper-thumb-card），纸即文章的隐喻，不与容器抢戏。
+   T8-G：.paper-list（flex 纵排）已迁移为 page.tsx 内 Tailwind utilities。 */
 .pwc .paper-card {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
@@ -832,39 +823,8 @@
   border-radius: 9999px;
   background: currentColor;
 }
-.pwc .pwc-empty {
-  padding: 48px;
-  border: 1px dashed var(--hairline-strong);
-  border-radius: 8px;
-  color: var(--ink-soft);
-  font-family: var(--serif);
-  text-align: center;
-}
-.pwc .chip-clear {
-  cursor: pointer;
-  border: none;
-  background: none;
-  color: var(--accent-text);
-  font-family: var(--mono);
-  font-size: 11px;
-}
-.pwc .chip-clear:hover {
-  text-decoration: underline;
-}
-.pwc .load-more {
-  cursor: pointer;
-  padding: 8px 16px;
-  border: 1px solid var(--hairline-strong);
-  border-radius: 4px;
-  background: var(--bg-elevated);
-  color: var(--ink-soft);
-  font-family: var(--mono);
-  font-size: 11px;
-}
-.pwc .load-more:hover {
-  border-color: var(--ink);
-  color: var(--ink);
-}
+/* T8-G：.pwc-empty / .chip-clear / .load-more 已迁移为 page.tsx 内 Tailwind
+   token utilities（消费 .pwc 的 CSS 变量），确认无其它调用后删除全局定义。 */
 @media (max-width: 639px) {
   .pwc .paper-card {
     grid-template-columns: 96px minmax(0, 1fr);

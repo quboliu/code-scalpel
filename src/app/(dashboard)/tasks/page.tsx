@@ -3,7 +3,7 @@
 // Monitor Overview —— 运行仪表盘（task 202607050155-console-monitor-redesign）。
 // 设计原则：KPI 用指标注册表驱动（新增指标 = 追加一条 metric 定义）；趋势/分布/
 // 利用率/热点四张图卡全部来自既有端点 + 新时序端点；导航交给侧栏，页面只放信息。
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, AlertTriangle, ArrowUpRight, CheckCircle2, Clock3, Coins, ListChecks, RefreshCw, XCircle } from 'lucide-react'
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { TaskRow } from '@/components/tasks/task-row'
+import { UnifiedTaskSourceHealth } from '@/components/tasks/unified-task-source-health'
 import { BarRow } from '@/components/viz/BarRow'
 import { ColumnTrend, type TrendSeries } from '@/components/viz/ColumnTrend'
 import { Donut } from '@/components/viz/Donut'
@@ -21,6 +22,19 @@ import { STATUS_COLORS, formatDurationMs, formatNumber, seriesColor } from '@/co
 import { api, type AgentObservabilityResponse, type ObservabilityOverview, type ObservabilityTimeseries } from '@/lib/api'
 import { useUnifiedTasks } from '@/lib/tasks/useUnifiedTasks'
 import { useI18n } from '@/lib/i18n'
+import { cn, formatDate } from '@/lib/utils'
+
+// 「更新于」相对时间：与轮询节奏同量级（5s 重算），超过 1 小时只保留绝对时间。
+function relativeUpdateLabel(generatedAt: string, now: number, zh: boolean): string {
+    const parsed = Date.parse(generatedAt)
+    if (Number.isNaN(parsed)) return ''
+    const diffSec = Math.max(0, Math.round((now - parsed) / 1000))
+    if (diffSec < 5) return zh ? '刚刚' : 'just now'
+    if (diffSec < 60) return zh ? `${diffSec} 秒前` : `${diffSec}s ago`
+    const diffMin = Math.floor(diffSec / 60)
+    if (diffMin < 60) return zh ? `${diffMin} 分钟前` : `${diffMin}m ago`
+    return ''
+}
 
 const STATUS_DONUT_COLORS: Record<string, string> = {
     success: STATUS_COLORS.good,
@@ -37,6 +51,13 @@ const STATUS_DONUT_COLORS: Record<string, string> = {
 export default function TasksOverviewPage() {
     const { locale } = useI18n()
     const zh = locale === 'zh'
+
+    // 相对时间重算节拍（5s）：不改动任何轮询预算，只驱动「N 秒前」文案。
+    const [now, setNow] = useState(() => Date.now())
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 5000)
+        return () => clearInterval(timer)
+    }, [])
 
     const unified = useUnifiedTasks({ liveInterval: 3000 })
     // 与 useUnifiedTasks 共享缓存（同 queryKey），不额外打限流端点。
@@ -159,6 +180,7 @@ export default function TasksOverviewPage() {
         }))
 
     const stalledTasks = unified.tasks.filter((task) => task.status === 'stalled')
+    const updatedRelative = unified.generatedAt ? relativeUpdateLabel(unified.generatedAt, now, zh) : ''
 
     return (
         <div className="space-y-5">
@@ -169,8 +191,9 @@ export default function TasksOverviewPage() {
                 action={
                     <div className="flex items-center gap-2">
                         {unified.generatedAt ? (
-                            <span className="hidden text-[11px] text-gray-400 sm:inline">
-                                {zh ? '更新于' : 'Updated'} {new Date(unified.generatedAt).toLocaleTimeString()}
+                            <span className="text-[11px] text-gray-400" data-testid="monitor-updated-at">
+                                {zh ? '更新于' : 'Updated'} {formatDate(unified.generatedAt, locale)}
+                                {updatedRelative ? (zh ? `（${updatedRelative}）` : ` (${updatedRelative})`) : ''}
                             </span>
                         ) : null}
                         <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => unified.refetch()} disabled={unified.isFetching}>
@@ -181,8 +204,13 @@ export default function TasksOverviewPage() {
                 }
             />
 
+            <UnifiedTaskSourceHealth
+                unavailableSources={unified.unavailableSources}
+                staleSources={unified.staleSources}
+            />
+
             {/* KPI 行（注册表渲染） */}
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="monitor-kpis">
+            <div className="grid grid-cols-6 gap-3" data-testid="monitor-kpis">
                 {metrics.map((metric) => (
                     <StatTile key={metric.label} {...metric} />
                 ))}
@@ -261,7 +289,12 @@ export default function TasksOverviewPage() {
                         className="py-8"
                     />
                 ) : (
-                    <div className="space-y-2">
+                    <div
+                        className={cn('space-y-2', unified.running.length > 8 && 'max-h-[480px] overflow-y-auto pr-1')}
+                        data-testid="monitor-running-list"
+                        tabIndex={unified.running.length > 8 ? 0 : undefined}
+                        aria-label={unified.running.length > 8 ? (zh ? '运行中任务列表，可滚动' : 'Running tasks, scrollable') : undefined}
+                    >
                         {unified.running.map((task) => (
                             <TaskRow key={`${task.kind}-${task.id}`} task={task} onStop={task.canStop ? unified.stopTask : undefined} showLive />
                         ))}
@@ -280,6 +313,15 @@ export default function TasksOverviewPage() {
                             <TaskRow key={`${task.kind}-${task.id}`} task={task} />
                         ))}
                     </div>
+                    {stalledTasks.length > 8 ? (
+                        <Link
+                            href="/tasks/all?status=stalled"
+                            className="mt-2 inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-700 hover:text-amber-900"
+                            data-testid="monitor-stalled-view-all"
+                        >
+                            {zh ? `查看全部 ${stalledTasks.length} 条停滞` : `View all ${stalledTasks.length} stalled`} <ArrowUpRight className="h-3 w-3" />
+                        </Link>
+                    ) : null}
                 </section>
             ) : null}
         </div>

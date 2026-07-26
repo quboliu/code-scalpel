@@ -8,6 +8,10 @@ import { I18nProvider } from '@/lib/i18n'
 import { api } from '@/lib/api'
 import enMessages from '../../../messages/en.json'
 import zhMessages from '../../../messages/zh.json'
+import zhTwMessages from '../../../messages/zh-TW.json'
+import jaMessages from '../../../messages/ja.json'
+import koMessages from '../../../messages/ko.json'
+import ruMessages from '../../../messages/ru.json'
 
 vi.mock('@/lib/api', () => ({
     api: {
@@ -161,6 +165,9 @@ describe('/tasks/services i18n', () => {
         expectTextVisible('检查图数据并执行 Cypher 查询')
         expectTextVisible('API 请求速率')
         expectTextFragment('请求/秒')
+        // T9-G 新增：MinIO 无 canonical url 仅有 port → 明示「推断地址」；PromQL 折叠面板
+        expectTextVisible('打开推断地址')
+        expectTextVisible('PromQL 查询')
 
         await waitFor(() => {
             expect(container.textContent).not.toContain('Current request served by API server')
@@ -182,5 +189,36 @@ describe('/tasks/services i18n', () => {
         expectTextVisible('Inspect graph data and run Cypher queries')
         expectTextVisible('API request rate')
         expectTextFragment('req/s')
+        expectTextVisible('Open inferred address')
+        expectTextVisible('PromQL query')
+    })
+
+    it('keeps the new T9-G observability keys identical and non-empty across all six locales', () => {
+        const newKeys = ['ariaOpenInferred', 'ariaOpenNamed', 'internalService', 'linkUnavailable', 'openInferred', 'promqlQuery']
+        const all: Record<string, Record<string, unknown>> = {
+            en: enMessages.observability,
+            zh: zhMessages.observability,
+            'zh-TW': zhTwMessages.observability,
+            ja: jaMessages.observability,
+            ko: koMessages.observability,
+            ru: ruMessages.observability,
+        }
+
+        const flatten = (obj: Record<string, unknown>, prefix = ''): string[] =>
+            Object.entries(obj).flatMap(([key, value]) =>
+                value && typeof value === 'object' && !Array.isArray(value)
+                    ? flatten(value as Record<string, unknown>, `${prefix}${key}.`)
+                    : [`${prefix}${key}`],
+            )
+
+        const enKeys = flatten(enMessages.observability as Record<string, unknown>).sort()
+        for (const [locale, observability] of Object.entries(all)) {
+            expect(flatten(observability).sort(), locale).toEqual(enKeys)
+            for (const key of newKeys) {
+                const value = (observability as Record<string, unknown>)[key]
+                expect(typeof value, `${locale}.observability.${key}`).toBe('string')
+                expect((value as string).trim().length, `${locale}.observability.${key}`).toBeGreaterThan(0)
+            }
+        }
     })
 })

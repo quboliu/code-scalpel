@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Locale } from '@/lib/i18n'
@@ -33,6 +33,8 @@ export function ParadigmSpaceCard({ item, locale, t, onSelect, selectAriaLabel, 
     const { paradigm } = item
     const { openParadigm } = useParadigmPeek()
     const [expanded, setExpanded] = useState(false)
+    // 展开控制与展开内容容器的 aria-controls 对应；useId 保证同页多卡全局唯一。
+    const linksRegionId = useId()
 
     const linkedAssetsQuery = useQuery({
         queryKey: ['paradigms', 'links', paradigm.id],
@@ -42,33 +44,39 @@ export function ParadigmSpaceCard({ item, locale, t, onSelect, selectAriaLabel, 
     const assets = linkedAssetsQuery.data?.assets ?? []
 
     if (onSelect) {
+        // 圈选模式：整卡 action 覆盖层，与货架卡同规格；disclosure 与 action 同级。
         return (
-            <button
-                type="button"
-                onClick={onSelect}
-                aria-label={selectAriaLabel ?? t('paradigms.shelf.open', { title: paradigm.title })}
-                className={`${PARADIGM_CARD_CLASS} ${selected ? 'ring-2 ring-[var(--cs-accent)] ring-offset-2' : ''}`}
-            >
+            <div className={`${PARADIGM_CARD_CLASS} ${selected ? 'ring-2 ring-[var(--cs-accent)] ring-offset-2' : ''}`}>
                 <ParadigmShelfCardContent item={item} locale={locale} t={t} />
-            </button>
+                <button
+                    type="button"
+                    onClick={onSelect}
+                    aria-label={selectAriaLabel ?? t('paradigms.shelf.open', { title: paradigm.title })}
+                    className="absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cs-accent)]/30"
+                />
+            </div>
         )
     }
 
     return (
         <div className={PARADIGM_CARD_CLASS}>
-            <button
-                type="button"
-                onClick={() => openParadigm(paradigm.id)}
-                aria-label={t('paradigms.shelf.open', { title: paradigm.title })}
-                className="flex min-h-0 flex-1 flex-col text-left focus-visible:outline-none"
-            >
+            {/* 卡头速览区：内容在普通流，action 覆盖层只盖卡头区，
+                不覆盖下方“关联实例”展开 button 与展开内容。 */}
+            <div className="relative flex min-h-0 flex-1 flex-col">
                 <ParadigmShelfCardContent item={item} locale={locale} t={t} />
-            </button>
+                <button
+                    type="button"
+                    onClick={() => openParadigm(paradigm.id)}
+                    aria-label={t('paradigms.shelf.open', { title: paradigm.title })}
+                    className="absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cs-accent)]/30"
+                />
+            </div>
 
             <button
                 type="button"
                 onClick={() => setExpanded((value) => !value)}
                 aria-expanded={expanded}
+                aria-controls={linksRegionId}
                 className="mt-3 inline-flex items-center gap-1.5 self-start rounded-lg px-2 py-1 text-[11.5px] font-semibold text-gray-500 transition-colors hover:bg-[var(--cs-paradigm-soft)] hover:text-[var(--cs-accent-text)] dark:text-gray-400 dark:hover:bg-blue-950/20"
             >
                 <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
@@ -76,14 +84,32 @@ export function ParadigmSpaceCard({ item, locale, t, onSelect, selectAriaLabel, 
             </button>
 
             {expanded ? (
-                <div className="mt-2 space-y-1.5 duration-200 animate-in fade-in slide-in-from-top-1">
+                <div
+                    id={linksRegionId}
+                    className="mt-2 space-y-1.5 duration-200 animate-in fade-in slide-in-from-top-1"
+                >
                     {linkedAssetsQuery.isLoading ? (
                         <>
                             <Skeleton className="h-9 w-full rounded-lg" />
                             <Skeleton className="h-9 w-full rounded-lg" />
                         </>
                     ) : linkedAssetsQuery.isError ? (
-                        <p className="text-[12px] leading-5 text-red-600">{t('paradigms.space.linksError')}</p>
+                        // 诚实内联错误块：保留展开状态，不伪装为空，Retry 走同一 query 的 refetch。
+                        <div
+                            role="alert"
+                            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-red-200/70 bg-red-50/60 px-3 py-2 dark:border-red-900/50 dark:bg-red-950/20"
+                        >
+                            <p className="min-w-0 flex-1 text-[12px] leading-5 text-red-600 dark:text-red-400">
+                                {t('paradigms.space.linksError')}
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => linkedAssetsQuery.refetch()}
+                                className="shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold text-red-700 ring-1 ring-red-200 transition-colors hover:bg-red-100/80 dark:text-red-300 dark:ring-red-900/60 dark:hover:bg-red-950/40"
+                            >
+                                {t('paradigms.space.linksRetry')}
+                            </button>
+                        </div>
                     ) : assets.length === 0 ? (
                         <p className="text-[12px] leading-5 text-gray-400">{t('paradigms.space.linksEmpty')}</p>
                     ) : (

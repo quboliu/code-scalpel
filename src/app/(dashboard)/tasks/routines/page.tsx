@@ -4,15 +4,19 @@
 // 「监控任务那里」的管理入口：列出我的例程、手动新建、启停/触发/删除/查看详情。
 // 也是「用户手动建」那条 origin 的入口（不一定走 Cody）。
 
+import { useState } from 'react'
 import { Activity, AlertTriangle, Plus, RefreshCw, Repeat, Search, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatTile } from '@/components/viz/StatTile'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail } from '@/components/hf/FilterRail'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { TaskDataHealthNotice } from '@/components/tasks/task-data-health-notice'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
+import type { Routine } from '@/lib/api'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { CreateForm } from './_components/create-routine-form'
 import { routineKindLabel, routineOriginLabel, routineStateLabel } from './_components/routines-model'
@@ -40,6 +44,8 @@ export default function RoutinesPage() {
         error,
         refetch,
         runCellsByRoutine,
+        recentRunsError,
+        retryRecentRuns,
         invalidate,
         setState,
         trigger,
@@ -51,6 +57,7 @@ export default function RoutinesPage() {
         clearAll,
         filterSections,
     } = useRoutines()
+    const [deleteRoutine, setDeleteRoutine] = useState<Routine | null>(null)
 
     return (
         <div className="space-y-5">
@@ -175,6 +182,19 @@ export default function RoutinesPage() {
                         </div>
                     )}
 
+                    {recentRunsError && (
+                        <TaskDataHealthNotice variant="unavailable" testId="routine-run-cells-unavailable">
+                            <p className="flex-1">{t('tasks.routines.runCells.unavailable')}</p>
+                            <button
+                                type="button"
+                                onClick={retryRecentRuns}
+                                className="shrink-0 font-semibold underline underline-offset-2 hover:no-underline"
+                            >
+                                {t('observability.refresh')}
+                            </button>
+                        </TaskDataHealthNotice>
+                    )}
+
                     {isLoading ? (
                         <div className="space-y-3">
                             {Array.from({ length: 4 }).map((_, index) => (
@@ -217,27 +237,40 @@ export default function RoutinesPage() {
                                     locale={locale}
                                     currentUserId={currentUserId}
                                     onFork={() => fork.mutate(routine)}
-                                    forkPending={fork.isPending}
+                                    forkPending={fork.isPending && fork.variables?.id === routine.id}
                                     onTrigger={() => trigger.mutate(routine.id)}
+                                    triggerPending={trigger.isPending && trigger.variables === routine.id}
                                     onToggleState={() =>
                                         setState.mutate({
                                             id: routine.id,
                                             state: routine.state === 'enabled' ? 'paused' : 'enabled',
                                         })
                                     }
-                                    statePending={setState.isPending}
-                                    onDelete={() => {
-                                        if (window.confirm(t('tasks.routines.deleteConfirm', { name: routine.name }))) {
-                                            remove.mutate(routine.id)
-                                        }
-                                    }}
-                                    deletePending={remove.isPending}
+                                    statePending={setState.isPending && setState.variables?.id === routine.id}
+                                    onDelete={() => setDeleteRoutine(routine)}
+                                    deletePending={remove.isPending && remove.variables === routine.id}
                                 />
                             ))}
                         </div>
                     )}
                 </main>
             </div>
+
+            <ConfirmDialog
+                open={deleteRoutine !== null}
+                title={t('tasks.routines.deleteDialogTitle')}
+                description={deleteRoutine ? t('tasks.routines.deleteConfirm', { name: deleteRoutine.name }) : undefined}
+                confirmLabel={t('tasks.routines.action.delete')}
+                cancelLabel={t('common.cancel')}
+                danger
+                pending={remove.isPending && remove.variables === deleteRoutine?.id}
+                onConfirm={() => {
+                    if (deleteRoutine) {
+                        remove.mutate(deleteRoutine.id, { onSuccess: () => setDeleteRoutine(null) })
+                    }
+                }}
+                onCancel={() => setDeleteRoutine(null)}
+            />
         </div>
     )
 }

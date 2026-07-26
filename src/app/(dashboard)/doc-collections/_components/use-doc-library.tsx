@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { DocumentItem, DocumentTagCount } from '@/lib/api'
 import type { Locale } from '@/lib/i18n'
 import {
@@ -52,8 +52,15 @@ export interface DocLibraryState {
     setPreviewOpen: Dispatch<SetStateAction<boolean>>
 }
 
-export function useDocLibrary(allDocuments: DocumentItem[], tags: DocumentTagCount[], locale: Locale): DocLibraryState {
+export function useDocLibrary(
+    allDocuments: DocumentItem[],
+    tags: DocumentTagCount[],
+    locale: Locale,
+    urlDocId: string | null = null,
+): DocLibraryState {
     const router = useRouter()
+    const pathname = usePathname()
+    const searchParams = useSearchParams()
     const [activeTags, setActiveTags] = useState<Set<string>>(new Set())
     const [search, setSearch] = useState('')
     const [source, setSource] = useState<DocSource>('all')
@@ -62,7 +69,6 @@ export function useDocLibrary(allDocuments: DocumentItem[], tags: DocumentTagCou
     const [filtersOpen, setFiltersOpen] = useState(false)
     const [showAllTags, setShowAllTags] = useState(false)
     const [visible, setVisible] = useState(PAGE_SIZE)
-    const [selectedDocId, setSelectedDocId] = useState<string | null>(null)
     const [previewOpen, setPreviewOpen] = useState(true)
 
     const visibleDocuments = useMemo(
@@ -132,20 +138,22 @@ export function useDocLibrary(allDocuments: DocumentItem[], tags: DocumentTagCou
         setVisible(PAGE_SIZE)
     }, [activeTags, activeVis, search, sort, source])
 
-    useEffect(() => {
-        if (feed.length === 0) {
-            setSelectedDocId(null)
-            return
-        }
-        if (!selectedDocId || !feed.some((entry) => entry.doc.id === selectedDocId)) {
-            setSelectedDocId(feed[0].doc.id)
-        }
-    }, [feed, selectedDocId])
+    // 预览选中以 URL `?doc=` 为唯一真源：id 合法且在当前 feed 中才选中；
+    // 缺失/非法/不在 feed 时视觉回落 feed[0]，不反向清洗 URL；feed 为空则无选中。
+    const selectedDoc = useMemo(() => {
+        if (feed.length === 0) return null
+        return feed.find((entry) => entry.doc.id === urlDocId)?.doc ?? feed[0].doc
+    }, [feed, urlDocId])
 
-    const selectedDoc = useMemo(
-        () => feed.find((entry) => entry.doc.id === selectedDocId)?.doc ?? feed[0]?.doc ?? null,
-        [feed, selectedDocId],
-    )
+    // hover/focus 预览只改 URL：写入 doc=<id> 并保留其它 query 参数；
+    // 与当前 query 完全一致时跳过 replace，避免重复导航。
+    const selectDoc = (id: string) => {
+        const params = new URLSearchParams(searchParams.toString())
+        params.set('doc', id)
+        const query = params.toString()
+        if (query === searchParams.toString()) return
+        router.replace(`${pathname}?${query}`, { scroll: false })
+    }
 
     const toggleTag = (name: string) => {
         setActiveTags((prev) => {
@@ -232,7 +240,7 @@ export function useDocLibrary(allDocuments: DocumentItem[], tags: DocumentTagCou
         activeFilterCount,
         clearAllFilters,
         selectedDoc,
-        selectDoc: setSelectedDocId,
+        selectDoc,
         openDocument,
         previewOpen,
         setPreviewOpen,

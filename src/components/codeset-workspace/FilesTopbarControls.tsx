@@ -1,7 +1,7 @@
 'use client'
 
 import type { CSSProperties, ElementType } from 'react'
-import { Code2, GitBranch, Maximize2, SidebarClose, SidebarOpen, StickyNote } from 'lucide-react'
+import { Code2, GitBranch, Maximize2, Minimize2, PanelLeftOpen, SidebarClose, SidebarOpen, StickyNote } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { useImmersive } from '@/components/layout/immersive-mode'
@@ -14,6 +14,7 @@ interface TopbarActionButtonProps {
     active?: boolean
     disabled?: boolean
     revealWhenActive?: boolean
+    className?: string
     onClick?: () => void
 }
 
@@ -23,6 +24,7 @@ function TopbarActionButton({
     active = false,
     disabled = false,
     revealWhenActive = false,
+    className,
     onClick,
 }: TopbarActionButtonProps) {
     const revealLabel = active && revealWhenActive
@@ -44,6 +46,7 @@ function TopbarActionButton({
                     ? 'bg-gray-100 text-gray-950'
                     : 'text-gray-500 hover:bg-gray-100 hover:text-gray-950 focus-visible:ring-2 focus-visible:ring-gray-300',
                 disabled && 'cursor-not-allowed opacity-45',
+                className,
             )}
             style={buttonStyle}
         >
@@ -55,16 +58,18 @@ function TopbarActionButton({
 
 export function FilesTopbarControls() {
     const { locale } = useI18n()
-    const { toggleImmersive } = useImmersive()
+    const { immersive, toggleImmersive } = useImmersive()
     const {
         visible,
         selectedPath,
         sidebarVisible,
         viewMode,
         notesOpen,
+        mobileSidebarOpen,
         toggleSidebar,
         setMode,
         toggleNotes,
+        setMobileSidebarOpen,
     } = useFilesTopbarControlsStore()
     const zh = locale === 'zh'
     const hasSelectedFile = Boolean(selectedPath)
@@ -82,12 +87,25 @@ export function FilesTopbarControls() {
             className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-gray-50/90 px-1 py-1 text-gray-500"
             aria-label={zh ? '源码视图工具' : 'Source view tools'}
         >
+            {/* 移动（<md）侧栏入口：打开页面级 ResponsivePaneDrawer（left）。
+                与桌面 sidebarVisible 分离，只桥接 mobileSidebarOpen。 */}
+            <button
+                type="button"
+                aria-label={zh ? '打开文件侧栏' : 'Open file sidebar'}
+                title={zh ? '打开文件侧栏' : 'Open file sidebar'}
+                aria-expanded={mobileSidebarOpen}
+                onClick={() => setMobileSidebarOpen(true)}
+                className="inline-flex h-7 w-[30px] items-center justify-center rounded-full text-gray-500 outline-none transition-colors hover:bg-gray-100 hover:text-gray-950 focus-visible:ring-2 focus-visible:ring-gray-300 motion-reduce:transition-none md:hidden"
+            >
+                <PanelLeftOpen className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+            </button>
             <TopbarActionButton
                 label={sidebarVisible ? (zh ? '隐藏侧栏' : 'Hide sidebar') : (zh ? '显示侧栏' : 'Show sidebar')}
                 icon={sidebarVisible ? SidebarClose : SidebarOpen}
                 active={sidebarVisible}
                 disabled={!toggleSidebar}
                 onClick={() => toggleSidebar?.()}
+                className="hidden md:inline-flex"
             />
             {hasSelectedFile ? (
                 <>
@@ -110,8 +128,10 @@ export function FilesTopbarControls() {
                 </>
             ) : null}
             <TopbarActionButton
-                label={zh ? '沉浸模式' : 'Immersive mode'}
-                icon={Maximize2}
+                label={immersive ? (zh ? '退出沉浸模式' : 'Exit immersive mode') : (zh ? '沉浸模式' : 'Immersive mode')}
+                icon={immersive ? Minimize2 : Maximize2}
+                active={immersive}
+                revealWhenActive
                 onClick={toggleImmersive}
             />
             <TopbarActionButton

@@ -2,9 +2,17 @@ import type {
     CardsAccentSwatch,
     CardsHeadingFont,
     CardsThemePreset,
+    CardsThemePresetId,
 } from './cardsThemeRegistry'
 
 type CardsThemeVariables = Record<`--${string}`, string>
+
+// Cards 状态壳（loading/empty/error）不持有自己的主题存储，唯一真源是全站
+// cs_theme 偏好（light | dark，默认 light）：light 固定映射 light-minimal，
+// dark 映射 dark-gold（Cards dashboard ready 后的 localStorage preset 选择不受影响）。
+export function resolveCardsStatusShellPresetId(siteTheme: 'light' | 'dark'): CardsThemePresetId {
+    return siteTheme === 'dark' ? 'dark-gold' : 'light-minimal'
+}
 
 const DARK_NODE_COLORS: Record<string, string> = {
     'node-file': '#4a7c9b',

@@ -23,6 +23,7 @@ describe('markdown scroll sync helpers', () => {
     afterEach(() => {
         document.body.innerHTML = ''
         vi.restoreAllMocks()
+        vi.unstubAllGlobals()
     })
 
     it('looks up headings inside the current markdown scroll container', () => {
@@ -121,5 +122,65 @@ describe('markdown scroll sync helpers', () => {
         scrollMarkdownHeadingIntoContainer(container, target, { behavior: 'smooth' })
 
         expect(scrollTo).toHaveBeenCalledWith({ top: 376, behavior: 'smooth' })
+    })
+
+    it('keeps smooth behavior when matchMedia reports no reduced-motion preference', () => {
+        document.body.innerHTML = '<div id="container"><h2 id="target">Target</h2></div>'
+
+        const matchMedia = vi.fn((query: string) => ({
+            matches: false,
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        }))
+        vi.stubGlobal('matchMedia', matchMedia)
+
+        const container = document.getElementById('container') as HTMLElement
+        const target = document.getElementById('target') as HTMLElement
+        const scrollTo = vi.fn()
+
+        container.scrollTop = 100
+        container.scrollTo = scrollTo as unknown as typeof container.scrollTo
+        mockRect(container, 200)
+        mockRect(target, 500)
+
+        scrollMarkdownHeadingIntoContainer(container, target, { behavior: 'smooth' })
+
+        expect(matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)')
+        expect(scrollTo).toHaveBeenCalledWith({ top: 376, behavior: 'smooth' })
+    })
+
+    it('downgrades smooth to auto when the user prefers reduced motion', () => {
+        document.body.innerHTML = '<div id="container"><h2 id="target">Target</h2></div>'
+
+        const matchMedia = vi.fn((query: string) => ({
+            matches: query === '(prefers-reduced-motion: reduce)',
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        }))
+        vi.stubGlobal('matchMedia', matchMedia)
+
+        const container = document.getElementById('container') as HTMLElement
+        const target = document.getElementById('target') as HTMLElement
+        const scrollTo = vi.fn()
+
+        container.scrollTop = 100
+        container.scrollTo = scrollTo as unknown as typeof container.scrollTo
+        mockRect(container, 200)
+        mockRect(target, 500)
+
+        scrollMarkdownHeadingIntoContainer(container, target, { behavior: 'smooth' })
+
+        // reduced-motion 命中：即时定位，滚动目标计算不变
+        expect(scrollTo).toHaveBeenCalledWith({ top: 376, behavior: 'auto' })
     })
 })

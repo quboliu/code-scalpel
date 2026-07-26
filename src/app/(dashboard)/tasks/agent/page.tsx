@@ -1,10 +1,11 @@
 'use client'
 
-import { StatTile } from '@/components/viz/StatTile'
+import { StatTile, type StatTileProps } from '@/components/viz/StatTile'
 import { Donut } from '@/components/viz/Donut'
 import { seriesColor } from '@/components/viz/theme'
 import { Coins } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Bot, GitBranch, RefreshCw, Wrench, Zap, type LucideIcon } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -14,6 +15,7 @@ import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { TaskDataHealthNotice } from '@/components/tasks/task-data-health-notice'
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 import { normalizeStatus, statusTone } from '@/lib/tasks/types'
@@ -31,8 +33,32 @@ function formatTokens(n: number): string {
 }
 
 export default function TasksAgentPage() {
+    return (
+        // useSearchParams 需要 Suspense 边界（Next 15）；fallback 与加载骨架同构。
+        <Suspense
+            fallback={
+                <div className="space-y-5">
+                    <div className="grid grid-cols-5 gap-4">
+                        {Array.from({ length: 5 }).map((_, i) => (
+                            <CardSkeleton key={i} />
+                        ))}
+                    </div>
+                    <CardSkeleton className="h-72" />
+                </div>
+            }
+        >
+            <TasksAgentView />
+        </Suspense>
+    )
+}
+
+function TasksAgentView() {
     const { t, locale } = useI18n()
     const zh = locale === 'zh'
+    const searchParams = useSearchParams()
+    // P40 #6 v1：/tasks/agent?session=<id> 深链——仅在已加载的 recent 列表内定位，
+    // 不虚构按 id 查询会话的后端端点（v2 属 B7 后端登记）。
+    const sessionParam = searchParams.get('session')
 
     const { data, isLoading, error, refetch, isFetching } = useQuery({
         queryKey: ['observability-agent'],
@@ -41,16 +67,30 @@ export default function TasksAgentPage() {
         refetchInterval: 15000,
     })
 
+    const locatedSessionId = sessionParam && data?.recent.some((session) => session.id === sessionParam) ? sessionParam : null
+    const highlightedRowRef = useRef<HTMLTableRowElement | null>(null)
+    useEffect(() => {
+        // 定位成功时滚动到该行；instant（auto）滚动，无动画，reduced-motion 无需特判。
+        highlightedRowRef.current?.scrollIntoView?.({ block: 'center' })
+    }, [locatedSessionId])
+
     const pageHeader = (
         <PageHeader
             title={t('layout.tasksAgent')}
             count={data ? `${data.recent.length} ${zh ? '个最近会话' : data.recent.length === 1 ? 'recent session' : 'recent sessions'}` : undefined}
             description={t('tasks.agentDesc')}
             action={
-                <Button variant="outline" size="sm" onClick={() => refetch()} isLoading={isFetching} className="gap-1.5 rounded-full px-3.5">
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    {t('observability.refresh')}
-                </Button>
+                <div className="flex items-center gap-2">
+                    {data ? (
+                        <span className="text-[11px] text-gray-400" data-testid="agent-updated-at">
+                            {t('observability.lastUpdated', { date: formatDate(data.generated_at, locale) })}
+                        </span>
+                    ) : null}
+                    <Button variant="outline" size="sm" onClick={() => refetch()} isLoading={isFetching} className="gap-1.5 rounded-full px-3.5">
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        {t('observability.refresh')}
+                    </Button>
+                </div>
             }
         />
     )
@@ -59,17 +99,17 @@ export default function TasksAgentPage() {
         return (
             <div className="space-y-5">
                 {pageHeader}
-                <AssetGrid className="sm:grid-cols-2 xl:grid-cols-5">
+                <div className="grid grid-cols-5 gap-4">
                     {Array.from({ length: 5 }).map((_, i) => (
                         <CardSkeleton key={i} />
                     ))}
-                </AssetGrid>
+                </div>
                 <CardSkeleton className="h-72" />
             </div>
         )
     }
 
-    if (error || !data) {
+    if (!data) {
         return (
             <div className="space-y-5">
                 {pageHeader}
@@ -90,9 +130,15 @@ export default function TasksAgentPage() {
 
     const { summary } = data
 
-    const summaryCards = [
+    // 与 P36 会话成功率 KPI 同规则：≥90% good、<60% warning；0 会话不渲染警示色。
+    const successRateTone: StatTileProps['tone'] =
+        summary.sessions_total > 0
+            ? summary.success_rate >= 0.9 ? 'good' : summary.success_rate < 0.6 ? 'warning' : 'default'
+            : 'default'
+
+    const summaryCards: Array<{ label: string; value: string | number; tone?: StatTileProps['tone']; testId?: string }> = [
         { label: t('agent.obs.sessionsTotal'), value: summary.sessions_total },
-        { label: t('agent.obs.successRate'), value: `${(summary.success_rate * 100).toFixed(1)}%` },
+        { label: t('agent.obs.successRate'), value: `${(summary.success_rate * 100).toFixed(1)}%`, tone: successRateTone, testId: 'agent-success-rate' },
         { label: t('agent.obs.avgDuration'), value: formatDuration(summary.avg_duration_ms) },
         { label: t('agent.obs.avgSteps'), value: summary.avg_step_count.toFixed(1) },
         { label: t('agent.obs.totalTokens'), value: formatTokens(summary.total_prompt_tokens + summary.total_completion_tokens) },
@@ -102,11 +148,17 @@ export default function TasksAgentPage() {
         <div className="space-y-5">
             {pageHeader}
 
-            <AssetGrid className="sm:grid-cols-2 xl:grid-cols-5">
+            {error ? (
+                <TaskDataHealthNotice variant="stale" testId="agent-data-stale">
+                    <p>{t('tasks.dataHealth.refreshFailedAt', { date: formatDate(data.generated_at, locale) })}</p>
+                </TaskDataHealthNotice>
+            ) : null}
+
+            <div className="grid grid-cols-5 gap-4">
                 {summaryCards.map((item) => (
-                    <MetricCard key={item.label} label={item.label} value={item.value} zh={zh} />
+                    <MetricCard key={item.label} label={item.label} value={item.value} tone={item.tone} testId={item.testId} zh={zh} />
                 ))}
-            </AssetGrid>
+            </div>
 
             <Panel>
                 <SectionTitle icon={Wrench} title={t('agent.obs.toolStats')} />
@@ -117,11 +169,11 @@ export default function TasksAgentPage() {
                         <table className="w-full text-sm">
                             <thead>
                                 <tr className="border-b border-black/[0.06] text-left text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                                    <th className="pb-2 pr-4">{t('agent.obs.toolName')}</th>
-                                    <th className="pb-2 pr-4 text-right">{t('agent.obs.callCount')}</th>
-                                    <th className="pb-2 pr-4 text-right">{t('agent.obs.avgDurationMs')}</th>
-                                    <th className="pb-2 pr-4 text-right">{t('agent.obs.errorCount')}</th>
-                                    <th className="pb-2 text-right">{t('agent.obs.errorRate')}</th>
+                                    <th scope="col" className="pb-2 pr-4">{t('agent.obs.toolName')}</th>
+                                    <th scope="col" className="pb-2 pr-4 text-right">{t('agent.obs.callCount')}</th>
+                                    <th scope="col" className="pb-2 pr-4 text-right">{t('agent.obs.avgDurationMs')}</th>
+                                    <th scope="col" className="pb-2 pr-4 text-right">{t('agent.obs.errorCount')}</th>
+                                    <th scope="col" className="pb-2 text-right">{t('agent.obs.errorRate')}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -148,6 +200,9 @@ export default function TasksAgentPage() {
                         </table>
                     </div>
                 )}
+                {data.tool_stats.length > 0 ? (
+                    <p className="text-[11px] text-neutral-400" data-testid="agent-error-rate-note">{t('agent.obs.errorRateThresholdNote')}</p>
+                ) : null}
             </Panel>
 
             <div className="grid gap-4 xl:grid-cols-2">
@@ -181,12 +236,13 @@ export default function TasksAgentPage() {
                                 <div key={i} className="flex items-center justify-between gap-3 rounded-lg border border-black/[0.07] bg-white px-3 py-2.5">
                                     <div className="flex min-w-0 flex-wrap items-center gap-1">
                                         {wf.sequence.map((tool, j) => (
-                                            <span key={j} className="flex items-center gap-1">
+                                            // 相邻工具名+箭头为不拆分组：长链整体 wrap，箭头不与工具名拆行。
+                                            <span key={j} className="flex items-center gap-1 whitespace-nowrap">
                                                 <code className="rounded-md border border-black/[0.06] bg-neutral-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-neutral-700">
                                                     {tool}
                                                 </code>
                                                 {j < wf.sequence.length - 1 && (
-                                                    <span className="text-xs text-neutral-400">→</span>
+                                                    <span className="text-xs text-neutral-400" aria-hidden="true">→</span>
                                                 )}
                                             </span>
                                         ))}
@@ -214,6 +270,17 @@ export default function TasksAgentPage() {
 
             <Panel>
                 <SectionTitle icon={Bot} title={t('agent.obs.recentSessions')} />
+                {sessionParam ? (
+                    locatedSessionId ? (
+                        <p role="status" className="text-xs text-sky-700" data-testid="agent-session-located">
+                            {t('agent.obs.sessionLocated', { id: sessionParam })}
+                        </p>
+                    ) : (
+                        <TaskDataHealthNotice variant="stale" testId="agent-session-not-found">
+                            <p className="break-all">{t('agent.obs.sessionNotInRecent', { id: sessionParam })}</p>
+                        </TaskDataHealthNotice>
+                    )
+                ) : null}
                 {data.recent.length === 0 ? (
                     <EmptyInline>{t('agent.obs.noSessions')}</EmptyInline>
                 ) : (
@@ -221,21 +288,29 @@ export default function TasksAgentPage() {
                         <table className="w-full text-left text-[13px]">
                             <thead>
                                 <tr className="border-b border-gray-200 text-[11px] uppercase tracking-wide text-gray-500">
-                                    <th className="py-1.5 pr-3 font-semibold">{zh ? '状态' : 'Status'}</th>
-                                    <th className="py-1.5 pr-3 font-semibold">{zh ? '项目' : 'Project'}</th>
-                                    <th className="py-1.5 pr-3 font-semibold">{zh ? '类型/策略' : 'Type / strategy'}</th>
-                                    <th className="py-1.5 pr-3 text-right font-semibold">{zh ? '耗时' : 'Duration'}</th>
-                                    <th className="py-1.5 pr-3 text-right font-semibold">{zh ? '步数' : 'Steps'}</th>
-                                    <th className="py-1.5 pr-3 text-right font-semibold">{zh ? '工具' : 'Tools'}</th>
-                                    <th className="py-1.5 pr-3 text-right font-semibold">Tokens</th>
-                                    <th className="py-1.5 font-semibold">{zh ? '时间' : 'When'}</th>
+                                    <th scope="col" className="py-1.5 pr-3 font-semibold">{zh ? '状态' : 'Status'}</th>
+                                    <th scope="col" className="py-1.5 pr-3 font-semibold">{zh ? '项目' : 'Project'}</th>
+                                    <th scope="col" className="py-1.5 pr-3 font-semibold">{zh ? '类型/策略' : 'Type / strategy'}</th>
+                                    <th scope="col" className="py-1.5 pr-3 text-right font-semibold">{zh ? '耗时' : 'Duration'}</th>
+                                    <th scope="col" className="py-1.5 pr-3 text-right font-semibold">{zh ? '步数' : 'Steps'}</th>
+                                    <th scope="col" className="py-1.5 pr-3 text-right font-semibold">{zh ? '工具' : 'Tools'}</th>
+                                    <th scope="col" className="py-1.5 pr-3 text-right font-semibold">Tokens</th>
+                                    <th scope="col" className="py-1.5 font-semibold">{zh ? '时间' : 'When'}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {data.recent.map((session) => {
                                     const failed = normalizeStatus(session.status) === 'failed'
+                                    const highlighted = locatedSessionId === session.id
                                     return (
-                                        <tr key={session.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/60" title={session.error_message || session.id}>
+                                        <tr
+                                            key={session.id}
+                                            ref={highlighted ? highlightedRowRef : undefined}
+                                            aria-current={highlighted ? 'true' : undefined}
+                                            data-testid={highlighted ? 'agent-session-highlight' : undefined}
+                                            className={cn('border-b border-gray-50 last:border-0 hover:bg-gray-50/60', highlighted && 'bg-sky-50 hover:bg-sky-50')}
+                                            title={session.error_message || session.id}
+                                        >
                                             <td className="py-1.5 pr-3">
                                                 <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold', statusTone(normalizeStatus(session.status)))}>
                                                     {session.status}
@@ -270,15 +345,19 @@ function MetricCard({
     value,
     icon: Icon,
     iconClassName: _iconClassName,
+    tone,
+    testId,
     zh: _zh,
 }: {
     label: string
     value: string | number
     icon?: LucideIcon
     iconClassName?: string
+    tone?: StatTileProps['tone']
+    testId?: string
     zh: boolean
 }) {
-    return <StatTile label={label} value={String(value)} icon={Icon} />
+    return <StatTile label={label} value={String(value)} icon={Icon} tone={tone} testId={testId} />
 }
 
 function Panel({ children }: { children: ReactNode }) {

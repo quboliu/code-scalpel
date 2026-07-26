@@ -26,28 +26,40 @@
 export const DEFAULT_REDIRECT = '/codesets'
 
 /**
- * 把不可信的 redirect 参数收敛成一个安全的站内路径。
- *
- * @param raw 来自 URL query 的原始值（可能是攻击者构造的任意字符串）
- * @returns 一个保证以单个 `/` 开头的站内相对路径；任何可疑输入都回退到 DEFAULT_REDIRECT
+ * 单值安全归一化：合法站内相对路径原样返回，任何可疑输入返回 null。
+ * raw 与 fallback 共用同一套校验，保证 safeRedirect 的返回值永远是安全站内路径。
  */
-export function safeRedirect(raw: string | null | undefined): string {
-    if (!raw) return DEFAULT_REDIRECT
+function normalizeSafePath(raw: string | null | undefined): string | null {
+    if (!raw) return null
 
     // 先剥掉首尾空白与控制字符：`\tjavascript:alert(1)` 这类夹带在很多解析器里能生效。
     // eslint-disable-next-line no-control-regex
     const value = raw.trim().replace(/[\u0000-\u001F\u007F]/g, '')
-    if (!value) return DEFAULT_REDIRECT
+    if (!value) return null
 
     // 必须是绝对路径形式的站内路径。
-    if (!value.startsWith('/')) return DEFAULT_REDIRECT
+    if (!value.startsWith('/')) return null
 
     // `//host` 协议相对 URL、`/\host` 反斜杠变体 —— 两者都会被浏览器解析成外部域。
-    if (value.startsWith('//') || value.startsWith('/\\')) return DEFAULT_REDIRECT
+    if (value.startsWith('//') || value.startsWith('/\\')) return null
 
     // 保险起见再拦一道伪协议。理论上前面「必须以 / 开头」已经挡住了 `javascript:`，
     // 但这一层是纵深防御：将来若有人放宽了上面的规则，这里仍然兜得住。
-    if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return DEFAULT_REDIRECT
+    if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return null
 
     return value
+}
+
+/**
+ * 把不可信的 redirect 参数收敛成一个安全的站内路径。
+ *
+ * @param raw 来自 URL query 的原始值（可能是攻击者构造的任意字符串）
+ * @param fallback 校验不通过时的回落路径，默认 DEFAULT_REDIRECT（/codesets）。
+ *                 fallback 本身也走同一套安全归一化：不合法（外链、伪协议、
+ *                 `//host`、`/\host`、空值等）时回落到 DEFAULT_REDIRECT。
+ * @returns 一个保证以单个 `/` 开头的站内相对路径；raw 可疑时返回安全化后的 fallback
+ */
+export function safeRedirect(raw: string | null | undefined, fallback: string = DEFAULT_REDIRECT): string {
+    const safeFallback = normalizeSafePath(fallback) ?? DEFAULT_REDIRECT
+    return normalizeSafePath(raw) ?? safeFallback
 }

@@ -220,4 +220,53 @@ describe('useParadigmSpaceFilters', () => {
             ['Mermaid', 2],
         ])
     })
+
+    it('declares facet sections per kind: diagram puts engine first; codeset/document keep the fixed five', () => {
+        const diagram = renderFilters('diagram')
+        expect(diagram.result.current.filterSections.map((candidate) => candidate.id)).toEqual([
+            'engine', 'origin', 'visibility', 'binding', 'curation', 'version',
+        ])
+
+        for (const kind of ['codeset', 'document'] as const) {
+            const { result } = renderHook(() => useParadigmSpaceFilters(items, kind))
+            expect(result.current.filterSections.map((candidate) => candidate.id)).toEqual([
+                'origin', 'visibility', 'binding', 'curation', 'version',
+            ])
+        }
+    })
+
+    it('gives engine facets a stable non-text icon from ENGINE_META colors, with a neutral fallback', () => {
+        const diagram = renderFilters('diagram')
+        const mermaidIcon = facet(diagram.result, 'engine', 'Mermaid').icon as unknown as { props: Record<string, unknown> }
+        expect(mermaidIcon.props['data-engine-icon']).toBe('Mermaid')
+        expect(String(mermaidIcon.props.className)).toContain('bg-purple-500')
+
+        const unknownEngines = [
+            fixture({
+                id: 'x',
+                title: 'X Pattern',
+                origin: 'user',
+                visibility: 'private',
+                linkCount: 0,
+                userEdited: false,
+                version: 1,
+                engine: 'drawio',
+                updatedAt: '2026-07-05T00:00:00Z',
+            }),
+            fixture({
+                id: 'y',
+                title: 'Y Pattern',
+                origin: 'user',
+                visibility: 'private',
+                linkCount: 0,
+                userEdited: false,
+                version: 1,
+                engine: 'mermaid',
+                updatedAt: '2026-07-04T00:00:00Z',
+            }),
+        ]
+        const { result } = renderHook(() => useParadigmSpaceFilters(unknownEngines, 'diagram'))
+        const fallbackIcon = facet(result, 'engine', 'drawio').icon as unknown as { props: Record<string, unknown> }
+        expect(String(fallbackIcon.props.className)).toContain('bg-gray-300')
+    })
 })

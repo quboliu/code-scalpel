@@ -13,12 +13,17 @@ export interface DonutDatum {
 export function Donut({ data, size = 120, centerLabel }: { data: DonutDatum[]; size?: number; centerLabel?: string }) {
     const total = data.reduce((sum, d) => sum + d.value, 0)
     if (total <= 0) return <p className="py-6 text-center text-xs text-gray-400">—</p>
+    // 可访问名必须自包含：总量 + 每项 label/value/百分比；不硬编码英文兜底词，
+    // centerLabel 缺失时以 `<total> — ...` 开头，不得退化。
+    const percent = (value: number) => Math.round((value / total) * 100)
+    const items = data.map((d) => `${d.label}: ${formatNumber(d.value)} (${percent(d.value)}%)`).join(', ')
+    const accessibleLabel = centerLabel ? `${centerLabel}: ${formatNumber(total)} — ${items}` : `${formatNumber(total)} — ${items}`
     const radius = size / 2 - 6
     const circumference = 2 * Math.PI * radius
     let offset = 0
     return (
         <div className="flex items-center gap-4">
-            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={centerLabel}>
+            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={accessibleLabel}>
                 <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
                     {data.map((datum) => {
                         const fraction = datum.value / total

@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { NodeMouseHandler } from '@xyflow/react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 
 import type { CardsFlowNode, CardsGraphModel, CardsSelection } from '../../lib/cardsModel'
 import {
@@ -187,6 +188,82 @@ export function useCardsNavigation(
         }
         navigateToContext({ graphViewMode, activeLayerId, activePackageId, selectedNodeId: selectedNodeId === node.id ? null : node.id })
     }, [activeLayerId, activePackageId, expandedFileIds, graphViewMode, model.layerByPackage, model.nodeToSelection, navigateToContext, selectedNodeId, setFileExpanded])
+
+    // —— #10 Cards node 深链 v1（?view=cards&node=<nodeId>）——
+    // 公开 next/navigation API：router.replace 双向同步；searchParams 为响应式
+    // 真源，初始加载与浏览器前进/后退走同一条恢复路径。
+    const router = useRouter()
+    const searchParams = useSearchParams()
+    const pathname = usePathname()
+    const deepLinkNodeParam = searchParams?.get('node') ?? null
+    // 双向同步的单一账本：我们认知中 URL 当前应呈现的 node 值。
+    const deepLinkUrlNodeRef = useRef<string | null>(null)
+    // 等待 router 传播的写入账本：state→URL 主动 replace 后，Next 把新 URL 反映到
+    // useSearchParams 之前有异步窗口。记住预计 node 值（expected）与写入前 URL 的
+    // node 值（previous）：窗口内再观察到 previous 属于 stale URL（保留 selection），
+    // 观察到 expected 则消费等待；观察到其他值才是真实外部导航。
+    const deepLinkPendingWriteRef = useRef<{ expected: string | null; previous: string | null } | null>(null)
+    // URL 驱动的恢复刚发生的那个 commit 跳过 state→URL 回写，避免互相清空/死循环。
+    const deepLinkSuppressWriteRef = useRef(false)
+
+    // URL → state：以当前 URL 为准恢复。只接受 model.nodeToSelection 中已存在的
+    // node；无效/未知 node 安全忽略——不伪造选中、不动 URL、不污染其他参数。
+    useEffect(() => {
+        if (!searchParams) return
+        const pendingWrite = deepLinkPendingWriteRef.current
+        if (pendingWrite) {
+            if (deepLinkNodeParam === pendingWrite.expected) {
+                // 我们的 replace 已传播回来：消费等待状态，无需任何恢复。
+                deepLinkPendingWriteRef.current = null
+                return
+            }
+            if (deepLinkNodeParam === pendingWrite.previous) {
+                // stale URL：replace 尚未传播，保留刚刚的 selection，不清除也不重写。
+                return
+            }
+            // 既非预计值也非写入前旧值：真实外部导航，放弃等待并按当前 URL 恢复。
+            deepLinkPendingWriteRef.current = null
+        }
+        if (deepLinkNodeParam === deepLinkUrlNodeRef.current) return
+        if (deepLinkNodeParam) {
+            if (graphViewMode !== 'structural') return
+            const selection = model.nodeToSelection.get(deepLinkNodeParam)
+            if (!selection) return
+            deepLinkUrlNodeRef.current = deepLinkNodeParam
+            deepLinkSuppressWriteRef.current = true
+            revealSelection(selection, deepLinkNodeParam)
+            return
+        }
+        deepLinkUrlNodeRef.current = null
+        deepLinkSuppressWriteRef.current = true
+        if (selectedNodeId) clearSelection()
+    }, [clearSelection, deepLinkNodeParam, graphViewMode, model.nodeToSelection, revealSelection, searchParams, selectedNodeId])
+
+    // state → URL：结构 Cards 图中可验证（nodeToSelection 存在）的 selection 用
+    // router.replace(..., { scroll: false }) 同步 node；从当前 searchParams 重建
+    // query，原样保留 view=cards 与全部无关参数（diffFiles/changedFiles 等）；
+    // 清除选中或选中不可验证时删除 node。knowledge/domain 的临时选中不编码。
+    useEffect(() => {
+        if (!searchParams) return
+        if (deepLinkSuppressWriteRef.current) {
+            deepLinkSuppressWriteRef.current = false
+            return
+        }
+        const verifiableNodeId = graphViewMode === 'structural' && selectedNodeId && model.nodeToSelection.has(selectedNodeId)
+            ? selectedNodeId
+            : null
+        if (verifiableNodeId === deepLinkUrlNodeRef.current) return
+        // 先记账（预计值 + 写入前 URL 的旧值）再 replace：传播窗口内的 stale
+        // 重渲染由 URL→state 据此识别，不会误判为浏览器回退。
+        deepLinkPendingWriteRef.current = { expected: verifiableNodeId, previous: deepLinkNodeParam }
+        deepLinkUrlNodeRef.current = verifiableNodeId
+        const params = new URLSearchParams(searchParams.toString())
+        if (verifiableNodeId) params.set('node', verifiableNodeId)
+        else params.delete('node')
+        const query = params.toString()
+        const base = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '')
+        router.replace(query ? `${base}?${query}` : base, { scroll: false })
+    }, [deepLinkNodeParam, graphViewMode, model.nodeToSelection, pathname, router, searchParams, selectedNodeId])
 
     return {
         selectedNodeId,

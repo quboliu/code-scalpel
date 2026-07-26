@@ -8,6 +8,7 @@ import { api, type Project } from '@/lib/api'
 import { PERSONAL_SCOPE, sameScope, type StudioScope } from '@/lib/studio/scope'
 import { useI18n } from '@/lib/i18n'
 import { Avatar } from '@/components/Avatar'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { AVATAR_CHANGED_EVENT, DEFAULT_AVATAR_STYLE, getAvatarStyle, type AvatarStyle } from '@/lib/avatar'
 import { langColor } from '@/lib/lang-color'
 import { langIcon } from '@/lib/lang-icon'
@@ -151,7 +152,7 @@ export default function SpaceSwitcher({
     scope: StudioScope
     onChange: (scope: StudioScope) => void
 }) {
-    const { locale } = useI18n()
+    const { locale, t } = useI18n()
     const zh = locale === 'zh'
     const user = useAuthStore((s) => s.user)
     const [avatarStyle, setAvatarStyle] = useState<AvatarStyle>(DEFAULT_AVATAR_STYLE)
@@ -231,17 +232,32 @@ export default function SpaceSwitcher({
     }
 
     return (
+        // 自带 TooltipProvider：app providers 已有，这里兜底让组件在任意测试/ Storybook 环境可独立渲染。
+        <TooltipProvider>
         <div ref={rootRef} className="relative px-2 pb-1">
-            <button
-                onClick={() => setOpen((v) => !v)}
-                data-testid="space-switcher"
-                className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
-                title={currentName}
-            >
-                <SpaceAvatar scopeName={currentName} language={currentProject?.language} personal={personal} size="xs" userEmail={user?.email} avatarStyle={avatarStyle} />
-                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-gray-900 dark:text-gray-100">{currentName}</span>
-                <ChevronsUpDown size={13} className="flex-none text-gray-300 transition-colors group-hover:text-gray-500" />
-            </button>
+            {/* T5-B：触发按钮常显 scope 徽标（个人/项目），并用 ui/Tooltip 解释当前空间含义。 */}
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <button
+                        onClick={() => setOpen((v) => !v)}
+                        data-testid="space-switcher"
+                        className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
+                    >
+                        <SpaceAvatar scopeName={currentName} language={currentProject?.language} personal={personal} size="xs" userEmail={user?.email} avatarStyle={avatarStyle} />
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-gray-900 dark:text-gray-100">{currentName}</span>
+                        <span
+                            data-testid="space-scope-badge"
+                            className="flex-none rounded bg-gray-100 px-1.5 py-px text-[10px] font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                        >
+                            {personal ? t('studio.shell.scopePersonal') : t('studio.shell.scopeProject')}
+                        </span>
+                        <ChevronsUpDown size={13} className="flex-none text-gray-300 transition-colors group-hover:text-gray-500" />
+                    </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="max-w-[260px]">
+                    {personal ? t('studio.shell.scopeTooltipPersonal') : t('studio.shell.scopeTooltipProject')}
+                </TooltipContent>
+            </Tooltip>
 
             {open && (
                 <div className="absolute left-2 right-2 z-30 mt-1 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-black/[0.08] dark:bg-gray-900 dark:ring-white/10">
@@ -341,5 +357,6 @@ export default function SpaceSwitcher({
                 </div>
             )}
         </div>
+        </TooltipProvider>
     )
 }

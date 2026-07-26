@@ -1,10 +1,11 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, GitCompareArrows, Search } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, GitCompareArrows } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 
 import {
     instanceListHref,
@@ -16,11 +17,15 @@ import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
 import { FilterRail } from '@/components/hf/FilterRail'
+import { SearchInput } from '@/components/hf/SearchInput'
+import { SelectionActionBar } from '@/components/hf/SelectionActionBar'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
 import { api, type ParadigmAssetKind } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
 import { hydrateShelfItem } from '../model'
+import { buildFusionHref } from '../fusion-navigation'
 import {
     useParadigmSpaceFilters,
     type ParadigmSpaceSort,
@@ -29,6 +34,14 @@ import {
 type Props = {
     kind: ParadigmAssetKind
 }
+
+/* T8-J / P21—P23（仅桌面）：
+   P21 #1 顶部工具行收编 canonical SearchInput + token 化排序 Select；
+   P21 #2 SelectionActionBar 文档流复用（真实计数/清除/<2 disabled/aria-pressed 模式开关）；
+   P21 #4 非空态页头「提取范式」次级入口 → 真实实例列表；
+   P21 #5 facet 按 kind 声明式注册（见 hook）；P21 #6 FilterRail 消费 --topbar-h；
+   P22 #5 / P23 #4 提取入口三 kind 语义一致；P22 #6 / P23 #6 空态引导按 kind 精准指向。
+   queryKey 形状与 buildFusionHref 的 href/error 契约保持不变。 */
 
 /**
  * 范式镜像空间：与实例列表页互为翻转的「另一个空间」。
@@ -72,6 +85,40 @@ export function ParadigmSpacePage({ kind }: Props) {
         setFiltersOpen,
     } = useParadigmSpaceFilters(items, kind)
 
+    // 搜索/筛选/排序改变后，选择集合只保留当前可见 id——不留下隐藏的融合选择。
+    const visibleIdSet = useMemo(() => new Set(filtered.map((item) => item.paradigm.id)), [filtered])
+    useEffect(() => {
+        setSelectedIds((current) => {
+            if (current.size === 0) return current
+            let changed = false
+            const next = new Set<string>()
+            for (const id of current) {
+                if (visibleIdSet.has(id)) next.add(id)
+                else changed = true
+            }
+            return changed ? next : current
+        })
+    }, [visibleIdSet])
+
+    const toggleSelected = (id: string) => {
+        setSelectedIds((current) => {
+            const next = new Set(current)
+            if (next.has(id)) next.delete(id)
+            else next.add(id)
+            return next
+        })
+    }
+
+    // 融合导航语义与既有错误路径保持不变（至少两项；storage 失败 toast，不导航不清空）。
+    const handleFuseSelected = () => {
+        const result = buildFusionHref(Array.from(selectedIds), `/paradigms/${kind}`)
+        if (result.ok) {
+            router.push(result.href)
+        } else if (result.error !== 'empty-selection') {
+            toast.error(t('paradigms.fusion.selectionHandoffError'))
+        }
+    }
+
     return (
         <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
             <FilterRail
@@ -81,7 +128,7 @@ export function ParadigmSpacePage({ kind }: Props) {
                 clearLabel={t('workbench.picker.clearN', { count: activeFilterCount })}
                 onClear={clearAll}
                 facetButtonClassName="leading-[24px]"
-                className="no-scrollbar hidden text-base leading-6 lg:col-span-3 lg:block lg:sticky lg:top-0 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
+                className="no-scrollbar hidden text-base leading-6 lg:col-span-3 lg:block lg:sticky lg:top-[var(--topbar-h)] lg:max-h-[calc(100vh_-_var(--topbar-h))] lg:self-start lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain"
             />
 
             <main className="min-w-0 lg:col-span-9">
@@ -92,14 +139,14 @@ export function ParadigmSpacePage({ kind }: Props) {
                         instanceLabel={t(`paradigms.instanceLabel.${kind}`)}
                     />
 
-                    <div className="relative min-w-0 flex-1 sm:max-w-xs">
-                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                        <input
-                            type="search"
-                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
-                            placeholder={t('paradigms.filters.searchPlaceholder')}
+                    <div className="w-56 max-w-full">
+                        <SearchInput
                             value={query}
-                            onChange={(event) => setQuery(event.target.value)}
+                            onChange={setQuery}
+                            aria-label={t('paradigms.shelf.searchLabel')}
+                            clearLabel={t('paradigms.shelf.clearSearch')}
+                            placeholder={t('paradigms.filters.searchPlaceholder')}
+                            className="h-9 rounded-full border-gray-200 bg-white text-sm shadow-sm"
                         />
                     </div>
 
@@ -112,28 +159,57 @@ export function ParadigmSpacePage({ kind }: Props) {
                         )}
                     </button>
 
-                    <label className="flex items-center gap-1.5 text-sm text-gray-500">
-                        <span className="hidden sm:inline">{t('workbench.picker.sort')}</span>
-                        <select
+                    <div className="w-40 max-w-full">
+                        <Select
+                            aria-label={t('paradigms.shelf.sortLabel')}
                             value={sort}
                             onChange={(event) => setSort(event.target.value as ParadigmSpaceSort)}
-                            className="cs-select"
+                            className="h-9 rounded-full border-gray-200 bg-white py-1 pl-3.5 text-sm shadow-sm"
                         >
                             <option value="updated">{t('paradigms.filters.sortRecent')}</option>
                             <option value="links">{t('paradigms.filters.sortLinks')}</option>
                             <option value="title">{t('paradigms.filters.sortTitle')}</option>
-                        </select>
-                    </label>
+                        </Select>
+                    </div>
 
                     <div className="ml-auto flex items-center gap-2">
-                        <Button size="sm" variant="outline" className="h-8 rounded-full px-3.5" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}>
+                        {items.length > 0 ? (
+                            <Button asChild size="sm" variant="ghost" className="h-8 rounded-full px-3 text-gray-500">
+                                <Link href={instanceListHref(kind)}>
+                                    {t('paradigms.space.extractAction')}
+                                    <ArrowUpRight aria-hidden className="ml-1 h-3.5 w-3.5" />
+                                </Link>
+                            </Button>
+                        ) : null}
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 rounded-full px-3.5"
+                            aria-pressed={selectionMode}
+                            onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}
+                        >
                             <GitCompareArrows className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.actions.fuse')}
                         </Button>
-                        {selectionMode ? <Button size="sm" className="h-8 rounded-full px-3.5" disabled={selectedIds.size < 2} onClick={() => router.push(`/paradigms/fuse?ids=${Array.from(selectedIds).map(encodeURIComponent).join(',')}`)}>
-                            {t('paradigms.shelf.fuseSelected', { count: selectedIds.size })}
-                        </Button> : null}
                     </div>
                 </div>
+
+                {/* 选择操作条：文档流内挂点（不做 fixed/sticky），有真实计数/清除/融合主操作。 */}
+                {selectionMode && selectedIds.size > 0 ? (
+                    <div className="mb-3">
+                        <SelectionActionBar
+                            count={selectedIds.size}
+                            label={t('paradigms.shelf.selectionBarLabel')}
+                            clearLabel={t('paradigms.shelf.clearSelection')}
+                            formatCount={(count) => t('paradigms.shelf.selectedCount', { count })}
+                            onClear={() => setSelectedIds(new Set())}
+                            primaryAction={(
+                                <Button size="sm" disabled={selectedIds.size < 2} onClick={handleFuseSelected}>
+                                    {t('paradigms.shelf.fuseSelected', { count: selectedIds.size })}
+                                </Button>
+                            )}
+                        />
+                    </div>
+                ) : null}
 
                 {filtersOpen && (
                     <div className="mb-4 rounded-xl border border-gray-100 px-3 lg:hidden dark:border-gray-800">
@@ -163,7 +239,7 @@ export function ParadigmSpacePage({ kind }: Props) {
                     <EmptyState
                         icon={<ParadigmGlyph className="text-[40px] leading-none" />}
                         title={t('paradigms.space.emptyTitle', { kind: kindLabel })}
-                        description={t('paradigms.space.emptyDescription')}
+                        description={t(`paradigms.space.emptyGuidance.${kind}`)}
                         action={(
                             <Button asChild size="sm" className="gap-1.5 rounded-full px-3.5">
                                 <Link href={instanceListHref(kind)}>{t('paradigms.space.emptyAction', { kind: kindLabel })}</Link>
@@ -182,17 +258,22 @@ export function ParadigmSpacePage({ kind }: Props) {
                     />
                 ) : (
                     <AssetGrid>
-                        {filtered.map((item) => (
-                            <ParadigmSpaceCard
-                                key={item.paradigm.id}
-                                item={item}
-                                locale={locale}
-                                t={t}
-                                selected={selectedIds.has(item.paradigm.id)}
-                                onSelect={selectionMode ? () => setSelectedIds((current) => { const next = new Set(current); next.has(item.paradigm.id) ? next.delete(item.paradigm.id) : next.add(item.paradigm.id); return next }) : undefined}
-                                selectAriaLabel={t('paradigms.shelf.selectForFusion', { title: item.paradigm.title })}
-                            />
-                        ))}
+                        {filtered.map((item) => {
+                            const selected = selectedIds.has(item.paradigm.id)
+                            return (
+                                <ParadigmSpaceCard
+                                    key={item.paradigm.id}
+                                    item={item}
+                                    locale={locale}
+                                    t={t}
+                                    selected={selected}
+                                    onSelect={selectionMode ? () => toggleSelected(item.paradigm.id) : undefined}
+                                    selectAriaLabel={selected
+                                        ? t('paradigms.shelf.deselectForFusion', { title: item.paradigm.title })
+                                        : t('paradigms.shelf.selectForFusion', { title: item.paradigm.title })}
+                                />
+                            )
+                        })}
                     </AssetGrid>
                 )}
             </main>

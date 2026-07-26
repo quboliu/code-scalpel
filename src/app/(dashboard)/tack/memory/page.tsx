@@ -1,52 +1,48 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Brain, Search } from 'lucide-react'
+import { Brain } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type AgentMemoryEntry, type MemoryKind, type MemoryScope, type MemorySource } from '@/lib/api'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
+import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
 import { EmptyState } from '@/components/hf/EmptyState'
+import { ErrorState } from '@/components/hf/ErrorState'
 import { PageHeader } from '@/components/hf/PageHeader'
+import { SearchInput } from '@/components/hf/SearchInput'
 import { Pill } from '@/components/tack/Pill'
 import { useI18n } from '@/lib/i18n'
+import { cn, formatDate } from '@/lib/utils'
 
-type ScopeFilter = MemoryScope | 'all'
-type KindFilter = MemoryKind | 'all'
-type SourceFilter = MemorySource | 'all'
+// listAllMemories 无 total/next_cursor（B5 登记），这里只诚实表达“单次请求读取上限”，
+// 不断言后端是否截断或是否还有更多。
+const MEMORY_LIMIT = 300
+
+// 长内容阈值：超过该字符数或含换行即折叠并提供展开/收起。
+const LONG_CONTENT_THRESHOLD = 160
 
 const SCOPES: MemoryScope[] = ['project', 'user']
 const KINDS: MemoryKind[] = ['conclusion', 'insight', 'correction', 'preference', 'note']
 const SOURCES: MemorySource[] = ['auto', 'confirmed']
 
-function scopeLabel(scope: ScopeFilter, zh: boolean) {
-    const labels: Record<ScopeFilter, { zh: string; en: string }> = {
-        all: { zh: '全部 scope', en: 'All scopes' },
-        project: { zh: '项目', en: 'Project' },
-        user: { zh: '用户', en: 'User' },
-    }
-    return zh ? labels[scope].zh : labels[scope].en
+const SCOPE_LABEL_KEYS: Record<MemoryScope, string> = {
+    project: 'tack.memory.scopeProject',
+    user: 'tack.memory.scopeUser',
 }
 
-function kindLabel(kind: KindFilter, zh: boolean) {
-    const labels: Record<KindFilter, { zh: string; en: string }> = {
-        all: { zh: '全部 kind', en: 'All kinds' },
-        conclusion: { zh: 'conclusion', en: 'conclusion' },
-        insight: { zh: 'insight', en: 'insight' },
-        correction: { zh: 'correction', en: 'correction' },
-        preference: { zh: 'preference', en: 'preference' },
-        note: { zh: 'note', en: 'note' },
-    }
-    return zh ? labels[kind].zh : labels[kind].en
+const KIND_LABEL_KEYS: Record<MemoryKind, string> = {
+    conclusion: 'tack.memory.kindConclusion',
+    insight: 'tack.memory.kindInsight',
+    correction: 'tack.memory.kindCorrection',
+    preference: 'tack.memory.kindPreference',
+    note: 'tack.memory.kindNote',
 }
 
-function sourceLabel(source: SourceFilter, zh: boolean) {
-    const labels: Record<SourceFilter, { zh: string; en: string }> = {
-        all: { zh: '全部来源', en: 'All sources' },
-        auto: { zh: 'auto', en: 'auto' },
-        confirmed: { zh: 'confirmed', en: 'confirmed' },
-    }
-    return zh ? labels[source].zh : labels[source].en
+const SOURCE_LABEL_KEYS: Record<MemorySource, string> = {
+    auto: 'tack.memory.sourceAuto',
+    confirmed: 'tack.memory.sourceConfirmed',
 }
 
 function kindDot(kind: string) {
@@ -61,17 +57,18 @@ function kindDot(kind: string) {
 }
 
 export default function MemoryPage() {
-    const { t, locale } = useI18n()
-    const zh = locale === 'zh'
+    const { t } = useI18n()
     const queryClient = useQueryClient()
     const [search, setSearch] = useState('')
     const [scopeFilters, setScopeFilters] = useState<Set<MemoryScope>>(new Set())
     const [kindFilters, setKindFilters] = useState<Set<MemoryKind>>(new Set())
     const [sourceFilters, setSourceFilters] = useState<Set<MemorySource>>(new Set())
+    const [deleteTarget, setDeleteTarget] = useState<AgentMemoryEntry | null>(null)
+    const deleteTriggerRef = useRef<HTMLButtonElement | null>(null)
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ['tack-memory-all'],
-        queryFn: () => api.agent.listAllMemories({ limit: 300 }),
+        queryFn: () => api.agent.listAllMemories({ limit: MEMORY_LIMIT }),
     })
 
     const invalidate = () => queryClient.invalidateQueries({ queryKey: ['tack-memory-all'] })
@@ -80,18 +77,30 @@ export default function MemoryPage() {
         mutationFn: (memoryId: string) => api.agent.promoteMemory(memoryId),
         onSuccess: () => {
             invalidate()
-            toast.success(zh ? '已升格为 confirmed' : 'Promoted to confirmed')
+            toast.success(t('tack.memory.promoteSuccess'))
         },
-        onError: () => toast.error(zh ? '升格失败' : 'Promote failed'),
+        onError: () => toast.error(t('tack.memory.promoteError')),
     })
+
+    // 关闭删除确认后把焦点还给触发删除的按钮（若该按钮仍在文档中）。
+    const closeDeleteDialog = () => {
+        const trigger = deleteTriggerRef.current
+        setDeleteTarget(null)
+        if (trigger) {
+            requestAnimationFrame(() => {
+                if (trigger.isConnected) trigger.focus()
+            })
+        }
+    }
 
     const deleteMutation = useMutation({
         mutationFn: (memoryId: string) => api.agent.deleteAnyMemory(memoryId),
         onSuccess: () => {
             invalidate()
-            toast.success(zh ? '记忆已删除' : 'Memory deleted')
+            toast.success(t('tack.memory.deleteSuccess'))
+            closeDeleteDialog()
         },
-        onError: () => toast.error(zh ? '删除失败' : 'Delete failed'),
+        onError: () => toast.error(t('tack.memory.deleteError')),
     })
 
     const memories = useMemo(() => data?.memories ?? [], [data?.memories])
@@ -165,9 +174,12 @@ export default function MemoryPage() {
         })
     }
 
-    const countLabel = `${filtered.length}${filtered.length !== memories.length ? ` / ${memories.length}` : ''} ${
-        zh ? '条记忆' : filtered.length === 1 ? 'memory' : 'memories'
-    }`
+    const countLabel =
+        filtered.length !== memories.length
+            ? t('tack.memory.countFiltered', { filtered: filtered.length, total: memories.length })
+            : filtered.length === 1
+              ? t('tack.memory.countOne', { count: 1 })
+              : t('tack.memory.countAll', { count: filtered.length })
 
     return (
         <div className="space-y-5">
@@ -175,64 +187,58 @@ export default function MemoryPage() {
                 title={t('tack.memory.title')}
                 count={countLabel}
                 description={
-                    zh ? (
-                        <>
-                            跨项目 Agent 记忆上下文。{counts.total > 0 && <span>{counts.confirmed} confirmed / {counts.total}，{counts.conclusion} conclusion。</span>}
-                        </>
-                    ) : (
-                        <>
-                            Cross-project agent memory context. {counts.total > 0 && <span>{counts.confirmed} confirmed of {counts.total}; {counts.conclusion} conclusion.</span>}
-                        </>
-                    )
+                    <>
+                        {t('tack.memory.description')}{' '}
+                        {counts.total > 0 && (
+                            <span>{t('tack.memory.statsSummary', { confirmed: counts.confirmed, total: counts.total, conclusion: counts.conclusion })}</span>
+                        )}
+                    </>
                 }
             />
+            <p className="text-xs text-gray-400 dark:text-gray-500">{t('tack.memory.limitNotice', { limit: MEMORY_LIMIT })}</p>
 
             <main className="min-w-0 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-6">
                 <aside className="mb-4 space-y-4 lg:sticky lg:top-6 lg:mb-0 lg:self-start">
-                    <div className="relative">
-                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                        <input
-                            type="search"
-                            aria-label={zh ? '搜索记忆' : 'Search memories'}
-                            placeholder={zh ? '搜索记忆...' : 'Search memory...'}
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
-                        />
-                    </div>
-                    <div>
-                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '范围' : 'Scope'}</p>
-                        <div className="flex flex-col items-start gap-1.5">
+                    <SearchInput
+                        value={search}
+                        onChange={setSearch}
+                        placeholder={t('tack.memory.searchPlaceholder')}
+                        aria-label={t('tack.memory.searchLabel')}
+                        clearLabel={t('tack.memory.clearSearch')}
+                    />
+                    <div role="group" aria-label={t('tack.memory.facetScope')}>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{t('tack.memory.facetScope')}</p>
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:items-start lg:overflow-visible lg:pb-0">
                             {SCOPES.map((scope) => (
                                 <Pill key={scope} active={scopeFilters.has(scope)} count={counts.scopes[scope]} onClick={() => toggleScope(scope)}>
-                                    {scopeLabel(scope, zh)}
+                                    {t(SCOPE_LABEL_KEYS[scope])}
                                 </Pill>
                             ))}
                         </div>
                     </div>
-                    <div>
-                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '类型' : 'Kind'}</p>
-                        <div className="flex flex-col items-start gap-1.5">
+                    <div role="group" aria-label={t('tack.memory.facetKind')}>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{t('tack.memory.facetKind')}</p>
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:items-start lg:overflow-visible lg:pb-0">
                             {KINDS.map((kind) => (
                                 <Pill key={kind} active={kindFilters.has(kind)} count={counts.kinds[kind]} dot={kindDot(kind)} onClick={() => toggleKind(kind)}>
-                                    {kindLabel(kind, zh)}
+                                    {t(KIND_LABEL_KEYS[kind])}
                                 </Pill>
                             ))}
                         </div>
                     </div>
-                    <div>
-                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{zh ? '来源' : 'Source'}</p>
-                        <div className="flex flex-col items-start gap-1.5">
+                    <div role="group" aria-label={t('tack.memory.facetSource')}>
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{t('tack.memory.facetSource')}</p>
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:items-start lg:overflow-visible lg:pb-0">
                             {SOURCES.map((source) => (
                                 <Pill key={source} active={sourceFilters.has(source)} count={counts.sources[source]} onClick={() => toggleSource(source)}>
-                                    {sourceLabel(source, zh)}
+                                    {t(SOURCE_LABEL_KEYS[source])}
                                 </Pill>
                             ))}
                         </div>
                     </div>
                     {activeFilterCount > 0 && (
                         <button type="button" onClick={clearFilters} className="text-xs text-blue-600 hover:underline dark:text-blue-400">
-                            {zh ? `清除 (${activeFilterCount})` : `Clear (${activeFilterCount})`}
+                            {t('tack.memory.clearFilters', { count: activeFilterCount })}
                         </button>
                     )}
                 </aside>
@@ -244,22 +250,26 @@ export default function MemoryPage() {
                             <CardSkeleton key={index} className="h-16" />
                         ))}
                     </div>
+                ) : isError ? (
+                    <ErrorState
+                        title={t('tack.memory.loadErrorTitle')}
+                        description={t('tack.memory.loadErrorDescription')}
+                        error={error}
+                        onRetry={() => void refetch()}
+                        retryLabel={t('common.retry')}
+                    />
                 ) : filtered.length === 0 ? (
-                    search.trim() || scopeFilters.size > 0 || kindFilters.size > 0 || sourceFilters.size > 0 ? (
+                    search.trim() || activeFilterCount > 0 ? (
                         <EmptyState
                             icon={<Brain className="h-10 w-10" />}
-                            title={zh ? '暂无匹配记忆' : 'No matching memories'}
-                            description={zh ? '尝试调整搜索关键词或筛选条件。' : 'Try another search term or filter set.'}
+                            title={t('tack.memory.emptyFilteredTitle')}
+                            description={t('tack.memory.emptyFilteredDescription')}
                         />
                     ) : (
                         <EmptyState
                             icon={<Brain className="h-10 w-10" />}
-                            title={zh ? '还没有记忆' : 'No memories yet'}
-                            description={
-                                zh
-                                    ? 'Agent 在会话中沉淀的洞见、偏好与备忘会出现在这里。'
-                                    : 'Insights, preferences and notes the agent accumulates across sessions will show up here.'
-                            }
+                            title={t('tack.memory.emptyTitle')}
+                            description={t('tack.memory.emptyDescription')}
                         />
                     )
                 ) : (
@@ -269,14 +279,34 @@ export default function MemoryPage() {
                                 key={memory.id}
                                 memory={memory}
                                 onPromote={() => promoteMutation.mutateAsync(memory.id)}
-                                onDelete={() => deleteMutation.mutateAsync(memory.id)}
-                                zh={zh}
+                                onRequestDelete={(trigger) => {
+                                    deleteTriggerRef.current = trigger
+                                    setDeleteTarget(memory)
+                                }}
                             />
                         ))}
                     </div>
                 )}
                 </div>
             </main>
+
+            <ConfirmDialog
+                open={deleteTarget !== null}
+                title={t('tack.memory.deleteDialogTitle')}
+                description={
+                    deleteTarget
+                        ? t('tack.memory.deleteConfirm', { title: deleteTarget.title || t('tack.memory.untitled') })
+                        : undefined
+                }
+                confirmLabel={t('tack.memory.delete')}
+                cancelLabel={t('common.cancel')}
+                danger
+                pending={deleteMutation.isPending}
+                onConfirm={() => {
+                    if (deleteTarget) deleteMutation.mutate(deleteTarget.id)
+                }}
+                onCancel={closeDeleteDialog}
+            />
         </div>
     )
 }
@@ -284,88 +314,98 @@ export default function MemoryPage() {
 function MemoryRow({
     memory,
     onPromote,
-    onDelete,
-    zh,
+    onRequestDelete,
 }: {
     memory: AgentMemoryEntry
     onPromote: () => Promise<unknown>
-    onDelete: () => Promise<unknown>
-    zh: boolean
+    onRequestDelete: (trigger: HTMLButtonElement) => void
 }) {
-    const [busy, setBusy] = useState<'' | 'promote' | 'delete'>('')
-    const [confirmDelete, setConfirmDelete] = useState(false)
+    const { t, locale } = useI18n()
+    const [promoteBusy, setPromoteBusy] = useState(false)
+    const [expanded, setExpanded] = useState(false)
     const scope = memory.scope ?? (memory.project_id ? 'project' : 'user')
     const kind = memory.kind ?? 'note'
     const source = memory.source ?? 'auto'
 
-    const run = async (action: 'promote' | 'delete', fn: () => Promise<unknown>) => {
-        setBusy(action)
+    const isLongContent = memory.content.length > LONG_CONTENT_THRESHOLD || memory.content.includes('\n')
+    // 以记忆 id 派生，保证展开区域 id 在页面内全局唯一。
+    const contentId = `memory-content-${memory.id}`
+    const createdLabel =
+        memory.created_at && !Number.isNaN(new Date(memory.created_at).getTime())
+            ? formatDate(memory.created_at, locale)
+            : t('common.notAvailable')
+
+    const runPromote = async () => {
+        setPromoteBusy(true)
         try {
-            await fn()
+            await onPromote()
+        } catch {
+            // 失败反馈由 mutation 的 onError toast 负责，这里只兜底避免未处理 rejection。
         } finally {
-            setBusy('')
+            setPromoteBusy(false)
         }
     }
 
     return (
-        <div className="flex gap-3 border-b border-gray-100 py-3 last:border-0 dark:border-gray-800">
+        <div data-testid={`memory-row-${memory.id}`} className="flex gap-3 border-b border-gray-100 py-3 last:border-0 dark:border-gray-800">
             <div className="min-w-0 flex-1">
                 <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                    <span className="tag tag-gray text-[10px]">{scopeLabel(scope, zh)}</span>
+                    <span className="tag tag-gray text-[10px]">{t(SCOPE_LABEL_KEYS[scope])}</span>
                     <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 px-1.5 py-0.5 text-[10px] text-gray-600 dark:border-gray-700 dark:text-gray-300">
                         <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: kindDot(kind) }} />
-                        {kindLabel(kind, zh)}
+                        {t(KIND_LABEL_KEYS[kind])}
                     </span>
                     <span className={source === 'confirmed' ? 'tag tag-green text-[10px]' : 'tag tag-white text-[10px]'}>
-                        {sourceLabel(source, zh)}
+                        {t(SOURCE_LABEL_KEYS[source])}
                     </span>
                 </div>
-                <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{memory.title || (zh ? '(未命名)' : '(untitled)')}</p>
-                <p className="mt-0.5 line-clamp-2 text-[13px] text-gray-600 dark:text-gray-300">{memory.content}</p>
+                <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{memory.title || t('tack.memory.untitled')}</p>
+                <p id={contentId} className={cn('mt-0.5 text-[13px] text-gray-600 dark:text-gray-300', !expanded && 'line-clamp-2')}>
+                    {memory.content}
+                </p>
+                {isLongContent && (
+                    <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-controls={contentId}
+                        onClick={() => setExpanded((prev) => !prev)}
+                        className="mt-0.5 text-xs text-blue-600 hover:underline dark:text-blue-400"
+                    >
+                        {expanded ? t('tack.memory.showLess') : t('tack.memory.showMore')}
+                    </button>
+                )}
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-gray-400">
-                    {memory.project_id && <span className="font-mono">proj {memory.project_id.slice(0, 8)}</span>}
-                    <span>· {memory.use_count} {zh ? '次使用' : 'uses'}</span>
-                    <span>· {(memory.created_at || '').slice(0, 10)}</span>
+                    {memory.project_id && (
+                        <Link
+                            href={`/codesets/${memory.project_id}`}
+                            aria-label={t('tack.memory.viewProject', { id: memory.project_id.slice(0, 8) })}
+                            className="font-mono text-blue-600 hover:underline dark:text-blue-400"
+                        >
+                            {t('tack.memory.projectShortLabel', { id: memory.project_id.slice(0, 8) })}
+                        </Link>
+                    )}
+                    <span>· {t('tack.memory.uses', { n: memory.use_count })}</span>
+                    <span>· {createdLabel}</span>
                 </div>
             </div>
             <div className="flex flex-none items-start gap-1.5 self-start">
                 {source === 'auto' && (
                     <button
                         type="button"
-                        onClick={() => run('promote', onPromote)}
-                        disabled={!!busy}
+                        onClick={() => void runPromote()}
+                        disabled={promoteBusy}
                         className="rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-600 hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
                     >
-                        {busy === 'promote' ? '...' : zh ? '升格' : 'Promote'}
+                        {promoteBusy ? t('tack.memory.promoting') : t('tack.memory.promote')}
                     </button>
                 )}
-                {confirmDelete ? (
-                    <div className="flex items-center gap-1">
-                        <button
-                            type="button"
-                            onClick={() => run('delete', onDelete)}
-                            disabled={!!busy}
-                            className="rounded-md bg-red-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                        >
-                            {busy === 'delete' ? '...' : zh ? '删除' : 'Delete'}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setConfirmDelete(false)}
-                            className="rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-500 dark:border-gray-700"
-                        >
-                            {zh ? '取消' : 'Cancel'}
-                        </button>
-                    </div>
-                ) : (
-                    <button
-                        type="button"
-                        onClick={() => setConfirmDelete(true)}
-                        className="rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-400 hover:border-red-300 hover:text-red-600 dark:border-gray-700"
-                    >
-                        {zh ? '删除' : 'Delete'}
-                    </button>
-                )}
+                <button
+                    type="button"
+                    onClick={(event) => onRequestDelete(event.currentTarget)}
+                    className="rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-400 hover:border-red-300 hover:text-red-600 dark:border-gray-700"
+                >
+                    {t('tack.memory.delete')}
+                </button>
             </div>
         </div>
     )

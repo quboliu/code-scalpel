@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { FileArchive, Loader2, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, type Project } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -12,36 +13,74 @@ import { cn } from '@/lib/utils'
    ZIP 项目创建后 analysis_status='none' 时替代 Profile 空态出现——上传 zip →
    自动触发分析 → 父查询轮询 analysis_status 推进。分析失败时提供重传/重试。 */
 
+type UploadErrorStage = 'validation' | 'upload' | 'analyze'
+
+interface UploadError {
+    stage: UploadErrorStage
+    /** 阶段清晰的主文案（本地化）。 */
+    primary: string
+    /** 服务端详细错误，只作补充展示，不替代阶段说明。 */
+    detail?: string
+}
+
+// 网络两步（上传源码包 → 创建分析 job）各自失败时要能区分阶段；
+// 请求时序不变：上传成功后才 create job。
+class SourceUploadStageError extends Error {
+    readonly stage: Exclude<UploadErrorStage, 'validation'>
+
+    constructor(stage: 'upload' | 'analyze', cause: unknown) {
+        super(cause instanceof Error ? cause.message : String(cause))
+        this.name = 'SourceUploadStageError'
+        this.stage = stage
+    }
+}
+
 export function SourceUploadCard({ project, zh }: { project: Project; zh: boolean }) {
+    const { t } = useI18n()
     const queryClient = useQueryClient()
     const inputRef = useRef<HTMLInputElement | null>(null)
     const [dragOver, setDragOver] = useState(false)
-    const [error, setError] = useState('')
+    const [error, setError] = useState<UploadError | null>(null)
     const analysisFailed = project.analysis_status === 'failed'
 
     const uploadMutation = useMutation({
         mutationFn: async (file: File) => {
-            await api.projects.uploadSourceArchive(project.id, file)
-            return api.jobs.create(project.id, project.language || 'go')
+            try {
+                await api.projects.uploadSourceArchive(project.id, file)
+            } catch (err) {
+                throw new SourceUploadStageError('upload', err)
+            }
+            try {
+                return await api.jobs.create(project.id, project.language || 'go')
+            } catch (err) {
+                throw new SourceUploadStageError('analyze', err)
+            }
         },
         onSuccess: () => {
             toast.success(zh ? '源码包已上传，分析已开始' : 'Archive uploaded — analysis started')
             queryClient.invalidateQueries({ queryKey: ['project', project.id] })
         },
         onError: (err) => {
-            setError(err instanceof Error ? err.message : String(err))
+            const stage = err instanceof SourceUploadStageError ? err.stage : 'upload'
+            setError({
+                stage,
+                primary: stage === 'analyze'
+                    ? t('projectOverview.uploadStageAnalyzeFailed')
+                    : t('projectOverview.uploadStageUploadFailed'),
+                detail: err instanceof Error ? err.message : String(err),
+            })
         },
     })
 
     const pickFile = (file: File | undefined | null) => {
-        setError('')
+        setError(null)
         if (!file) return
         if (!/\.zip$/i.test(file.name)) {
-            setError(zh ? '仅支持 .zip 压缩包' : 'Only .zip archives are supported')
+            setError({ stage: 'validation', primary: zh ? '仅支持 .zip 压缩包' : 'Only .zip archives are supported' })
             return
         }
         if (file.size > 100 * 1024 * 1024) {
-            setError(zh ? '压缩包不能超过 100MB' : 'Archive must be under 100MB')
+            setError({ stage: 'validation', primary: zh ? '压缩包不能超过 100MB' : 'Archive must be under 100MB' })
             return
         }
         uploadMutation.mutate(file)
@@ -88,7 +127,7 @@ export function SourceUploadCard({ project, zh }: { project: Project; zh: boolea
                     className={cn(
                         'rounded-2xl border-2 border-dashed p-8 text-center transition-colors',
                         dragOver
-                            ? 'border-gray-950 bg-gray-50 dark:border-gray-100 dark:bg-gray-900'
+                            ? 'border-[var(--cs-accent)] bg-blue-50/60 dark:border-[var(--cs-accent)] dark:bg-blue-950/40'
                             : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950',
                     )}
                 >
@@ -106,9 +145,12 @@ export function SourceUploadCard({ project, zh }: { project: Project; zh: boolea
                             : 'Drop a .zip here or choose a file (≤100MB). Semantic analysis starts automatically after upload.'}
                     </p>
                     {error && (
-                        <p className="mt-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12px] font-medium text-destructive">
-                            {error}
-                        </p>
+                        <div role="alert" className="mt-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-left">
+                            <p className="text-[12px] font-medium text-destructive">{error.primary}</p>
+                            {error.detail && error.detail !== error.primary ? (
+                                <p className="mt-1 text-[11px] leading-4 text-destructive/80">{error.detail}</p>
+                            ) : null}
+                        </div>
                     )}
                     <Button
                         size="sm"

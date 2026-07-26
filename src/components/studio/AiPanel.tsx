@@ -719,8 +719,11 @@ export default function AiPanel({
           {onCollapse && (
             <button
               onClick={onCollapse}
+              aria-expanded={true}
+              aria-controls="studio-ai-pane"
+              aria-label={t('studio.shell.collapseAi')}
               className="ml-auto rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title={zh ? '折叠 AI 助手' : 'Collapse AI assistant'}
+              title={t('studio.shell.collapseAi')}
             >
               <ChevronsRight size={14} />
             </button>
@@ -822,8 +825,11 @@ export default function AiPanel({
           {onCollapse && (
             <button
               onClick={onCollapse}
+              aria-expanded={true}
+              aria-controls="studio-ai-pane"
+              aria-label={t('studio.shell.collapseAi')}
               className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-              title={zh ? '折叠 AI 助手' : 'Collapse AI assistant'}
+              title={t('studio.shell.collapseAi')}
             >
               <ChevronsRight size={14} />
             </button>

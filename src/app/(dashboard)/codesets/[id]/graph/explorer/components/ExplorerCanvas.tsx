@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react'
 import { Graph } from '@antv/g6'
 
+import { useReducedMotion } from '@/lib/use-reduced-motion'
+
 import { nodeMatchesPropFilters, useExplorerStore, type ExplorerLayoutMode } from '../lib/explorerStore'
 
 // G6 v5 内建布局注册表；preset = 直接用数据坐标（后端固化布局/抖动），不跑算法。
@@ -44,6 +46,13 @@ export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu, apiRef }:
     dblClickRef.current = onNodeDoubleClick
     const contextMenuRef = useRef(onNodeContextMenu)
     contextMenuRef.current = onNodeContextMenu
+    // prefers-reduced-motion：建图时按当前偏好设置 G6 全局动画；运行时偏好变化
+    // 经下方同步 effect 推给既有实例（不重建）。图只建一次，用 ref 取创建时刻的值。
+    const reducedMotion = useReducedMotion()
+    const reducedMotionRef = useRef(reducedMotion)
+    reducedMotionRef.current = reducedMotion
+    // 已同步到既有 Graph 实例的偏好值；与创建时取值对齐，避免挂载期重复 setOptions。
+    const syncedMotionRef = useRef(reducedMotion)
 
     const nodes = useExplorerStore((state) => state.nodes)
     const edges = useExplorerStore((state) => state.edges)
@@ -63,6 +72,7 @@ export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu, apiRef }:
             container: containerRef.current,
             autoResize: true,
             background: '#ffffff',
+            animation: !reducedMotionRef.current,
             node: {
                 style: {
                     lineWidth: 1.5,
@@ -134,6 +144,16 @@ export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu, apiRef }:
         // select 是 zustand 稳定引用；graph 只建一次。
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
+
+    // 运行时切换 prefers-reduced-motion：不销毁重建，直接把最新 animation 配置
+    // 同步到既有 Graph 实例，保持 data-reduced-motion 与实际行为一致。
+    useEffect(() => {
+        const graph = graphRef.current
+        if (!graph || graph.destroyed) return
+        if (syncedMotionRef.current === reducedMotion) return
+        syncedMotionRef.current = reducedMotion
+        graph.setOptions({ animation: !reducedMotion })
+    }, [reducedMotion])
 
     useEffect(() => {
         const graph = graphRef.current
@@ -225,5 +245,13 @@ export function ExplorerCanvas({ onNodeDoubleClick, onNodeContextMenu, apiRef }:
         void graph.fitView()
     }, [fitSignal])
 
-    return <div ref={containerRef} className="h-full w-full" data-testid="explorer-canvas" onContextMenu={(event) => event.preventDefault()} />
+    return (
+        <div
+            ref={containerRef}
+            className="h-full w-full"
+            data-testid="explorer-canvas"
+            data-reduced-motion={reducedMotion ? 'true' : 'false'}
+            onContextMenu={(event) => event.preventDefault()}
+        />
+    )
 }

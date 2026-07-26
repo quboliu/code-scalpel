@@ -3,6 +3,7 @@
 import { Files, List, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Locale } from '@/lib/i18n'
+import { ErrorState } from '@/components/hf/ErrorState'
 
 import {
     FileTree,
@@ -11,6 +12,7 @@ import {
 } from '@/components/file-browser'
 
 import type { FileBrowserPageState } from './use-file-browser-page'
+import { TreeLoadingSkeleton } from './FileBrowserLoadingStates'
 
 interface FileBrowserSidebarProps {
     t: (key: string) => string
@@ -21,6 +23,7 @@ interface FileBrowserSidebarProps {
     treeData: FileBrowserPageState['treeData']
     treeLoading: boolean
     treeError: unknown
+    treeRefetch: () => void
     expanded: Set<string>
     selectedPath: string | null
     filter: string
@@ -45,6 +48,7 @@ export function FileBrowserSidebar({
     treeData,
     treeLoading,
     treeError,
+    treeRefetch,
     expanded,
     selectedPath,
     filter,
@@ -66,7 +70,9 @@ export function FileBrowserSidebar({
     ]
 
     return (
-        <div className="w-[260px] shrink-0 border-r border-[var(--fb-border)] overflow-hidden">
+        // 宽度由宿主决定：桌面是 react-resizable-panels 的 Panel（200–420px 可调），
+        // 移动是 ResponsivePaneDrawer 的 left drawer；此处不再自带固定宽度与右边框。
+        <div className="h-full w-full overflow-hidden">
             <div className="border-b border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-3 py-2">
                 <div className="flex items-center gap-1 rounded-lg bg-[var(--fb-bg-tertiary)] p-0.5">
                     {sidebarTabs.map(({ view, icon: Icon, label }) => (
@@ -91,9 +97,18 @@ export function FileBrowserSidebar({
             </div>
             {sidebarView === 'explorer' ? (
                 treeLoading ? (
-                    <div className="px-3 py-4 text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingTree')}</div>
+                    <TreeLoadingSkeleton ariaLabel={t('files.loadingTreeAriaLabel')} />
                 ) : treeError ? (
-                    <div className="px-3 py-4 text-[13px] text-red-400">{t('files.treeLoadError')}</div>
+                    <div className="p-2">
+                        <ErrorState
+                            variant="inline"
+                            title={t('files.treeLoadError')}
+                            description={t('files.treeLoadErrorDescription')}
+                            error={treeError}
+                            onRetry={treeRefetch}
+                            retryLabel={t('files.retry')}
+                        />
+                    </div>
                 ) : (
                     <FileTree
                         root={treeData?.root || null}

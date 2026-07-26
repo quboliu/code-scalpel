@@ -30,6 +30,9 @@ export interface ObservabilityServiceStatus {
     status: 'up' | 'down' | 'degraded' | 'unknown';
     detail?: string;
     port?: number;
+    // B2：后端应下发的 canonical URL（v2 排期）。前端仅接受 http/https，
+    // 非法值拒绝渲染链接且不回退到端口拼接；缺失时才用 host+port fallback。
+    url?: string;
 }
 
 export interface ObservabilityMetric {
@@ -91,6 +94,8 @@ export interface ObservabilityLink {
     port: number;
     path?: string;
     description: string;
+    // B2：同 ObservabilityServiceStatus.url，canonical URL 优先于 port+path 拼接。
+    url?: string;
 }
 
 // --- Agent Observability Types ---

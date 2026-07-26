@@ -3,6 +3,7 @@
 import { Code2 } from 'lucide-react'
 import type { Locale } from '@/lib/i18n'
 import type { CodeSelectionRange } from '@/components/codeset-workspace/CodesetRightRail'
+import { ErrorState } from '@/components/hf/ErrorState'
 
 import {
     TabBar,
@@ -14,6 +15,7 @@ import {
 } from '@/components/file-browser'
 
 import type { FileBrowserPageState } from './use-file-browser-page'
+import { ContentLoadingSkeleton } from './FileBrowserLoadingStates'
 
 interface FileBrowserViewportProps {
     t: (key: string) => string
@@ -35,9 +37,13 @@ interface FileBrowserViewportProps {
     fileGraphData: FileBrowserPageState['fileGraphData']
     contentLoading: boolean
     contentError: unknown
+    contentRefetch: () => void
     contentData: FileBrowserPageState['contentData']
     targetLine: number | null
     targetColumn: number | null
+    /** T7-I #6：待恢复的现场与滚动/锚点上报，透传给 CodeMirrorViewer（sceneKey 用 activeTabId）。 */
+    restoreScene?: { key: string; scrollTop: number; anchor: number | null } | null
+    onSceneChange?: (scene: { scrollTop: number; anchor: number | null }) => void
     declarationsData: FileBrowserPageState['declarationsData']
     onCursorChange: (line: number, col: number) => void
     onSelectionChange: (selection: CodeSelectionRange | null) => void
@@ -52,6 +58,8 @@ interface FileBrowserViewportProps {
     showReferences: boolean
     referencesTarget: FileBrowserPageState['referencesTarget']
     clearReferences: () => void
+    /** 空态「打开命令面板」入口：页面传入真实的 setCommandPaletteOpen(true)。 */
+    onOpenCommandPalette: () => void
 }
 
 export function FileBrowserViewport({
@@ -74,9 +82,12 @@ export function FileBrowserViewport({
     fileGraphData,
     contentLoading,
     contentError,
+    contentRefetch,
     contentData,
     targetLine,
     targetColumn,
+    restoreScene,
+    onSceneChange,
     declarationsData,
     onCursorChange,
     onSelectionChange,
@@ -91,6 +102,7 @@ export function FileBrowserViewport({
     showReferences,
     referencesTarget,
     clearReferences,
+    onOpenCommandPalette,
 }: FileBrowserViewportProps) {
     return (
         <div className="flex min-w-0 flex-1 flex-col">
@@ -113,13 +125,20 @@ export function FileBrowserViewport({
                 <div className="min-h-0 flex-1 overflow-hidden">
                 {!selectedPath ? (
                     <div className="flex h-full flex-col items-center justify-center gap-3 text-[var(--fb-text-muted)]">
-                        <Code2 className="h-12 w-12 opacity-20" />
+                        <Code2 className="h-12 w-12 opacity-20" aria-hidden="true" />
                         <p className="text-[14px]">{t('files.pickFile')}</p>
                         <div className="flex flex-col items-center gap-1 text-[12px]">
                             <span>Ctrl+P — {locale === 'zh' ? '快速打开' : 'Quick Open'}</span>
                             <span>Ctrl+B — {locale === 'zh' ? '切换侧栏' : 'Toggle Sidebar'}</span>
                             <span>Ctrl+Shift+P — {locale === 'zh' ? '命令面板' : 'Command Palette'}</span>
                         </div>
+                        <button
+                            type="button"
+                            onClick={onOpenCommandPalette}
+                            className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-[var(--fb-border)] bg-[var(--fb-bg-secondary)] px-3 py-1.5 text-[12px] font-medium text-[var(--fb-text)] transition-colors hover:bg-[var(--fb-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-border-focus)] motion-reduce:transition-none"
+                        >
+                            {locale === 'zh' ? '打开命令面板' : 'Open Command Palette'}
+                        </button>
                     </div>
                 ) : viewMode === 'analysis' ? (
                     fileGraphLoading ? (
@@ -134,9 +153,20 @@ export function FileBrowserViewport({
                         </div>
                     )
                 ) : contentLoading ? (
-                    <div className="flex h-full items-center justify-center text-[13px] text-[var(--fb-text-muted)]">{t('files.loadingContent')}</div>
+                    <ContentLoadingSkeleton ariaLabel={t('files.loadingContentAriaLabel')} />
                 ) : contentError ? (
-                    <div className="p-6 text-[13px] text-red-400">{t('files.contentLoadError')}</div>
+                    <div className="flex h-full items-center justify-center p-6">
+                        <div className="w-full max-w-md">
+                            <ErrorState
+                                variant="page"
+                                title={t('files.contentLoadError')}
+                                description={t('files.contentLoadErrorDescription')}
+                                error={contentError}
+                                onRetry={contentRefetch}
+                                retryLabel={t('files.retry')}
+                            />
+                        </div>
+                    </div>
                 ) : contentData ? (
                     contentData.is_binary ? (
                         <div className="flex h-full items-center justify-center">
@@ -156,6 +186,9 @@ export function FileBrowserViewport({
                             locale={locale}
                             projectId={projectId}
                             declarations={declarationsData || undefined}
+                            sceneKey={activeTabId}
+                            restoreScene={restoreScene}
+                            onSceneChange={onSceneChange}
                             onCursorChange={onCursorChange}
                             onSelectionChange={onSelectionChange}
                             onGoToDefinition={onGoToDefinition}

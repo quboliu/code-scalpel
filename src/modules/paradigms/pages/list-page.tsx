@@ -3,8 +3,9 @@
 import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { AlertCircle, ArrowRight, GitCompareArrows, LibraryBig } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { toast } from 'sonner'
 
 import {
     ParadigmGlyph,
@@ -19,6 +20,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { AssetGrid } from '@/components/hf/AssetGrid'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
+import { SearchInput } from '@/components/hf/SearchInput'
+import { SelectionActionBar } from '@/components/hf/SelectionActionBar'
 import {
     api,
     type ParadigmListFilters,
@@ -26,7 +29,24 @@ import {
 } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
-import { hydrateShelfItem } from '../model'
+import {
+    DEFAULT_SHELF_SORT,
+    baseShelfListItem,
+    filterShelfItemsByQuery,
+    hydrateShelfListItems,
+    parseShelfSortParam,
+    sortShelfItems,
+    type ParadigmShelfListItem,
+    type ParadigmShelfSort,
+} from '../model'
+import { buildFusionHref } from '../fusion-navigation'
+
+/* T8-I / P19（仅桌面）：
+   #1 列表响应即渲染基础卡，版本/绑定元数据有界并发渐进水合，单卡失败局部诚实；
+   #2 页头压缩，统计区恒定最小高度；#3 SelectionActionBar 文档流内复用；
+   #4 标题/摘要客户端搜索（300ms 防抖，后端无 q——B4 已登记）；
+   #5 ?sort= 为排序唯一 URL 真源（updated 默认不落 URL，无关 query 保留）；
+   #6 统计诚实区分服务端 total 与客户端筛选结果。 */
 
 type TargetKindFilter = 'all' | ParadigmTargetKind
 
@@ -35,32 +55,115 @@ const STAT_KINDS: ParadigmTargetKind[] = ['codeset', 'document', 'diagram']
 
 export default function ParadigmShelfPage() {
     const { locale, t } = useI18n()
+    const router = useRouter()
+    const pathname = usePathname()
+    const searchParams = useSearchParams()
+
     const [targetKind, setTargetKind] = useState<TargetKindFilter>('all')
     const [origin, setOrigin] = useState<ParadigmOriginFilterValue>('all')
+    const [search, setSearch] = useState('')
+    const [debouncedSearch, setDebouncedSearch] = useState('')
     const [selectionMode, setSelectionMode] = useState(false)
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-    const router = useRouter()
+
+    // ---- #5 sort：URL 唯一真源，派生时校验；无效/显式默认幂等清理。
+    const { sort, dirty: sortDirty } = parseShelfSortParam(searchParams.get('sort'))
+
+    useEffect(() => {
+        if (!sortDirty) return
+        const params = new URLSearchParams(searchParams.toString())
+        params.delete('sort')
+        const query = params.toString()
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    }, [sortDirty, searchParams, router, pathname])
+
+    const setSort = (value: ParadigmShelfSort) => {
+        const params = new URLSearchParams(searchParams.toString())
+        if (value === DEFAULT_SHELF_SORT) params.delete('sort')
+        else params.set('sort', value)
+        const query = params.toString()
+        if (query === searchParams.toString()) return
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    }
+
+    // ---- #4 搜索：本地即时值 + 300ms 防抖稳定值；仅稳定值参与筛选。
+    useEffect(() => {
+        const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300)
+        return () => window.clearTimeout(timer)
+    }, [search])
 
     const filters: ParadigmListFilters = {
         target_kind: targetKind === 'all' ? undefined : targetKind,
         origin: origin === 'all' ? undefined : origin,
     }
 
+    // ---- #1 列表查询只拉基础列表，不再在 queryFn 内阻塞水合（消除 N+1 首屏阻塞）。
     const shelfQuery = useQuery({
         queryKey: ['paradigms', 'shelf', filters.target_kind ?? 'all', filters.origin ?? 'all'],
-        queryFn: async () => {
-            const response = await api.paradigms.list(filters)
-            const items = await Promise.all(response.paradigms.map(hydrateShelfItem))
-            return {
-                total: response.total,
-                items: items.sort((a, b) =>
-                    new Date(b.paradigm.updated_at).getTime() - new Date(a.paradigm.updated_at).getTime(),
-                ),
-            }
-        },
+        queryFn: () => api.paradigms.list(filters),
     })
 
-    const items = shelfQuery.data?.items ?? []
+    const paradigms = shelfQuery.data?.paradigms
+    const [items, setItems] = useState<ParadigmShelfListItem[]>([])
+    // 水合批次号：筛选变化/刷新/卸载后，旧批次回调一律丢弃，不得覆盖新列表。
+    const hydrationRunRef = useRef(0)
+
+    useEffect(() => {
+        const run = ++hydrationRunRef.current
+        if (!paradigms || paradigms.length === 0) {
+            setItems([])
+            return () => {
+                if (hydrationRunRef.current === run) hydrationRunRef.current += 1
+            }
+        }
+        setItems(paradigms.map(baseShelfListItem))
+        hydrateShelfListItems(paradigms, (paradigmId, patch) => {
+            if (hydrationRunRef.current !== run) return
+            setItems((current) =>
+                current.map((item) => (item.paradigm.id === paradigmId ? { ...item, ...patch } : item)),
+            )
+        })
+        return () => {
+            if (hydrationRunRef.current === run) hydrationRunRef.current += 1
+        }
+    }, [paradigms])
+
+    // 局部失败诚实重试：只重拉失败卡的元数据，不动已成功的列表。
+    const retryFailedMeta = () => {
+        const failed = items.filter((item) => item.metaState === 'failed').map((item) => item.paradigm)
+        if (failed.length === 0) return
+        const run = ++hydrationRunRef.current
+        const failedIds = new Set(failed.map((paradigm) => paradigm.id))
+        setItems((current) =>
+            current.map((item) => (failedIds.has(item.paradigm.id) ? { ...item, metaState: 'pending' as const } : item)),
+        )
+        hydrateShelfListItems(failed, (paradigmId, patch) => {
+            if (hydrationRunRef.current !== run) return
+            setItems((current) =>
+                current.map((item) => (item.paradigm.id === paradigmId ? { ...item, ...patch } : item)),
+            )
+        })
+    }
+
+    const visibleItems = useMemo(
+        () => sortShelfItems(filterShelfItemsByQuery(items, debouncedSearch), sort, locale),
+        [items, debouncedSearch, sort, locale],
+    )
+    const visibleIdSet = useMemo(() => new Set(visibleItems.map((item) => item.paradigm.id)), [visibleItems])
+
+    // 搜索/筛选/排序改变后，选择集合只保留当前可见 id；清空则操作条隐藏。
+    useEffect(() => {
+        setSelectedIds((current) => {
+            if (current.size === 0) return current
+            let changed = false
+            const next = new Set<string>()
+            for (const id of current) {
+                if (visibleIdSet.has(id)) next.add(id)
+                else changed = true
+            }
+            return changed ? next : current
+        })
+    }, [visibleIdSet])
 
     const kindStats = useMemo(() => {
         const byKind = Object.fromEntries(STAT_KINDS.map((kind) => [kind, 0])) as Record<ParadigmTargetKind, number>
@@ -69,6 +172,28 @@ export default function ParadigmShelfPage() {
         }
         return byKind
     }, [items])
+
+    const pendingMetaCount = useMemo(() => items.filter((item) => item.metaState === 'pending').length, [items])
+    const failedMetaCount = useMemo(() => items.filter((item) => item.metaState === 'failed').length, [items])
+
+    const toggleSelected = (id: string) => {
+        setSelectedIds((current) => {
+            const next = new Set(current)
+            if (next.has(id)) next.delete(id)
+            else next.add(id)
+            return next
+        })
+    }
+
+    // 融合导航语义与既有错误路径保持不变（至少两项；storage 失败 toast，不导航不清空）。
+    const handleFuseSelected = () => {
+        const result = buildFusionHref(Array.from(selectedIds), '/paradigms')
+        if (result.ok) {
+            router.push(result.href)
+        } else if (result.error !== 'empty-selection') {
+            toast.error(t('paradigms.fusion.selectionHandoffError'))
+        }
+    }
 
     return (
         <main className="min-h-0 flex-1 overflow-y-auto bg-white dark:bg-gray-950">
@@ -83,33 +208,71 @@ export default function ParadigmShelfPage() {
                         </strong>
                     </div>
 
-                    <h1 className="mt-5 flex items-baseline gap-2.5 text-[26px] font-semibold leading-8 tracking-tight text-gray-950 dark:text-gray-100">
+                    <h1 className="mt-3 flex items-baseline gap-2.5 text-[26px] font-semibold leading-8 tracking-tight text-gray-950 dark:text-gray-100">
                         <ParadigmGlyph className="text-[24px]" />
                         {t('paradigms.moduleLabel')}
                     </h1>
-                    <p className="mt-1.5 max-w-xl text-[13px] leading-5 text-gray-500 dark:text-gray-400">
+                    <p className="mt-1 max-w-xl text-[13px] leading-5 text-gray-500 dark:text-gray-400">
                         {t('paradigms.shelf.subtitle')}
                     </p>
 
-                    {!shelfQuery.isLoading && !shelfQuery.isError && items.length > 0 ? (
-                        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12px] text-gray-500 dark:text-gray-400">
-                            <span className="font-semibold tabular-nums text-gray-900 dark:text-gray-100">
-                                {t('paradigms.space.statParadigms', { count: shelfQuery.data?.total ?? items.length })}
-                            </span>
-                            <span aria-hidden className="text-gray-300 dark:text-gray-700">·</span>
-                            <span className="inline-flex items-center gap-2.5">
-                                {STAT_KINDS.map((kind) => {
-                                    const KindIcon = PARADIGM_KIND_ICONS[kind]
-                                    return (
-                                        <span key={kind} className="inline-flex items-center gap-1 tabular-nums">
-                                            <KindIcon className="h-3 w-3 text-gray-400" />
-                                            {t(`paradigms.targetKind.${kind}`)} {kindStats[kind]}
+                    {/* #6 统计区：恒定最小高度，loading/error/empty/部分水合/完成都不跳动。 */}
+                    <div className="mt-3 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-5 text-gray-500 dark:text-gray-400">
+                        {shelfQuery.isLoading ? (
+                            <span>{t('paradigms.shelf.statsLoading')}</span>
+                        ) : shelfQuery.isError ? null : (
+                            <>
+                                <span className="font-semibold tabular-nums text-gray-900 dark:text-gray-100">
+                                    {t('paradigms.space.statParadigms', { count: shelfQuery.data?.total ?? items.length })}
+                                </span>
+                                {items.length > 0 ? (
+                                    <>
+                                        <span aria-hidden className="text-gray-300 dark:text-gray-700">·</span>
+                                        <span className="inline-flex items-center gap-2.5">
+                                            {STAT_KINDS.map((kind) => {
+                                                const KindIcon = PARADIGM_KIND_ICONS[kind]
+                                                return (
+                                                    <span key={kind} className="inline-flex items-center gap-1 tabular-nums">
+                                                        <KindIcon className="h-3 w-3 text-gray-400" />
+                                                        {t(`paradigms.targetKind.${kind}`)} {kindStats[kind]}
+                                                    </span>
+                                                )
+                                            })}
                                         </span>
-                                    )
-                                })}
-                            </span>
-                        </div>
-                    ) : null}
+                                    </>
+                                ) : null}
+                                {debouncedSearch ? (
+                                    <>
+                                        <span aria-hidden className="text-gray-300 dark:text-gray-700">·</span>
+                                        <span className="tabular-nums">
+                                            {t('paradigms.shelf.filteredOfLoaded', { count: visibleItems.length, loaded: items.length })}
+                                        </span>
+                                    </>
+                                ) : null}
+                                {pendingMetaCount > 0 ? (
+                                    <>
+                                        <span aria-hidden className="text-gray-300 dark:text-gray-700">·</span>
+                                        <span>{t('paradigms.shelf.metaPending')}</span>
+                                    </>
+                                ) : null}
+                                {failedMetaCount > 0 ? (
+                                    <>
+                                        <span aria-hidden className="text-gray-300 dark:text-gray-700">·</span>
+                                        <span className="text-amber-600 dark:text-amber-400">
+                                            {t('paradigms.shelf.metaFailed', { count: failedMetaCount })}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={retryFailedMeta}
+                                            className="font-medium text-[var(--cs-accent-text)] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cs-accent)]/30"
+                                        >
+                                            {t('paradigms.shelf.metaRetry')}
+                                        </button>
+                                    </>
+                                ) : null}
+                            </>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -131,6 +294,16 @@ export default function ParadigmShelfPage() {
                 </nav>
 
                 <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <div className="w-56 max-w-full">
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            aria-label={t('paradigms.shelf.searchLabel')}
+                            clearLabel={t('paradigms.shelf.clearSearch')}
+                            placeholder={t('paradigms.shelf.searchPlaceholder')}
+                            className="h-8 rounded-full border-gray-200 bg-white py-1 text-[12px] font-medium shadow-sm"
+                        />
+                    </div>
                     <div className="w-40 max-w-full">
                         <Select
                             aria-label={t('paradigms.shelf.typeFilterLabel')}
@@ -145,15 +318,48 @@ export default function ParadigmShelfPage() {
                         </Select>
                     </div>
                     <ParadigmOriginFilter value={origin} onChange={setOrigin} />
+                    <div className="w-40 max-w-full">
+                        <Select
+                            aria-label={t('paradigms.shelf.sortLabel')}
+                            value={sort}
+                            onChange={(event) => setSort(event.target.value as ParadigmShelfSort)}
+                            className="h-8 rounded-full border-gray-200 bg-white py-1 pl-3.5 text-[12px] font-medium shadow-sm"
+                        >
+                            <option value="updated">{t('paradigms.shelf.sortUpdated')}</option>
+                            <option value="title">{t('paradigms.shelf.sortTitle')}</option>
+                            <option value="links">{t('paradigms.shelf.sortLinks')}</option>
+                        </Select>
+                    </div>
                     <div className="ml-auto flex items-center gap-2">
-                        <Button size="sm" variant="outline" className="h-8 rounded-full px-3.5" onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 rounded-full px-3.5"
+                            aria-pressed={selectionMode}
+                            onClick={() => { setSelectionMode((value) => !value); setSelectedIds(new Set()) }}
+                        >
                             <GitCompareArrows className="mr-1.5 h-3.5 w-3.5" />{selectionMode ? t('paradigms.actions.cancel') : t('paradigms.actions.fuse')}
                         </Button>
-                        {selectionMode ? <Button size="sm" className="h-8 rounded-full px-3.5" disabled={selectedIds.size < 2} onClick={() => router.push(`/paradigms/fuse?ids=${Array.from(selectedIds).map(encodeURIComponent).join(',')}`)}>
-                            {t('paradigms.shelf.fuseSelected', { count: selectedIds.size })}
-                        </Button> : null}
                     </div>
                 </div>
+
+                {/* #3 选择操作条：文档流内挂点（不做 fixed/sticky），有真实计数/清除/融合主操作。 */}
+                {selectionMode && selectedIds.size > 0 ? (
+                    <div className="mt-3">
+                        <SelectionActionBar
+                            count={selectedIds.size}
+                            label={t('paradigms.shelf.selectionBarLabel')}
+                            clearLabel={t('paradigms.shelf.clearSelection')}
+                            formatCount={(count) => t('paradigms.shelf.selectedCount', { count })}
+                            onClear={() => setSelectedIds(new Set())}
+                            primaryAction={(
+                                <Button size="sm" disabled={selectedIds.size < 2} onClick={handleFuseSelected}>
+                                    {t('paradigms.shelf.fuseSelected', { count: selectedIds.size })}
+                                </Button>
+                            )}
+                        />
+                    </div>
+                ) : null}
 
                 <div className="mt-5">
                     {shelfQuery.isLoading ? (
@@ -186,11 +392,34 @@ export default function ParadigmShelfPage() {
                                 </Tooltip>
                             )}
                         />
+                    ) : visibleItems.length === 0 ? (
+                        <EmptyState
+                            icon={<LibraryBig className="h-10 w-10" />}
+                            title={t('paradigms.shelf.emptySearchTitle')}
+                            action={(
+                                <Button size="sm" variant="outline" onClick={() => setSearch('')}>
+                                    {t('paradigms.shelf.clearSearch')}
+                                </Button>
+                            )}
+                        />
                     ) : (
                         <AssetGrid>
-                            {items.map((item) => (
-                                <ParadigmShelfCard key={item.paradigm.id} item={item} locale={locale} t={t} selected={selectedIds.has(item.paradigm.id)} onSelect={selectionMode ? () => setSelectedIds((current) => { const next = new Set(current); next.has(item.paradigm.id) ? next.delete(item.paradigm.id) : next.add(item.paradigm.id); return next }) : undefined} selectAriaLabel={t('paradigms.shelf.selectForFusion', { title: item.paradigm.title })} />
-                            ))}
+                            {visibleItems.map((item) => {
+                                const selected = selectedIds.has(item.paradigm.id)
+                                return (
+                                    <ParadigmShelfCard
+                                        key={item.paradigm.id}
+                                        item={item}
+                                        locale={locale}
+                                        t={t}
+                                        selected={selected}
+                                        onSelect={selectionMode ? () => toggleSelected(item.paradigm.id) : undefined}
+                                        selectAriaLabel={selected
+                                            ? t('paradigms.shelf.deselectForFusion', { title: item.paradigm.title })
+                                            : t('paradigms.shelf.selectForFusion', { title: item.paradigm.title })}
+                                    />
+                                )
+                            })}
                         </AssetGrid>
                     )}
                 </div>

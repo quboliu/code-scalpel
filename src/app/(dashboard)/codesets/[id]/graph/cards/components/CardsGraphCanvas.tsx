@@ -16,6 +16,7 @@ import { CardsBreadcrumb } from './CardsBreadcrumb'
 import { CardsLayerLegend } from './CardsLayerLegend'
 import { CardsNodeTooltip, type CardsNodeTooltipState } from './CardsNodeTooltip'
 import { cardsNodeTypes } from './CardsNodes'
+import { useReducedMotion } from '@/lib/use-reduced-motion'
 import type {
     CardsFlowEdge,
     CardsFlowNode,
@@ -198,6 +199,8 @@ export function CardsGraphCanvas({
 
 function ContainerFocusFitView({ containerFocusNodeId, onDone }: { containerFocusNodeId: string | null; onDone: () => void }) {
     const { getNode, getViewport, setCenter } = useReactFlow<CardsFlowNode, CardsFlowEdge>()
+    // #9：reduced-motion 下 tour/container 聚焦居中即时完成（时长与收尾延迟归零）。
+    const reducedMotion = useReducedMotion()
     const fittedRef = useRef<string | null>(null)
     useEffect(() => {
         if (!containerFocusNodeId) {
@@ -215,9 +218,9 @@ function ContainerFocusFitView({ containerFocusNodeId, onDone }: { containerFocu
                 const width = typeof node.width === 'number' ? node.width : Number(node.style?.width ?? 360)
                 const height = typeof node.height === 'number' ? node.height : Number(node.style?.height ?? 180)
                 const { zoom } = getViewport()
-                setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration: 360 })
+                setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration: reducedMotion ? 0 : 360 })
                 fittedRef.current = containerFocusNodeId
-                window.setTimeout(onDone, 380)
+                window.setTimeout(onDone, reducedMotion ? 0 : 380)
                 return
             }
             frame += 1
@@ -232,7 +235,7 @@ function ContainerFocusFitView({ containerFocusNodeId, onDone }: { containerFocu
             cancelled = true
             cancelAnimationFrame(raf)
         }
-    }, [containerFocusNodeId, getNode, getViewport, onDone, setCenter])
+    }, [containerFocusNodeId, getNode, getViewport, onDone, reducedMotion, setCenter])
     return null
 }
 
@@ -274,20 +277,24 @@ function buildNodeHoverStats(edges: CardsFlowEdge[]): Map<string, { incomingCoun
 function AutoFitOnModel({ sliceKey }: { sliceKey: string }) {
     const fittedRef = useRef(false)
     const { fitView } = useReactFlow()
+    // #9：reduced-motion 下切片切换的自动 fitView 即时完成。
+    const reducedMotion = useReducedMotion()
     useEffect(() => {
         fittedRef.current = false
     }, [sliceKey])
     useEffect(() => {
         if (fittedRef.current) return
         fittedRef.current = true
-        const raf = requestAnimationFrame(() => fitView({ duration: 400, padding: 0.18 }))
+        const raf = requestAnimationFrame(() => fitView({ duration: reducedMotion ? 0 : 400, padding: 0.18 }))
         return () => cancelAnimationFrame(raf)
-    }, [fitView, sliceKey])
+    }, [fitView, reducedMotion, sliceKey])
     return null
 }
 
 function SelectedNodeFitView({ selectedNodeId, sliceKey }: { selectedNodeId: string | null; sliceKey: string }) {
     const { getNode, setCenter } = useReactFlow()
+    // #9：reduced-motion 下选中居中即时完成。
+    const reducedMotion = useReducedMotion()
     useEffect(() => {
         if (!selectedNodeId) return
         const timeout = window.setTimeout(() => {
@@ -295,10 +302,10 @@ function SelectedNodeFitView({ selectedNodeId, sliceKey }: { selectedNodeId: str
             if (!node) return
             const width = typeof node.width === 'number' ? node.width : Number(node.style?.width ?? 240)
             const height = typeof node.height === 'number' ? node.height : Number(node.style?.height ?? 120)
-            setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration: 450 })
+            setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration: reducedMotion ? 0 : 450 })
         }, 140)
         return () => window.clearTimeout(timeout)
-    }, [getNode, selectedNodeId, setCenter, sliceKey])
+    }, [getNode, reducedMotion, selectedNodeId, setCenter, sliceKey])
     return null
 }
 
@@ -312,6 +319,8 @@ function TourHighlightedFitView({
     onPendingChange: (pending: boolean) => void
 }) {
     const { fitView, getNode } = useReactFlow<CardsFlowNode, CardsFlowEdge>()
+    // #9：reduced-motion 下 tour 高亮镜头移动即时完成。
+    const reducedMotion = useReducedMotion()
     const targetKey = `${sliceKey}\n${tourHighlightedNodeIds.join('\n')}`
     useEffect(() => {
         if (tourHighlightedNodeIds.length === 0) {
@@ -332,7 +341,7 @@ function TourHighlightedFitView({
             if (ready) {
                 fitView({
                     nodes: tourHighlightedNodeIds.map((id) => ({ id })),
-                    duration: 450,
+                    duration: reducedMotion ? 0 : 450,
                     padding: 0.3,
                     maxZoom: 1.15,
                     minZoom: 0.08,
@@ -345,7 +354,7 @@ function TourHighlightedFitView({
                 raf = requestAnimationFrame(tick)
                 return
             }
-            fitView({ duration: 450, padding: 0.18 })
+            fitView({ duration: reducedMotion ? 0 : 450, padding: 0.18 })
             onPendingChange(false)
         }
 
@@ -354,6 +363,6 @@ function TourHighlightedFitView({
             cancelled = true
             cancelAnimationFrame(raf)
         }
-    }, [fitView, getNode, onPendingChange, targetKey, tourHighlightedNodeIds])
+    }, [fitView, getNode, onPendingChange, reducedMotion, targetKey, tourHighlightedNodeIds])
     return null
 }

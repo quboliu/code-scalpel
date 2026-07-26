@@ -125,3 +125,195 @@ export function loadCapDefaults(): Partial<Record<CapabilityKey, string>> {
 export function saveCapDefaults(defaults: Partial<Record<CapabilityKey, string>>) {
     localStorage.setItem(DEFAULTS_KEY, JSON.stringify(defaults))
 }
+
+// ── 三 key 一致性快照（localStorage 红线：pool/defaults/bindings 永远整体读写） ──
+export interface ModelsSnapshot {
+    localPool: PoolEntry[]
+    capDefaults: Partial<Record<CapabilityKey, string>>
+    bindings: Record<string, FnBinding>
+}
+
+export function loadSnapshot(): ModelsSnapshot {
+    return { localPool: loadLocalPool(), capDefaults: loadCapDefaults(), bindings: loadBindings() }
+}
+
+/** 原子覆盖三处 localStorage（同一调用内顺序写全，不做部分写入）。 */
+export function saveSnapshot(snapshot: ModelsSnapshot) {
+    saveLocalPool(snapshot.localPool)
+    saveCapDefaults(snapshot.capDefaults)
+    saveBindings(snapshot.bindings)
+}
+
+// 后端真实条目的固定 id 与其能力（page 拼装后端条目时保持同一映射，导入校验据此对账）。
+export const BACKEND_ENTRY_IDS = ['backend:generation', 'backend:embedding'] as const
+const BACKEND_ENTRY_CAPS: Record<(typeof BACKEND_ENTRY_IDS)[number], CapabilityKey[]> = {
+    'backend:generation': ['chat', 'tool-use', 'structured'],
+    'backend:embedding': ['embedding'],
+}
+
+/** 删除本地条目并同步清理 capDefaults / bindings 中的悬挂引用，返回新快照。 */
+export function removeEntryEverywhere(snapshot: ModelsSnapshot, id: string): ModelsSnapshot {
+    const localPool = snapshot.localPool.filter((entry) => entry.id !== id)
+    const capDefaults: Partial<Record<CapabilityKey, string>> = {}
+    for (const [cap, modelId] of Object.entries(snapshot.capDefaults)) {
+        if (modelId !== id) capDefaults[cap as CapabilityKey] = modelId
+    }
+    const bindings: Record<string, FnBinding> = {}
+    for (const [fnKey, binding] of Object.entries(snapshot.bindings)) {
+        const next: FnBinding = binding.modelId === id ? { ...binding, modelId: undefined } : binding
+        if (next.modelId || Object.keys(next.params).length > 0) bindings[fnKey] = next
+    }
+    return { localPool, capDefaults, bindings }
+}
+
+// ── v1 版本化导出 / 导入 ────────────────────────────────────────────────────
+export const EXPORT_SCHEMA = 'cs-models-blueprint'
+export const EXPORT_VERSION = 1
+
+export interface ModelsExportV1 extends ModelsSnapshot {
+    schema: typeof EXPORT_SCHEMA
+    version: typeof EXPORT_VERSION
+    /** ISO 时间戳 */
+    exportedAt: string
+}
+
+export function buildExport(snapshot: ModelsSnapshot): ModelsExportV1 {
+    return {
+        schema: EXPORT_SCHEMA,
+        version: EXPORT_VERSION,
+        exportedAt: new Date().toISOString(),
+        localPool: snapshot.localPool,
+        capDefaults: snapshot.capDefaults,
+        bindings: snapshot.bindings,
+    }
+}
+
+export function serializeExport(snapshot: ModelsSnapshot): string {
+    return JSON.stringify(buildExport(snapshot), null, 2)
+}
+
+export type ImportFailure = 'json' | 'schema' | 'values'
+export type ImportResult = { ok: true; snapshot: ModelsSnapshot } | { ok: false; reason: ImportFailure }
+
+const CAPABILITY_KEYS = new Set<string>(CAPABILITIES.map((cap) => cap.key))
+const PARAM_KEYS = new Set<string>(Object.keys(PARAM_DEFS))
+const FUNCTION_KEYS = new Set<string>(FUNCTION_POINTS.map((fn) => fn.key))
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function knownModelCaps(id: string, pool: PoolEntry[]): CapabilityKey[] | null {
+    const local = pool.find((entry) => entry.id === id)
+    if (local) return local.caps
+    if (id in BACKEND_ENTRY_CAPS) return BACKEND_ENTRY_CAPS[id as (typeof BACKEND_ENTRY_IDS)[number]]
+    return null
+}
+
+function parsePoolEntry(value: unknown): PoolEntry | null {
+    if (!isRecord(value)) return null
+    const { id, provider, model, baseUrl, apiKeyMasked, caps } = value
+    if (typeof id !== 'string' || !id.trim()) return null
+    if (typeof provider !== 'string' || !provider.trim()) return null
+    if (typeof model !== 'string' || !model.trim()) return null
+    if (baseUrl !== undefined && typeof baseUrl !== 'string') return null
+    if (apiKeyMasked !== undefined && typeof apiKeyMasked !== 'string') return null
+    if (!Array.isArray(caps) || caps.length === 0) return null
+    if (!caps.every((cap) => typeof cap === 'string' && CAPABILITY_KEYS.has(cap))) return null
+    return {
+        id,
+        provider,
+        model,
+        baseUrl: baseUrl as string | undefined,
+        apiKeyMasked: apiKeyMasked as string | undefined,
+        caps: caps as CapabilityKey[],
+        origin: 'local',
+    }
+}
+
+/** 解析并校验 v1 导入文件；任何畸形都整体拒绝，调用方不得部分写入。 */
+export function parseImport(text: string): ImportResult {
+    let raw: unknown
+    try {
+        raw = JSON.parse(text)
+    } catch {
+        return { ok: false, reason: 'json' }
+    }
+    if (!isRecord(raw)) return { ok: false, reason: 'schema' }
+    if (raw.schema !== EXPORT_SCHEMA || raw.version !== EXPORT_VERSION) return { ok: false, reason: 'schema' }
+    if (typeof raw.exportedAt !== 'string') return { ok: false, reason: 'schema' }
+    if (!Array.isArray(raw.localPool) || !isRecord(raw.capDefaults) || !isRecord(raw.bindings)) {
+        return { ok: false, reason: 'schema' }
+    }
+
+    const localPool: PoolEntry[] = []
+    const seenIds = new Set<string>()
+    for (const value of raw.localPool) {
+        const entry = parsePoolEntry(value)
+        if (!entry || seenIds.has(entry.id) || (entry.id in BACKEND_ENTRY_CAPS)) return { ok: false, reason: 'values' }
+        seenIds.add(entry.id)
+        localPool.push(entry)
+    }
+
+    const capDefaults: Partial<Record<CapabilityKey, string>> = {}
+    for (const [cap, modelId] of Object.entries(raw.capDefaults)) {
+        if (!CAPABILITY_KEYS.has(cap) || typeof modelId !== 'string' || !modelId) return { ok: false, reason: 'values' }
+        const caps = knownModelCaps(modelId, localPool)
+        if (!caps || !caps.includes(cap as CapabilityKey)) return { ok: false, reason: 'values' }
+        capDefaults[cap as CapabilityKey] = modelId
+    }
+
+    const bindings: Record<string, FnBinding> = {}
+    for (const [fnKey, value] of Object.entries(raw.bindings)) {
+        if (!FUNCTION_KEYS.has(fnKey) || !isRecord(value)) return { ok: false, reason: 'values' }
+        const { modelId, params } = value
+        if (modelId !== undefined) {
+            if (typeof modelId !== 'string') return { ok: false, reason: 'values' }
+            const modelCaps = knownModelCaps(modelId, localPool)
+            if (!modelCaps) return { ok: false, reason: 'values' }
+            // 绑定模型的能力必须覆盖该功能点所需的全部能力（与页面下拉候选同一规则）。
+            const required = FUNCTION_POINTS.find((fn) => fn.key === fnKey)?.caps ?? []
+            if (!required.every((cap) => modelCaps.includes(cap))) return { ok: false, reason: 'values' }
+        }
+        if (!isRecord(params)) return { ok: false, reason: 'values' }
+        const cleanParams: Partial<Record<ParamKey, string>> = {}
+        for (const [param, paramValue] of Object.entries(params)) {
+            if (!PARAM_KEYS.has(param) || typeof paramValue !== 'string') return { ok: false, reason: 'values' }
+            cleanParams[param as ParamKey] = paramValue
+        }
+        bindings[fnKey] = { modelId: modelId as string | undefined, params: cleanParams }
+    }
+
+    return { ok: true, snapshot: { localPool, capDefaults, bindings } }
+}
+
+// ── 差异预览（导入确认前展示新增/删除/覆盖数量） ─────────────────────────────
+export interface CountDiff {
+    added: number
+    removed: number
+    changed: number
+}
+export interface ModelsDiff {
+    pool: CountDiff
+    defaults: CountDiff
+    bindings: CountDiff
+}
+
+function diffRecords<T>(current: Record<string, T>, next: Record<string, T>): CountDiff {
+    const diff: CountDiff = { added: 0, removed: 0, changed: 0 }
+    for (const key of Object.keys(next)) {
+        if (!(key in current)) diff.added += 1
+        else if (JSON.stringify(current[key]) !== JSON.stringify(next[key])) diff.changed += 1
+    }
+    for (const key of Object.keys(current)) if (!(key in next)) diff.removed += 1
+    return diff
+}
+
+export function diffSnapshots(current: ModelsSnapshot, next: ModelsSnapshot): ModelsDiff {
+    const toPoolRecord = (pool: PoolEntry[]) => Object.fromEntries(pool.map((entry) => [entry.id, entry]))
+    return {
+        pool: diffRecords(toPoolRecord(current.localPool), toPoolRecord(next.localPool)),
+        defaults: diffRecords(current.capDefaults as Record<string, string>, next.capDefaults as Record<string, string>),
+        bindings: diffRecords(current.bindings, next.bindings),
+    }
+}

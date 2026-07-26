@@ -6,7 +6,7 @@ import { AlertTriangle, Clock3, GitFork, Pause, Play, Repeat, Trash2, Zap } from
 import type { Routine } from '@/lib/api'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { StatusStrip, type StatusCell } from '@/components/viz/StatusStrip'
+import { StatusStrip, type StatusCell, type StatusSummary } from '@/components/viz/StatusStrip'
 import { fmtDate, originTone, routineKindLabel, routineOriginLabel, routineStateLabel, stateTone } from './routines-model'
 
 export function RoutineRow({
@@ -16,6 +16,7 @@ export function RoutineRow({
     onFork,
     forkPending,
     onTrigger,
+    triggerPending,
     onToggleState,
     statePending,
     onDelete,
@@ -28,6 +29,7 @@ export function RoutineRow({
     onFork: () => void
     forkPending: boolean
     onTrigger: () => void
+    triggerPending: boolean
     onToggleState: () => void
     statePending: boolean
     onDelete: () => void
@@ -36,6 +38,18 @@ export function RoutineRow({
 }) {
     const { t } = useI18n()
     const canFork = routine.visibility === 'public' && currentUserId && routine.owner_id !== currentUserId
+
+    // 运行格整体可访问名：近 N 次 + 成功/失败/运行中分布（读屏不只见计数）。
+    const zhLike = locale === 'zh' || locale === 'zh-TW'
+    const runCellsLabel = (summary: StatusSummary) => {
+        const parts: string[] = []
+        if (summary.success > 0) parts.push(t('tasks.routines.runCells.ariaSuccess', { count: summary.success }))
+        if (summary.failed > 0) parts.push(t('tasks.routines.runCells.ariaFailed', { count: summary.failed }))
+        if (summary.running > 0) parts.push(t('tasks.routines.runCells.ariaRunning', { count: summary.running }))
+        if (summary.pending > 0) parts.push(t('tasks.routines.runCells.ariaPending', { count: summary.pending }))
+        if (summary.other > 0) parts.push(t('tasks.routines.runCells.ariaOther', { count: summary.other }))
+        return `${t('tasks.routines.runCells.ariaTotal', { total: summary.total })}${zhLike ? '：' : ': '}${parts.join(zhLike ? '，' : ', ')}`
+    }
 
     return (
         <article className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-neutral-50/80">
@@ -47,7 +61,14 @@ export function RoutineRow({
                     <Link href={`/tasks/routines/${routine.id}`} className="truncate text-[15px] font-semibold text-neutral-950 hover:text-primary">
                         {routine.name}
                     </Link>
-                    {runCells.length > 0 ? <StatusStrip cells={runCells} max={20} /> : null}
+                    {runCells.length > 0 ? (
+                        <StatusStrip
+                            cells={runCells}
+                            max={20}
+                            label={runCellsLabel}
+                            title={t('tasks.routines.runCells.scope')}
+                        />
+                    ) : null}
                     <Badge className={originTone(routine.origin)}>{routineOriginLabel(routine.origin, t)}</Badge>
                     <Badge className="bg-neutral-100 text-neutral-600">{routineKindLabel(routine.kind, t)}</Badge>
                     <Badge className={stateTone(routine.state)}>{routineStateLabel(routine.state, t)}</Badge>
@@ -68,23 +89,48 @@ export function RoutineRow({
                     <span>{t('tasks.routines.lastRun', { date: fmtDate(routine.last_run_at, locale) })}</span>
                 </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <div
+                className="flex shrink-0 items-center gap-1"
+                role="group"
+                aria-label={t('tasks.routines.actionsFor', { name: routine.name })}
+            >
                 {canFork ? (
-                    <IconButton title={t('tasks.routines.action.fork')} onClick={onFork} disabled={forkPending}>
+                    <IconButton
+                        title={t('tasks.routines.action.fork')}
+                        label={t('tasks.routines.actionAria.fork', { name: routine.name })}
+                        onClick={onFork}
+                        disabled={forkPending}
+                    >
                         <GitFork className="h-4 w-4" />
                     </IconButton>
                 ) : null}
-                <IconButton title={t('tasks.routines.action.trigger')} onClick={onTrigger}>
+                <IconButton
+                    title={t('tasks.routines.action.trigger')}
+                    label={t('tasks.routines.actionAria.trigger', { name: routine.name })}
+                    onClick={onTrigger}
+                    disabled={triggerPending}
+                >
                     <Zap className="h-4 w-4" />
                 </IconButton>
                 <IconButton
                     title={routine.state === 'enabled' ? t('tasks.routines.action.pause') : t('tasks.routines.action.enable')}
+                    label={
+                        routine.state === 'enabled'
+                            ? t('tasks.routines.actionAria.pause', { name: routine.name })
+                            : t('tasks.routines.actionAria.enable', { name: routine.name })
+                    }
                     onClick={onToggleState}
                     disabled={statePending}
                 >
                     {routine.state === 'enabled' ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 </IconButton>
-                <IconButton title={t('tasks.routines.action.delete')} onClick={onDelete} disabled={deletePending} danger>
+                <IconButton
+                    title={t('tasks.routines.action.delete')}
+                    label={t('tasks.routines.actionAria.delete', { name: routine.name })}
+                    onClick={onDelete}
+                    disabled={deletePending}
+                    danger
+                >
                     <Trash2 className="h-4 w-4" />
                 </IconButton>
             </div>
@@ -94,12 +140,14 @@ export function RoutineRow({
 
 function IconButton({
     title,
+    label,
     onClick,
     disabled,
     danger,
     children,
 }: {
     title: string
+    label?: string
     onClick: () => void
     disabled?: boolean
     danger?: boolean
@@ -109,7 +157,7 @@ function IconButton({
         <button
             type="button"
             title={title}
-            aria-label={title}
+            aria-label={label ?? title}
             onClick={onClick}
             disabled={disabled}
             className={cn(

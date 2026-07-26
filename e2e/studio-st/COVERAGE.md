@@ -113,6 +113,70 @@
 | N-3 | UI | 「新会话」按钮 → 聊天清空；历史面板列出旧会话（标题=首条消息截断）并可一键切回，历史文本重现 | ✅ |
 | N-4 | UI | 刷新页面后历史自动恢复（服务端为真源，SPA 缓存失效不影响） | ✅ |
 
+## S 组 · Studio 壳结构（T5-B，task 202607192147；本批仅登记，不新增 spec）
+
+> 覆盖 `src/components/studio/StudioShell.tsx` 的页面级壳结构改造：响应式三栏 ↔ 单栏、
+> 栏宽持久化、深链失效提示、hideAi 门控、上传门控。组件级契约已由
+> `src/__tests__/studio/studio-shell-responsive.test.tsx` 与
+> `src/__tests__/studio/shell-upload-gating.test.tsx`（vitest）钉住；下表登记真实浏览器 smoke 需求。
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| S-SHELL-1 | UI | <lg 窄屏：单栏画布 + 底部 tab bar（资产/画布/AI）；资产/AI 经 ResponsivePaneDrawer 出入，ESC 可关 | 🔜 已登记（T5-B 只登记不加 spec） |
+| S-SHELL-2 | UI | lg+ 桌面：三栏拖拽调宽，刷新后栏宽从 `cs:studio:shell-layout:v1` 恢复；hideAi 时读写独立 no-ai key | 🔜 已登记 |
+| S-SHELL-3 | UI | `/studio?doc=<失效 id>` 深链：树加载后 toast 提示一次且仅一次；有效深链照旧选中 | 🔜 已登记 |
+| S-SHELL-4 | UI | hideAi（Space 页）：无 AI tab/抽屉、不请求 vision capability；个人 scope 上传按钮禁用并显示说明 | 🔜 已登记 |
+
+### S 组 · Studio 内容件（T5-C，同批次登记）
+
+> 覆盖 `CanvasPane` 模式 tab 语义、`FileTree` 树 a11y、`?` 帮助浮层、aiBusy 可见性、
+> 视图级 ErrorBoundary。组件级契约已由
+> `src/__tests__/studio/canvas-pane-mode-tabs.test.tsx`、
+> `src/__tests__/studio/studio-file-tree-a11y.test.tsx`、
+> `src/__tests__/studio/studio-shell-help-busy.test.tsx`（vitest）钉住；下表登记真实浏览器 smoke 需求。
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| S-CONTENT-1 | UI | CanvasPane 模式 tab：tablist/tab/tabpanel ARIA、←/→ 循环、Home/End、markdown/DSL/visual/csv 四族；空态 CTA + 快捷键卡 | 🔜 已登记（T5-C 只登记不加 spec） |
+| S-CONTENT-2 | UI | FileTree 树语义：tree/treeitem/roving tabindex、方向键导航、Enter/Space 选中与展开、inline rename 不被劫持 | 🔜 已登记（T5-C 只登记不加 spec） |
+| S-CONTENT-3 | UI | `?` 帮助浮层：快捷键/按钮打开、input 内不拦截、ESC 关闭、aria-keyshortcuts | 🔜 已登记（T5-C 只登记不加 spec） |
+| S-CONTENT-4 | UI | aiBusy：画布角标可见；busy 切文件轻提示但仍立即切换（D-1 abort 机制不变） | 🔜 已登记（T5-C 只登记不加 spec） |
+| S-CONTENT-5 | UI | Canvas/AiPanel 视图级 ErrorBoundary：单侧崩溃另一侧仍在，切文件（resetKeys）后恢复 | 🔜 已登记（T5-C 只登记不加 spec） |
+
+### S 组 · Space 只读页与 Lexicon（T5-D，同批次登记）
+
+> 覆盖 codeset Space 只读页：i18n 只读信息条、StudioShell `toolbarActions` 扩展槽、
+> Lexicon 桌面 panel / 移动 drawer（ResponsivePaneDrawer）、FileTree 删除确认迁共享
+> ConfirmDialog、readOnly + allowUpload/allowDelete 例外能力回归。组件级契约已由
+> `src/__tests__/space/space-studio-view.test.tsx`、
+> `src/__tests__/studio/file-tree-delete-confirm.test.tsx`、
+> `src/__tests__/studio/studio-shell-responsive.test.tsx`（vitest）钉住；下表登记真实浏览器 smoke 需求。
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| S-SPACE-1 | UI | Space 只读信息条：i18n 文案明示「项目空间 · 只读预览」与「上传/删除仍是 Space 管理动作，内容编辑去 Studio」；点文件「编辑」跳 `/studio?space=<id>&path=<path>` | 🔜 已登记（T5-D 只登记不加 spec） |
+| S-SPACE-2 | UI | Lexicon 触发器在 StudioShell toolbarActions：桌面位于资产区 header，窄屏位于画布上方工具条；带 `data-testid="space-lexicon-toggle"` + aria-pressed/aria-controls | 🔜 已登记 |
+| S-SPACE-3 | UI | Lexicon 面板复用：桌面右侧 sidebar panel；窄屏经 ResponsivePaneDrawer（Radix Dialog，ESC/overlay 可关），同一面板内容两种容器 | 🔜 已登记 |
+| S-SPACE-4 | UI | FileTree 删除确认：共享 ConfirmDialog 危险确认（描述含节点名），确认才调 onDelete，取消/ESC 不调 | 🔜 已登记 |
+| S-SPACE-5 | UI | Space readOnly 例外能力回归：allowUpload 上传入口可用、allowDelete 删除可用；hideAi 无 AI 面板且不请求 vision capability | 🔜 已登记 |
+
+### S 组 · Profile Reader 折叠轨与移动端 disclosure（T5-E，同批次登记）
+
+> 覆盖 codeset Profile Reader（`ProfileCardReader.tsx`）：桌面左右栏迁移到共享
+> `PaneRailChrome`（aria-expanded / aria-controls / 折叠 hidden 面板），`<lg` 下
+> outline / source files 由 style menu switch 驱动的 inline disclosure（非抽屉）、
+> profileReader 六语文案收编。组件级契约已由
+> `src/__tests__/codesets/profile-card-reader-rails.test.tsx` 与
+> `src/__tests__/hf/pane-rail-chrome.test.tsx`（vitest）钉住；下表登记真实浏览器 smoke 需求。
+
+| ID | 类型 | 场景 | 状态 |
+|---|---|---|---|
+| S-PROFILE-1 | UI | 桌面左右 rail 迁 PaneRailChrome：toggle aria-expanded/aria-controls 正确，折叠后面板 hidden 且竖排标题可见，展开约 260px/320px、折叠轨约 36px | 🔜 已登记（T5-E 只登记不加 spec） |
+| S-PROFILE-2 | UI | <lg 移动端 outline inline disclosure：style menu switch 打开后内联区块出现于正文上方，heading jump 滚动与 hash 更新不退化，关闭按钮可关、switch 可重开 | 🔜 已登记 |
+| S-PROFILE-3 | UI | <lg 移动端 source files inline disclosure：loading/error/empty 三态与桌面 rail 语义一致，树节点点击仍触发源码预览 popover | 🔜 已登记 |
+| S-PROFILE-4 | UI | profileReader 文案六语（en/zh/zh-TW/ja/ko/ru）齐全：rail toggle label、disclosure 标题/说明/关闭、源码树三态无硬编码英文残留 | 🔜 已登记 |
+| S-PROFILE-5 | UI | 正文滚动容器不被 disclosure 遮挡或破坏：disclosure 收起后正文占满，滚动同步 active heading 不漂移 | 🔜 已登记 |
+
 ## 判定器（lib/validators.ts）
 
 - mermaid：`mermaid.parse()`（仓内依赖）

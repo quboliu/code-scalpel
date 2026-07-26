@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { Boxes, Camera, Download, ExternalLink, Filter, Layers, LayoutGrid, Link2, Loader2, Maximize2, RotateCcw, RotateCw, Route, ScanSearch, Search, TerminalSquare, Trash2, Waypoints } from 'lucide-react'
+import { Boxes, Camera, Download, ExternalLink, Filter, Layers, LayoutGrid, Link2, Loader2, Maximize2, MoreHorizontal, RotateCcw, RotateCw, Route, ScanSearch, Search, TerminalSquare, Trash2, Waypoints } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, type CatalogEntity, type GraphNode, type GraphSearchItem } from '@/lib/api'
@@ -18,12 +19,44 @@ import { ExplorerCanvas, type ExplorerCanvasAPI } from './components/ExplorerCan
 import { PathFinderDialog, type PathSlot } from './components/PathFinderDialog'
 import { colorForType } from './lib/g6Config'
 import { detectAnomalies } from './lib/graphAlgos'
-import { OVERLAY_LABELS, fetchOverlayData } from './lib/overlays'
+import { OVERLAY_KINDS, fetchOverlayData } from './lib/overlays'
 import { deleteSnapshot, downloadDataURL, exportCanvasCSV, exportSnapshotJSON, listSnapshots, parseSnapshotJSON, saveSnapshot, type ExplorerSnapshot } from './lib/snapshots'
 import { parseExplorerURL, writeExplorerURL } from './lib/urlState'
 import { useExplorerStore, type ExplorerLayoutMode, type ExplorerOverlayKind, type ExplorerPropFilter } from './lib/explorerStore'
 
 const PAGE_SIZE = 20
+
+// 布局面板选项：mode → messages/* 的 graph.* 翻译键。
+const LAYOUT_OPTIONS: Array<[ExplorerLayoutMode, string]> = [
+    ['preset', 'layoutPreset'],
+    ['force', 'layoutForce'],
+    ['dagre', 'layoutDagre'],
+    ['circular', 'layoutCircular'],
+    ['radial', 'layoutRadial'],
+    ['grid', 'layoutGrid'],
+]
+
+// 叠加层 kind → messages/* 的 graph.* 翻译键（文案不进本文件）。
+const OVERLAY_LABEL_KEYS: Record<Exclude<ExplorerOverlayKind, 'none'>, string> = {
+    complexity: 'overlayComplexity',
+    hotspot: 'overlayHotspot',
+    deadcode: 'overlayDeadcode',
+    cycles: 'overlayCycles',
+}
+
+// 通知语义：成功（保存/导入/补边/命中）、警告（截断/无结果）、错误（失败）。
+// 视觉与 role/aria-live 按 kind 区分，不再统一伪装成 amber 警告。
+type NoticeKind = 'success' | 'warning' | 'error'
+interface ExplorerNotice {
+    kind: NoticeKind
+    text: string
+}
+
+const NOTICE_STYLES: Record<NoticeKind, string> = {
+    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    warning: 'border-amber-200 bg-amber-50 text-amber-800',
+    error: 'border-red-200 bg-red-50 text-red-800',
+}
 
 function jitter(range = 120): number {
     return Math.round((Math.random() - 0.5) * 2 * range)
@@ -73,7 +106,8 @@ export function ExplorerView({ projectId }: { projectId: string }) {
     const requestFit = useExplorerStore((state) => state.requestFit)
 
     const [expanding, setExpanding] = useState(false)
-    const [notice, setNotice] = useState<string | null>(null)
+    const [notice, setNotice] = useState<ExplorerNotice | null>(null)
+    const notify = (kind: NoticeKind, text: string) => setNotice({ kind, text })
     const [menu, setMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
     const [pathOpen, setPathOpen] = useState(false)
     const [pathFrom, setPathFrom] = useState<PathSlot | null>(null)
@@ -83,6 +117,31 @@ export function ExplorerView({ projectId }: { projectId: string }) {
     const [snapshots, setSnapshots] = useState<ExplorerSnapshot[]>([])
     const canvasApi = useRef<ExplorerCanvasAPI | null>(null)
     const urlApplied = useRef(false)
+    // 面板焦点归还：记录触发面板的工具按钮（可见 filter 按钮或溢出 ⋯ 触发器）。
+    const filterButtonRef = useRef<HTMLButtonElement | null>(null)
+    const moreButtonRef = useRef<HTMLButtonElement | null>(null)
+    const panelTriggerRef = useRef<HTMLElement | null>(null)
+    const searchInputRef = useRef<HTMLInputElement>(null)
+
+    const openPanel = (kind: 'filter' | 'overlay' | 'snapshot' | 'export' | 'layout') => {
+        panelTriggerRef.current = kind === 'filter' ? filterButtonRef.current : moreButtonRef.current
+        if (kind === 'snapshot') refreshSnapshots()
+        setPanelOpen((current) => (current === kind ? null : kind))
+    }
+
+    // 自定义面板（layout/filter/overlay/snapshot/export）：Escape 关闭并把焦点还给触发按钮。
+    // 溢出菜单本身的 ESC/焦点语义由 Radix 处理。
+    useEffect(() => {
+        if (!panelOpen) return
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return
+            event.stopPropagation()
+            setPanelOpen(null)
+            panelTriggerRef.current?.focus()
+        }
+        document.addEventListener('keydown', onKeyDown)
+        return () => document.removeEventListener('keydown', onKeyDown)
+    }, [panelOpen])
 
     const typeOff = useExplorerStore((state) => state.typeOff)
     const filterMode = useExplorerStore((state) => state.filterMode)
@@ -131,7 +190,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
             .communityMembers(projectId, communityId)
             .then(async (data) => {
                 if (data.nodes.length === 0) {
-                    setNotice('该社区没有成员数据。')
+                    notify('warning', t('noticeNoMembers'))
                     return
                 }
                 const state = useExplorerStore.getState()
@@ -151,7 +210,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                 useExplorerStore.getState().select(null)
                 requestFit()
             })
-            .catch((error: unknown) => setNotice(error instanceof Error ? error.message : '社区钻取失败'))
+            .catch((error: unknown) => notify('error', error instanceof Error ? error.message : t('noticeDrillFailed')))
             .finally(() => setExpanding(false))
     }
 
@@ -162,16 +221,16 @@ export function ExplorerView({ projectId }: { projectId: string }) {
             .neighbors(projectId, { ids: [id], direction, types, limitPerNode: 15 })
             .then((data) => {
                 if (data.nodes.length <= 1 && data.edges.length === 0) {
-                    setNotice('该方向没有相邻关系。')
+                    notify('warning', t('noticeNoNeighbors'))
                     return
                 }
                 addEntities(
                     data.nodes.map((node) => ({ ...node, layout_x: node.layout_x ?? jitter(240), layout_y: node.layout_y ?? jitter(240) })),
                     data.edges,
                 )
-                if (data.truncated) setNotice('邻居数超上限，已截断显示。')
+                if (data.truncated) notify('warning', t('noticeTruncated'))
             })
-            .catch((error: unknown) => setNotice(error instanceof Error ? error.message : '拓展失败'))
+            .catch((error: unknown) => notify('error', error instanceof Error ? error.message : t('noticeExpandFailed')))
             .finally(() => setExpanding(false))
     }
 
@@ -191,7 +250,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
             .map((node) => node.id)
             .slice(0, 200)
         if (entityIds.length < 2) {
-            setNotice('画布上至少需要两个实体节点。')
+            notify('warning', t('noticeNeedTwoNodes'))
             return
         }
         setExpanding(true)
@@ -201,9 +260,10 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                 const before = Object.keys(useExplorerStore.getState().edges).length
                 addEntities([], data.edges)
                 const added = Object.keys(useExplorerStore.getState().edges).length - before
-                setNotice(added > 0 ? `补全 ${added} 条关系。` : '没有可补的关系。')
+                if (added > 0) notify('success', t('noticeCompletedEdges', { count: added }))
+                else notify('warning', t('noticeNoEdgesCompleted'))
             })
-            .catch((error: unknown) => setNotice(error instanceof Error ? error.message : '补边失败'))
+            .catch((error: unknown) => notify('error', error instanceof Error ? error.message : t('noticeCompleteEdgesFailed')))
             .finally(() => setExpanding(false))
     }
 
@@ -222,7 +282,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
     // 路径合并上图：all-paths 结果节点带 element_id，经 subgraph 取全详情。
     const mergePath = (elementIds: string[]) => {
         if (elementIds.length === 0) {
-            setNotice('该路径缺少 element_id（后端版本过旧）。')
+            notify('warning', t('noticePathMissingIds'))
             return
         }
         setExpanding(true)
@@ -237,7 +297,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                 )
                 requestFit()
             })
-            .catch((error: unknown) => setNotice(error instanceof Error ? error.message : '路径上图失败'))
+            .catch((error: unknown) => notify('error', error instanceof Error ? error.message : t('noticePathMergeFailed')))
             .finally(() => setExpanding(false))
     }
 
@@ -252,7 +312,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                 const setA = new Set(a.nodes.map((node) => node.id))
                 const shared = b.nodes.map((node) => node.id).filter((id) => setA.has(id) && id !== idA && id !== idB)
                 if (shared.length === 0) {
-                    setNotice('两节点没有共同邻居。')
+                    notify('warning', t('noticeNoCommonNeighbors'))
                     return
                 }
                 return api.graph.subgraph(projectId, [idA, idB, ...shared].slice(0, 200)).then((data) => {
@@ -260,10 +320,10 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                         data.nodes.map((node) => ({ ...node, layout_x: node.layout_x ?? jitter(300), layout_y: node.layout_y ?? jitter(300) })),
                         data.edges,
                     )
-                    setNotice(`共同邻居 ${shared.length} 个。`)
+                    notify('success', t('noticeCommonNeighbors', { count: shared.length }))
                 })
             })
-            .catch((error: unknown) => setNotice(error instanceof Error ? error.message : '共同邻居查询失败'))
+            .catch((error: unknown) => notify('error', error instanceof Error ? error.message : t('noticeCommonNeighborsFailed')))
             .finally(() => setExpanding(false))
     }
 
@@ -278,9 +338,11 @@ export function ExplorerView({ projectId }: { projectId: string }) {
         fetchOverlayData(kind, projectId, useExplorerStore.getState().nodes)
             .then((data) => {
                 setOverlay(kind, data)
-                setNotice(Object.keys(data).length === 0 ? '当前画布上没有该叠加层的命中节点。' : `叠加层命中 ${Object.keys(data).length} 个节点。`)
+                const hits = Object.keys(data).length
+                if (hits === 0) notify('warning', t('noticeOverlayEmpty'))
+                else notify('success', t('noticeOverlayHit', { count: hits }))
             })
-            .catch((error: unknown) => setNotice(error instanceof Error ? error.message : '叠加层加载失败'))
+            .catch((error: unknown) => notify('error', error instanceof Error ? error.message : t('noticeOverlayFailed')))
             .finally(() => setExpanding(false))
     }
 
@@ -292,7 +354,8 @@ export function ExplorerView({ projectId }: { projectId: string }) {
         for (const id of isolated) data[id] = 1
         for (const id of cyclic) data[id] = 1
         setOverlay('cycles', data)
-        setNotice(`孤立点 ${isolated.length} 个 · 环上节点 ${cyclic.length} 个（红描边标记）。`)
+        if (isolated.length === 0 && cyclic.length === 0) notify('success', t('noticeAnomalyClean'))
+        else notify('warning', t('noticeAnomaly', { isolated: isolated.length, cyclic: cyclic.length }))
     }
 
     // 快照。
@@ -300,14 +363,14 @@ export function ExplorerView({ projectId }: { projectId: string }) {
     const handleSaveSnapshot = () => {
         const state = useExplorerStore.getState()
         if (Object.keys(state.nodes).length === 0) {
-            setNotice('画布为空，无可保存内容。')
+            notify('warning', t('noticeCanvasEmpty'))
             return
         }
-        const name = window.prompt('快照名称：', `探索现场 ${new Date().toLocaleTimeString()}`)
+        const name = window.prompt(t('snapshotNamePrompt'), t('snapshotDefaultName', { time: new Date().toLocaleTimeString() }))
         if (name === null) return
         saveSnapshot(projectId, name, state.nodes, state.edges)
         refreshSnapshots()
-        setNotice('快照已保存（localStorage）。')
+        notify('success', t('noticeSnapshotSaved'))
     }
     const restoreSnapshot = (snapshot: ExplorerSnapshot) => {
         useExplorerStore.setState({ nodes: snapshot.nodes, edges: snapshot.edges, mode: 'explore', selectedId: null, past: [], future: [] })
@@ -318,11 +381,11 @@ export function ExplorerView({ projectId }: { projectId: string }) {
         void file.text().then((text) => {
             const parsed = parseSnapshotJSON(text)
             if (!parsed) {
-                setNotice('JSON 解析失败，不是有效的快照文件。')
+                notify('error', t('noticeSnapshotInvalid'))
                 return
             }
             restoreSnapshot(parsed)
-            setNotice(`已导入快照「${parsed.name}」。`)
+            notify('success', t('noticeSnapshotImported', { name: parsed.name }))
         })
     }
 
@@ -332,7 +395,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
         void canvasApi.current
             ?.toDataURL()
             .then((dataURL) => downloadDataURL('explorer.png', dataURL))
-            .catch(() => setNotice('PNG 导出失败。'))
+            .catch(() => notify('error', t('noticeExportFailed')))
     }
     const exportCSV = () => {
         setPanelOpen(null)
@@ -354,9 +417,9 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                 .then((data) => {
                     const first = data.items[0]
                     if (first) seedEntity(seedNodeFromSearch(first))
-                    else setNotice(`没有找到「${seedQuery}」。`)
+                    else notify('warning', t('noticeSeedNotFound', { query: seedQuery }))
                 })
-                .catch(() => setNotice('seedq 搜索失败。'))
+                .catch(() => notify('error', t('noticeSeedSearchFailed')))
             return
         }
         if (!urlState.seed) return
@@ -372,7 +435,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                 if (urlState.depth) expandDirected(seedId, 'both')
                 if (urlState.overlay) applyOverlay(urlState.overlay)
             })
-            .catch(() => setNotice('深链接种子加载失败。'))
+            .catch(() => notify('error', t('noticeDeepLinkFailed')))
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [projectId])
 
@@ -382,26 +445,26 @@ export function ExplorerView({ projectId }: { projectId: string }) {
         if (!node) return []
         if (node.kind === 'community') {
             return [
-                { key: 'drill', label: '展开成员', onClick: () => drillCommunity(nodeId) },
-                { key: 'hide', label: '隐藏该节点', danger: true, onClick: () => removeNodes([nodeId]) },
+                { key: 'drill', label: t('menuDrill'), onClick: () => drillCommunity(nodeId) },
+                { key: 'hide', label: t('menuHide'), danger: true, onClick: () => removeNodes([nodeId]) },
             ]
         }
         const slot: PathSlot = { id: nodeId, label: node.label }
         const items: ContextMenuItem[] = [
-            { key: 'expand-both', label: '拓展全部邻居', onClick: () => expandDirected(nodeId, 'both') },
-            { key: 'expand-out', label: '拓展出边（CALLS）', onClick: () => expandDirected(nodeId, 'out', ['CALLS']) },
-            { key: 'expand-in', label: '拓展入边（CALLS）', onClick: () => expandDirected(nodeId, 'in', ['CALLS']) },
-            { key: 'path-from', label: '设为路径起点', onClick: () => { setPathFrom(slot); setPathOpen(true) } },
-            { key: 'path-to', label: '设为路径终点', onClick: () => { setPathTo(slot); setPathOpen(true) } },
+            { key: 'expand-both', label: t('menuExpandAll'), onClick: () => expandDirected(nodeId, 'both') },
+            { key: 'expand-out', label: t('menuExpandOut'), onClick: () => expandDirected(nodeId, 'out', ['CALLS']) },
+            { key: 'expand-in', label: t('menuExpandIn'), onClick: () => expandDirected(nodeId, 'in', ['CALLS']) },
+            { key: 'path-from', label: t('menuPathFrom'), onClick: () => { setPathFrom(slot); setPathOpen(true) } },
+            { key: 'path-to', label: t('menuPathTo'), onClick: () => { setPathTo(slot); setPathOpen(true) } },
         ]
         if (pathFrom && pathFrom.id !== nodeId) {
-            items.push({ key: 'common', label: `与「${pathFrom.label}」查共同邻居`, onClick: () => commonNeighbors(pathFrom.id, nodeId) })
+            items.push({ key: 'common', label: t('menuCommonNeighbors', { label: pathFrom.label }), onClick: () => commonNeighbors(pathFrom.id, nodeId) })
         }
         const nodeFile = typeof node.raw?.properties?.file === 'string' ? node.raw.properties.file : ''
         if (nodeFile) {
-            items.push({ key: 'map', label: '在地图上查看', onClick: () => { window.location.href = `/codesets/${projectId}/graph?view=map&focus=${encodeURIComponent(nodeFile)}` } })
+            items.push({ key: 'map', label: t('menuViewOnMap'), onClick: () => { window.location.href = `/codesets/${projectId}/graph?view=map&focus=${encodeURIComponent(nodeFile)}` } })
         }
-        items.push({ key: 'hide', label: '隐藏该节点', danger: true, onClick: () => removeNodes([nodeId]) })
+        items.push({ key: 'hide', label: t('menuHide'), danger: true, onClick: () => removeNodes([nodeId]) })
         return items
     }
 
@@ -453,68 +516,84 @@ export function ExplorerView({ projectId }: { projectId: string }) {
             </div>
 
             <div className="grid min-h-0 flex-1 grid-cols-[260px_minmax(0,1fr)] overflow-hidden xl:grid-cols-[260px_minmax(0,1fr)_320px]">
-                <LeftRail projectId={projectId} onSeed={seedEntity} />
+                <LeftRail projectId={projectId} onSeed={seedEntity} searchInputRef={searchInputRef} />
 
-                <section className="relative min-h-0 min-w-0 overflow-hidden bg-white">
-                    <div className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-lg border border-gray-200 bg-white/95 p-1 shadow-sm">
-                        <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs" onClick={backToOverview} data-testid="explorer-overview-btn">
+                <section className="relative min-h-0 min-w-0 overflow-hidden bg-white" aria-label={t('canvasAriaLabel')} aria-describedby="explorer-keyboard-hint">
+                    {/* 语义工具栏：高频（总览/适应/撤销/重做/补边/过滤）直接可见，低频进 ⋯ 溢出菜单。 */}
+                    <div
+                        role="toolbar"
+                        aria-orientation="horizontal"
+                        aria-label={t('toolbarAriaLabel')}
+                        className="absolute left-3 top-3 z-10 flex items-center gap-1 rounded-lg border border-gray-200 bg-white/95 p-1 shadow-sm"
+                        data-testid="explorer-toolbar"
+                    >
+                        <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs" onClick={backToOverview} aria-label={t('toolbarOverview')} data-testid="explorer-overview-btn">
                             <Waypoints className="h-3.5 w-3.5" /> {t('toolbarOverview')}
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={requestFit} title={t('toolbarFit')}>
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={requestFit} title={t('toolbarFit')} aria-label={t('toolbarFit')} data-testid="explorer-fit-btn">
                             <Maximize2 className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant={panelOpen === 'layout' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'layout' ? null : 'layout')} title="布局切换" data-testid="explorer-layout-btn">
-                            <LayoutGrid className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={undo} title={t('toolbarUndo')}>
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={undo} title={t('toolbarUndo')} aria-label={t('toolbarUndo')} data-testid="explorer-undo-btn">
                             <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={redo} title={t('toolbarRedo')}>
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={redo} title={t('toolbarRedo')} aria-label={t('toolbarRedo')} data-testid="explorer-redo-btn">
                             <RotateCw className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={completeEdges} title={t('toolbarCompleteEdges')}>
+                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={completeEdges} title={t('toolbarCompleteEdges')} aria-label={t('toolbarCompleteEdges')} data-testid="explorer-complete-edges-btn">
                             <Link2 className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant={panelOpen === 'filter' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'filter' ? null : 'filter')} title={t('toolbarFilter')} data-testid="explorer-filter-btn">
+                        <Button type="button" size="sm" variant={panelOpen === 'filter' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => openPanel('filter')} title={t('toolbarFilter')} aria-label={t('toolbarFilter')} data-testid="explorer-filter-btn" ref={filterButtonRef}>
                             <Filter className="h-3.5 w-3.5" />
                         </Button>
-                        <Button type="button" size="sm" variant={panelOpen === 'overlay' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'overlay' ? null : 'overlay')} title={t('toolbarOverlay')} data-testid="explorer-overlay-btn">
-                            <Layers className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="sm" variant={pathOpen ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPathOpen(!pathOpen)} title={t('toolbarPath')} data-testid="explorer-path-btn">
-                            <Route className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={runAnomalyDetection} title={t('toolbarAnomaly')} data-testid="explorer-anomaly-btn">
-                            <ScanSearch className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="sm" variant={panelOpen === 'snapshot' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => { refreshSnapshots(); setPanelOpen(panelOpen === 'snapshot' ? null : 'snapshot') }} title={t('toolbarSnapshot')} data-testid="explorer-snapshot-btn">
-                            <Camera className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="sm" variant={panelOpen === 'export' ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setPanelOpen(panelOpen === 'export' ? null : 'export')} title={t('toolbarExport')}>
-                            <Download className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="sm" variant={consoleOpen ? 'secondary' : 'ghost'} className="h-7 px-2" onClick={() => setConsoleOpen(!consoleOpen)} title={t('toolbarConsole')} data-testid="explorer-console-btn">
-                            <TerminalSquare className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-red-600 hover:text-red-700" onClick={clear} title={t('toolbarClear')}>
-                            <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button type="button" size="sm" variant="ghost" className="h-7 px-2" aria-label={t('toolbarMore')} data-testid="explorer-more-btn" ref={moreButtonRef}>
+                                    <MoreHorizontal className="h-3.5 w-3.5" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start">
+                                <DropdownMenuItem className="gap-1.5 text-xs" onSelect={() => openPanel('layout')} data-testid="explorer-layout-btn">
+                                    <LayoutGrid className="h-3.5 w-3.5" /> {t('toolbarLayout')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="gap-1.5 text-xs" onSelect={() => openPanel('overlay')} data-testid="explorer-overlay-btn">
+                                    <Layers className="h-3.5 w-3.5" /> {t('toolbarOverlay')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="gap-1.5 text-xs" onSelect={() => setPathOpen(!pathOpen)} data-testid="explorer-path-btn">
+                                    <Route className="h-3.5 w-3.5" /> {t('toolbarPath')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="gap-1.5 text-xs" onSelect={runAnomalyDetection} data-testid="explorer-anomaly-btn">
+                                    <ScanSearch className="h-3.5 w-3.5" /> {t('toolbarAnomaly')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="gap-1.5 text-xs" onSelect={() => openPanel('snapshot')} data-testid="explorer-snapshot-btn">
+                                    <Camera className="h-3.5 w-3.5" /> {t('toolbarSnapshot')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="gap-1.5 text-xs" onSelect={() => openPanel('export')} data-testid="explorer-export-btn">
+                                    <Download className="h-3.5 w-3.5" /> {t('toolbarExport')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="gap-1.5 text-xs" onSelect={() => setConsoleOpen(!consoleOpen)} data-testid="explorer-console-btn">
+                                    <TerminalSquare className="h-3.5 w-3.5" /> {t('toolbarConsole')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem className="gap-1.5 text-xs text-red-600 focus:text-red-700" onSelect={clear} data-testid="explorer-clear-btn">
+                                    <Trash2 className="h-3.5 w-3.5" /> {t('toolbarClear')}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                         <span className="ml-1 border-l border-gray-200 pl-2 text-[11px] text-gray-500">
                             {mode === 'overview' ? t('modeOverview') : t('modeExplore')} · {nodeCount}N/{edgeCount}E
                         </span>
-                        {expanding ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin text-gray-400" /> : null}
+                        {expanding ? <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin text-gray-400 motion-reduce:animate-none" /> : null}
                     </div>
 
                     {panelOpen === 'layout' ? (
                         <div className="absolute left-3 top-14 z-20 w-[170px] rounded-xl border border-gray-200 bg-white p-2 shadow-lg" data-testid="explorer-layout-panel">
-                            {([['preset', '预设（固化坐标）'], ['force', '力导向 Force'], ['dagre', '层级 Dagre'], ['circular', '环形 Circular'], ['radial', '辐射 Radial'], ['grid', '网格 Grid']] as Array<[ExplorerLayoutMode, string]>).map(([modeKey, label]) => (
+                            {LAYOUT_OPTIONS.map(([modeKey, labelKey]) => (
                                 <button
                                     key={modeKey}
                                     type="button"
                                     onClick={() => { setLayoutMode(modeKey); setPanelOpen(null) }}
                                     className={cn('block w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-gray-100', layoutMode === modeKey ? 'bg-gray-950 text-white hover:bg-gray-950' : 'text-gray-700')}
                                 >
-                                    {label}
+                                    {t(labelKey)}
                                 </button>
                             ))}
                         </div>
@@ -523,7 +602,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                     {panelOpen === 'filter' ? (
                         <div className="absolute left-3 top-14 z-20 w-[260px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg" data-testid="explorer-filter-panel">
                             <div className="mb-2 flex items-center justify-between">
-                                <span className="text-xs font-semibold text-gray-950">类型过滤</span>
+                                <span className="text-xs font-semibold text-gray-950">{t('filterTitle')}</span>
                                 <span className="flex gap-1 text-[11px]">
                                     {(['dim', 'hide'] as const).map((modeOption) => (
                                         <button
@@ -532,7 +611,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                                             onClick={() => setFilterMode(modeOption)}
                                             className={cn('rounded-full px-2 py-0.5', filterMode === modeOption ? 'bg-gray-950 text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200')}
                                         >
-                                            {modeOption === 'dim' ? '置灰' : '隐藏'}
+                                            {modeOption === 'dim' ? t('filterModeDim') : t('filterModeHide')}
                                         </button>
                                     ))}
                                 </span>
@@ -556,24 +635,24 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                                     ))}
                             </div>
                             <PropFilterEditor filters={propFilters} onChange={setPropFilters} />
-                            <p className="mt-2 text-[10px] text-gray-400">置灰保留上下文，隐藏彻底移出画布（含关联边）；属性条件为 AND 组合。</p>
+                            <p className="mt-2 text-[10px] text-gray-400">{t('filterHint')}</p>
                         </div>
                     ) : null}
 
                     {panelOpen === 'overlay' ? (
                         <div className="absolute left-3 top-14 z-20 w-[200px] rounded-xl border border-gray-200 bg-white p-2 shadow-lg" data-testid="explorer-overlay-panel">
-                            {(Object.keys(OVERLAY_LABELS) as Array<keyof typeof OVERLAY_LABELS>).map((kind) => (
+                            {OVERLAY_KINDS.map((kind) => (
                                 <button
                                     key={kind}
                                     type="button"
                                     onClick={() => applyOverlay(kind)}
                                     className={cn('block w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-gray-100', overlayKind === kind ? 'bg-gray-950 text-white hover:bg-gray-950' : 'text-gray-700')}
                                 >
-                                    {OVERLAY_LABELS[kind]}
+                                    {t(OVERLAY_LABEL_KEYS[kind])}
                                 </button>
                             ))}
                             <button type="button" onClick={() => applyOverlay('none')} className="mt-1 block w-full rounded-md border-t border-gray-100 px-2 py-1.5 text-left text-xs text-gray-400 hover:bg-gray-100">
-                                关闭叠加层
+                                {t('overlayNone')}
                             </button>
                         </div>
                     ) : null}
@@ -581,24 +660,24 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                     {panelOpen === 'snapshot' ? (
                         <div className="absolute left-3 top-14 z-20 w-[280px] rounded-xl border border-gray-200 bg-white p-2 shadow-lg" data-testid="explorer-snapshot-panel">
                             <div className="flex items-center gap-1.5 border-b border-gray-100 pb-2">
-                                <Button type="button" size="sm" className="h-7 flex-1 text-xs" onClick={handleSaveSnapshot}>保存当前画布</Button>
+                                <Button type="button" size="sm" className="h-7 flex-1 text-xs" onClick={handleSaveSnapshot}>{t('snapshotSave')}</Button>
                                 <label className="flex h-7 cursor-pointer items-center rounded-md border border-gray-200 px-2 text-[11px] text-gray-600 hover:bg-gray-100">
-                                    导入 JSON
+                                    {t('snapshotImport')}
                                     <input type="file" accept="application/json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) importSnapshotFile(file); event.target.value = '' }} />
                                 </label>
                             </div>
                             <div className="max-h-[240px] overflow-y-auto pt-1.5">
                                 {snapshots.length === 0 ? (
-                                    <p className="px-2 py-4 text-center text-[11px] text-gray-400">暂无快照。</p>
+                                    <p className="px-2 py-4 text-center text-[11px] text-gray-400">{t('snapshotEmpty')}</p>
                                 ) : (
                                     snapshots.map((snapshot) => (
                                         <div key={snapshot.id} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] hover:bg-gray-50">
-                                            <button type="button" className="min-w-0 flex-1 truncate text-left text-gray-700 hover:text-gray-950" onClick={() => restoreSnapshot(snapshot)} title="恢复到画布">
+                                            <button type="button" className="min-w-0 flex-1 truncate text-left text-gray-700 hover:text-gray-950" onClick={() => restoreSnapshot(snapshot)} title={t('snapshotRestoreHint')}>
                                                 {snapshot.name}
                                                 <span className="ml-1 text-[10px] text-gray-400">{Object.keys(snapshot.nodes).length}N</span>
                                             </button>
-                                            <button type="button" className="text-gray-400 hover:text-gray-700" onClick={() => exportSnapshotJSON(snapshot)} title="导出 JSON">↓</button>
-                                            <button type="button" className="text-gray-400 hover:text-red-600" onClick={() => { deleteSnapshot(snapshot.id); refreshSnapshots() }} title="删除">×</button>
+                                            <button type="button" className="text-gray-400 hover:text-gray-700" onClick={() => exportSnapshotJSON(snapshot)} title={t('snapshotExportHint')} aria-label={t('snapshotExportHint')}>↓</button>
+                                            <button type="button" className="text-gray-400 hover:text-red-600" onClick={() => { deleteSnapshot(snapshot.id); refreshSnapshots() }} title={t('snapshotDelete')} aria-label={t('snapshotDelete')}>×</button>
                                         </div>
                                     ))
                                 )}
@@ -607,9 +686,9 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                     ) : null}
 
                     {panelOpen === 'export' ? (
-                        <div className="absolute left-3 top-14 z-20 w-[160px] rounded-xl border border-gray-200 bg-white p-2 shadow-lg">
-                            <button type="button" onClick={exportPNG} className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-gray-700 hover:bg-gray-100">导出 PNG</button>
-                            <button type="button" onClick={exportCSV} className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-gray-700 hover:bg-gray-100">导出 CSV（点/边）</button>
+                        <div className="absolute left-3 top-14 z-20 w-[160px] rounded-xl border border-gray-200 bg-white p-2 shadow-lg" data-testid="explorer-export-panel">
+                            <button type="button" onClick={exportPNG} className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-gray-700 hover:bg-gray-100">{t('exportPng')}</button>
+                            <button type="button" onClick={exportCSV} className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-gray-700 hover:bg-gray-100">{t('exportCsv')}</button>
                         </div>
                     ) : null}
 
@@ -622,20 +701,54 @@ export function ExplorerView({ projectId }: { projectId: string }) {
                     ) : null}
 
                     {notice ? (
-                        <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 shadow-sm" data-testid="explorer-notice">
-                            {notice}
+                        <div
+                            role={notice.kind === 'error' ? 'alert' : 'status'}
+                            className={cn('absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-lg border px-3 py-1.5 text-xs shadow-sm', NOTICE_STYLES[notice.kind])}
+                            data-testid="explorer-notice"
+                            data-notice-kind={notice.kind}
+                        >
+                            {notice.text}
                         </div>
                     ) : null}
 
                     {communitiesQuery.isLoading && nodeCount === 0 ? (
-                        <div className="flex h-full items-center justify-center">
+                        <div className="flex h-full items-center justify-center" role="status" aria-label={t('loadingOverview')}>
                             <div className="flex items-center gap-2 text-sm text-gray-500">
-                                <Loader2 className="h-4 w-4 animate-spin" /> {t('loadingOverview')}
+                                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> {t('loadingOverview')}
+                            </div>
+                        </div>
+                    ) : communitiesQuery.isError && nodeCount === 0 ? (
+                        <div className="flex h-full items-center justify-center p-6">
+                            <div className="max-w-[320px] rounded-xl border border-red-200 bg-red-50/60 p-5 text-center" data-testid="explorer-overview-error">
+                                <p className="text-sm font-semibold text-gray-950">{t('overviewErrorTitle')}</p>
+                                <p className="mt-1.5 text-xs leading-5 text-gray-500">{t('overviewErrorBody')}</p>
+                                <Button type="button" size="sm" variant="outline" className="mt-3 h-7 px-3 text-xs" onClick={() => communitiesQuery.refetch()} data-testid="explorer-overview-retry">
+                                    {t('overviewRetry')}
+                                </Button>
+                            </div>
+                        </div>
+                    ) : nodeCount === 0 ? (
+                        <div className="flex h-full items-center justify-center p-6">
+                            <div className="max-w-[320px] rounded-xl border border-dashed border-gray-200 bg-gray-50/60 p-5 text-center" data-testid="explorer-empty-state">
+                                <p className="text-sm font-semibold text-gray-950">{t('emptyCanvasTitle')}</p>
+                                <p className="mt-1.5 text-xs leading-5 text-gray-500">{t('emptyCanvasBody')}</p>
+                                <Button type="button" size="sm" variant="outline" className="mt-3 h-7 px-3 text-xs" onClick={() => searchInputRef.current?.focus()} data-testid="explorer-empty-action">
+                                    {t('emptyCanvasAction')}
+                                </Button>
                             </div>
                         </div>
                     ) : (
                         <ExplorerCanvas apiRef={canvasApi} onNodeDoubleClick={handleNodeDoubleClick} onNodeContextMenu={(id, x, y) => setMenu({ nodeId: id, x, y })} />
                     )}
+
+                    {/* 键盘等价路径声明：画布不可逐节点键盘导航，等价操作在左轨实体列表。 */}
+                    <p
+                        id="explorer-keyboard-hint"
+                        className="absolute bottom-2 right-3 z-10 max-w-[420px] rounded-md bg-white/85 px-2 py-1 text-[10px] leading-4 text-gray-400"
+                        data-testid="explorer-keyboard-hint"
+                    >
+                        {t('canvasKeyboardHint')}
+                    </p>
 
                     {menu ? <ContextMenu x={menu.x} y={menu.y} items={buildMenuItems(menu.nodeId)} onClose={() => setMenu(null)} /> : null}
                 </section>
@@ -646,7 +759,7 @@ export function ExplorerView({ projectId }: { projectId: string }) {
     )
 }
 
-function LeftRail({ projectId, onSeed }: { projectId: string; onSeed: (node: GraphNode) => void }) {
+function LeftRail({ projectId, onSeed, searchInputRef }: { projectId: string; onSeed: (node: GraphNode) => void; searchInputRef: React.RefObject<HTMLInputElement> }) {
     const t = useTranslations('graph')
     const [selectedType, setSelectedType] = useState('')
     const [page, setPage] = useState(1)
@@ -752,6 +865,7 @@ function LeftRail({ projectId, onSeed }: { projectId: string; onSeed: (node: Gra
                 <div className="relative">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
                     <Input
+                        ref={searchInputRef}
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         className="h-8 rounded-lg border-gray-200 bg-gray-50 pl-8 text-xs"
@@ -878,7 +992,7 @@ function InspectorPanel({ projectId, selectedNode, onDrill }: { projectId: strin
                     </div>
                 ) : selectedNode.kind === 'community' ? (
                     <div className="rounded-lg border border-gray-200 bg-white p-3 text-xs text-gray-600">
-                        <p>社区 {selectedNode.label}</p>
+                        <p>{t('inspectorCommunityLabel', { label: selectedNode.label })}</p>
                         <p className="mt-1">{t('communityWeight', { count: selectedNode.nodeCount?.toLocaleString() ?? '—' })}</p>
                         <Button type="button" size="sm" className="mt-3 h-7 w-full text-xs" onClick={() => onDrill(selectedNode.id)} data-testid="inspector-drill-btn">
                             {t('communityDrill')}
@@ -939,10 +1053,11 @@ function InspectorPanel({ projectId, selectedNode, onDrill }: { projectId: strin
 
 // 属性条件过滤编辑器：字段 × 操作符 × 值 的 AND 管道（Nebula Vertex Filter 范式）。
 function PropFilterEditor({ filters, onChange }: { filters: ExplorerPropFilter[]; onChange: (filters: ExplorerPropFilter[]) => void }) {
+    const t = useTranslations('graph')
     const [draft, setDraft] = useState<ExplorerPropFilter>({ field: 'complexity', op: '>', value: '' })
     return (
         <div className="mt-2 border-t border-gray-100 pt-2" data-testid="explorer-prop-filter">
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400">属性条件</p>
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400">{t('propFilterTitle')}</p>
             {filters.map((filter, index) => (
                 <div key={index} className="mb-1 flex items-center gap-1 text-[11px] text-gray-700">
                     <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono">{filter.field} {filter.op} {filter.value}</span>
@@ -956,13 +1071,13 @@ function PropFilterEditor({ filters, onChange }: { filters: ExplorerPropFilter[]
                 <select value={draft.op} onChange={(event) => setDraft({ ...draft, op: event.target.value as ExplorerPropFilter['op'] })} className="h-6 rounded border border-gray-200 bg-gray-50 px-1 text-[11px]">
                     {['>', '>=', '<', '<=', '=', 'contains'].map((op) => <option key={op} value={op}>{op}</option>)}
                 </select>
-                <input value={draft.value} onChange={(event) => setDraft({ ...draft, value: event.target.value })} placeholder="值" className="h-6 w-16 rounded border border-gray-200 bg-white px-1.5 text-[11px]" />
+                <input value={draft.value} onChange={(event) => setDraft({ ...draft, value: event.target.value })} placeholder={t('propFilterValuePlaceholder')} className="h-6 w-16 rounded border border-gray-200 bg-white px-1.5 text-[11px]" />
                 <button
                     type="button"
                     className="h-6 rounded border border-gray-200 px-1.5 text-[11px] text-gray-600 hover:bg-gray-100"
                     onClick={() => { if (draft.value.trim()) { onChange([...filters, { ...draft, value: draft.value.trim() }]); setDraft({ ...draft, value: '' }) } }}
                 >
-                    加
+                    {t('propFilterAdd')}
                 </button>
             </div>
         </div>

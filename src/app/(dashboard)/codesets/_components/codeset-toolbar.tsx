@@ -1,6 +1,8 @@
-import { Search } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ParadigmViewTitle } from '@/components/paradigms'
+import { SearchInput } from '@/components/hf/SearchInput'
+import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n'
 import type { SortKey } from './codeset-model'
 import type { CodesetFiltersState } from './use-codeset-filters'
 
@@ -9,6 +11,7 @@ export function CodesetToolbar({ filters, projectsTotal, newProjectButton }: {
     projectsTotal: number
     newProjectButton: ReactNode
 }) {
+    const { t } = useI18n()
     const { picker, hasProjects, filtered, query, setQuery, filtersOpen, setFiltersOpen, activeFilterCount, sort, setSort } = filters
 
     return (
@@ -27,32 +30,37 @@ export function CodesetToolbar({ filters, projectsTotal, newProjectButton }: {
 
             {hasProjects ? (
                 <>
-                    <div className="relative min-w-0 flex-1 sm:max-w-xs">
-                        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                        <input
-                            type="search"
-                            className="h-9 w-full rounded-full border border-gray-200 bg-white pl-8 pr-3 text-sm shadow-inner outline-none placeholder:text-gray-400 focus:shadow-xl dark:border-gray-700 dark:bg-gray-950"
-                            placeholder={picker('filterByName')}
+                    <div className="min-w-0 flex-1 sm:max-w-xs">
+                        <SearchInput
                             value={query}
-                            onChange={(e) => setQuery(e.target.value)}
+                            onChange={setQuery}
+                            placeholder={picker('filterByName')}
+                            aria-label={t('projects.searchAriaLabel')}
+                            clearLabel={t('projects.clearSearch')}
                         />
                     </div>
 
-                    <button type="button" onClick={() => setFiltersOpen((v) => !v)} className="btn rounded-full lg:hidden">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setFiltersOpen((v) => !v)}
+                        className="rounded-full lg:hidden"
+                    >
                         {picker('filters')}
                         {activeFilterCount > 0 && (
                             <span className="rounded-full bg-black px-1.5 text-xs text-white dark:bg-white dark:text-black">
                                 {activeFilterCount}
                             </span>
                         )}
-                    </button>
+                    </Button>
 
                     <label className="flex items-center gap-1.5 text-sm text-gray-500">
                         <span className="hidden sm:inline">{picker('sort')}</span>
                         <select
                             value={sort}
                             onChange={(e) => setSort(e.target.value as SortKey)}
-                            className="cs-select"
+                            className="h-9 cursor-pointer rounded-full border border-input bg-background pl-3 pr-2 text-sm text-foreground transition hover:border-foreground/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
                         >
                             <option value="updated">{picker('sortRecent')}</option>
                             <option value="size">{picker('sizeEntities')}</option>

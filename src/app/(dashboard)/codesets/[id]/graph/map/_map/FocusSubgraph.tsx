@@ -5,6 +5,9 @@
 // 方向箭头），覆盖在（压暗的）地理地图之上——地图退为背景/上下文。这是对齐 `图样式/` 观感的解：
 // 地理地图负责"在哪"，焦点子图负责"读得懂调用关系"。两个范式各司其职，不推倒地图框架。
 
+import { useTranslations } from 'next-intl'
+
+import { MAP_Z_INDEX } from './MapLibreView'
 import { REL_EDGE_COLORS } from './lib/style'
 
 export type FocusNeighbor = { id: string; name: string; kind: string; rel: string }
@@ -40,9 +43,6 @@ function relColor(rel: string, dir: 'in' | 'out'): string {
     if (rel === 'IMPLEMENTS') return REL_EDGE_COLORS.IMPLEMENTS
     if (rel === 'EMBEDS') return REL_EDGE_COLORS.EMBEDS
     return REL_EDGE_COLORS.OTHER
-}
-const REL_LABEL: Record<string, string> = {
-    CALLS: '调用', RETURNS: '返回', IMPLEMENTS: '实现', EMBEDS: '内嵌',
 }
 
 const CARD_W = 184
@@ -99,6 +99,7 @@ export function FocusSubgraph({
     onClose: () => void
     onPick: (id: string) => void
 }) {
+    const t = useTranslations('map')
     const inc = graph.incoming.slice(0, CAP)
     const out = graph.outgoing.slice(0, CAP)
     const incMore = graph.incoming.length - inc.length
@@ -122,26 +123,26 @@ export function FocusSubgraph({
             data-source={graph.source.name}
             data-incoming={graph.incoming.length}
             data-outgoing={graph.outgoing.length}
-            className="absolute inset-0 z-20 flex flex-col"
-            style={{ background: 'rgba(248,250,252,0.78)', backdropFilter: 'blur(1px)' }}
+            className="absolute inset-0 flex flex-col"
+            style={{ background: 'rgba(248,250,252,0.78)', backdropFilter: 'blur(1px)', zIndex: MAP_Z_INDEX.focusSubgraph }}
             onClick={onClose}
         >
             <div className="flex items-center justify-between px-4 py-2 text-sm" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center gap-2">
                     <span style={{ color: kindColor(graph.source.kind) }}>{kindIcon(graph.source.kind)}</span>
-                    <span className="font-semibold text-slate-800">{graph.source.name}</span>
-                    <span className="text-slate-400">{graph.source.kind}</span>
-                    <span className="ml-2 text-xs text-slate-500">
-                        <span style={{ color: REL_EDGE_COLORS.CALLS_IN }}>{graph.incoming.length} 入</span>
+                    <span className="font-semibold text-gray-800">{graph.source.name}</span>
+                    <span className="text-gray-400">{graph.source.kind}</span>
+                    <span className="ml-2 text-xs text-gray-500">
+                        <span style={{ color: REL_EDGE_COLORS.CALLS_IN }}>{t('focus.inCount', { count: graph.incoming.length })}</span>
                         {' · '}
-                        <span style={{ color: REL_EDGE_COLORS.CALLS_OUT }}>{graph.outgoing.length} 出</span>
+                        <span style={{ color: REL_EDGE_COLORS.CALLS_OUT }}>{t('focus.outCount', { count: graph.outgoing.length })}</span>
                     </span>
                 </div>
                 <button
-                    className="rounded px-2 py-0.5 text-xs text-slate-500 hover:bg-slate-200 hover:text-slate-700"
+                    className="rounded px-2 py-0.5 text-xs text-gray-500 hover:bg-gray-200 hover:text-gray-700"
                     onClick={onClose}
                 >
-                    ✕ 关闭焦点
+                    ✕ {t('focus.close')}
                 </button>
             </div>
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-3" onClick={(e) => e.stopPropagation()}>
@@ -176,12 +177,12 @@ export function FocusSubgraph({
                     {/* 列标题 */}
                     {inc.length > 0 && (
                         <text x={leftX + CARD_W / 2} y={colY(0, inc.length) - 12} fontSize={10} fontWeight={600} fill="#2563eb" textAnchor="middle">
-                            ← 谁指向它（{graph.incoming.length}）
+                            {t('focus.incomingTitle', { count: graph.incoming.length })}
                         </text>
                     )}
                     {out.length > 0 && (
                         <text x={rightX + CARD_W / 2} y={colY(0, out.length) - 12} fontSize={10} fontWeight={600} fill="#ea580c" textAnchor="middle">
-                            它指向谁（{graph.outgoing.length}）→
+                            {t('focus.outgoingTitle', { count: graph.outgoing.length })}
                         </text>
                     )}
                     {/* 卡片 */}
@@ -194,12 +195,12 @@ export function FocusSubgraph({
                     <SubCard x={srcX} y={srcY} name={graph.source.name} kind={graph.source.kind} id={graph.source.id} accent="#ea580c" sourceId={graph.source.id} onPick={onPick} bold />
                     {incMore > 0 && (
                         <text x={leftX + CARD_W / 2} y={colY(inc.length - 1, inc.length) + CARD_H + 16} fontSize={10} fill="#94a3b8" textAnchor="middle">
-                            +{incMore} 更多
+                            {t('focus.more', { count: incMore })}
                         </text>
                     )}
                     {outMore > 0 && (
                         <text x={rightX + CARD_W / 2} y={colY(out.length - 1, out.length) + CARD_H + 16} fontSize={10} fill="#94a3b8" textAnchor="middle">
-                            +{outMore} 更多
+                            {t('focus.more', { count: outMore })}
                         </text>
                     )}
                 </svg>

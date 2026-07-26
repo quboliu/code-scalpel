@@ -1,39 +1,17 @@
 'use client'
 
-import { useEffect, useMemo, useState, type FormEventHandler, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEventHandler, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, BrainCircuit, DatabaseZap, KeyRound, PlugZap, Route, Save, Settings, ToggleLeft } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, type RuntimeEmbeddingConfig, type RuntimeGenerationConfig } from '@/lib/api'
+import { api, ApiError, type RuntimeEmbeddingConfig, type RuntimeGenerationConfig } from '@/lib/api'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
+import { ErrorState } from '@/components/hf/ErrorState'
 import { PageHeader } from '@/components/hf/PageHeader'
 import { Tag } from '@/components/hf/Tag'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-
-const COMPONENT_LABELS: Record<string, string> = {
-    loop: 'Agent Loop',
-    planner: 'Planner',
-    synthesizer: 'Synthesizer',
-    evaluator: 'Evaluator',
-    relay: 'Session Relay',
-}
-
-const GENERATION_PROVIDERS = [
-    { value: 'deepseek', label: 'DeepSeek' },
-    { value: 'openai', label: 'OpenAI' },
-    { value: 'qwen', label: 'Qwen' },
-    { value: 'minimax', label: 'MiniMax' },
-    { value: 'glm', label: 'GLM' },
-    { value: 'custom', label: 'Custom' },
-]
-
-const EMBEDDING_PROVIDERS = [
-    { value: 'siliconflow', label: 'SiliconFlow' },
-    { value: 'openai', label: 'OpenAI-compatible' },
-    { value: 'custom', label: 'Custom' },
-]
 
 const DEFAULT_GENERATION: RuntimeGenerationConfig = {
     provider: 'deepseek',
@@ -57,17 +35,40 @@ const DEFAULT_EMBEDDING: RuntimeEmbeddingConfig = {
     send_dimensions: false,
 }
 
+type RuntimeConfigSection = 'generation' | 'embedding' | 'bindings' | 'toolRoutes' | 'flags'
+
 export default function LLMConfigPage() {
-    const { t, locale } = useI18n()
-    const zh = locale === 'zh'
+    const { t } = useI18n()
     const queryClient = useQueryClient()
 
-    const { data, isLoading } = useQuery({
+    // 可见文案全部走 messages；品牌名/技术常量（DeepSeek、SiliconFlow、OpenAI-compatible 等）保持字面量。
+    const componentLabels: Record<string, string> = {
+        loop: t('tack.llm.componentLoop'),
+        planner: t('tack.llm.componentPlanner'),
+        synthesizer: t('tack.llm.componentSynthesizer'),
+        evaluator: t('tack.llm.componentEvaluator'),
+        relay: t('tack.llm.componentRelay'),
+    }
+    const generationProviderOptions = [
+        { value: 'deepseek', label: 'DeepSeek' },
+        { value: 'openai', label: 'OpenAI' },
+        { value: 'qwen', label: 'Qwen' },
+        { value: 'minimax', label: 'MiniMax' },
+        { value: 'glm', label: 'GLM' },
+        { value: 'custom', label: t('tack.llm.providerCustom') },
+    ]
+    const embeddingProviderOptions = [
+        { value: 'siliconflow', label: 'SiliconFlow' },
+        { value: 'openai', label: 'OpenAI-compatible' },
+        { value: 'custom', label: t('tack.llm.providerCustom') },
+    ]
+
+    const { data, isLoading, isError: isConfigError, error: configError, refetch: refetchConfig } = useQuery({
         queryKey: ['tack-config'],
         queryFn: () => api.agent.getConfig(),
     })
 
-    const { data: toolRoutesData } = useQuery({
+    const { data: toolRoutesData, isError: isToolRoutesError, error: toolRoutesError, refetch: refetchToolRoutes } = useQuery({
         queryKey: ['tool-routes'],
         queryFn: () => api.agent.getToolRoutes(),
     })
@@ -82,18 +83,79 @@ export default function LLMConfigPage() {
 
     const [genDraft, setGenDraft] = useState({ ...DEFAULT_GENERATION, api_key: '' })
     const [embDraft, setEmbDraft] = useState({ ...DEFAULT_EMBEDDING, api_key: '' })
+    // P30 #2：脏草稿标记。任何可见字段（含 API Key 密文框）编辑都会置脏；脏时服务器 refetch 不得覆盖本地草稿。
+    const [genDirty, setGenDirty] = useState(false)
+    const [embDirty, setEmbDirty] = useState(false)
 
+    const updateGenDraft = (patch: Partial<typeof genDraft>) => {
+        setGenDirty(true)
+        setGenDraft((draft) => ({ ...draft, ...patch }))
+    }
+    const updateEmbDraft = (patch: Partial<typeof embDraft>) => {
+        setEmbDirty(true)
+        setEmbDraft((draft) => ({ ...draft, ...patch }))
+    }
+
+    // 快照水合只随服务器快照引用真实变化触发；dirty 翻 false 本身不得用旧快照回灌草稿，
+    // 否则保存成功后、invalidate refetch 返回前会把可见字段回退到保存前的陈旧快照。
+    const lastGenSnapshot = useRef<RuntimeGenerationConfig | null>(null)
     useEffect(() => {
+        if (generation === lastGenSnapshot.current) return
+        lastGenSnapshot.current = generation
+        if (!genDirty) setGenDraft({ ...generation, api_key: '' })
+    }, [generation, genDirty])
+
+    const lastEmbSnapshot = useRef<RuntimeEmbeddingConfig | null>(null)
+    useEffect(() => {
+        if (embedding === lastEmbSnapshot.current) return
+        lastEmbSnapshot.current = embedding
+        if (!embDirty) setEmbDraft({ ...embedding, api_key: '' })
+    }, [embedding, embDirty])
+
+    // 显式重置：恢复最新服务器快照、清空 api_key 并清除脏标记。
+    const resetGenerationDraft = () => {
         setGenDraft({ ...generation, api_key: '' })
-    }, [generation])
-
-    useEffect(() => {
+        setGenDirty(false)
+    }
+    const resetEmbeddingDraft = () => {
         setEmbDraft({ ...embedding, api_key: '' })
-    }, [embedding])
+        setEmbDirty(false)
+    }
+
+    // P30 #6：数值校验。错误随字段内联展示并阻断提交。
+    const genErrors = {
+        max_tokens: isPositiveInteger(genDraft.max_tokens) ? undefined : t('tack.llm.validationPositiveInteger'),
+        temperature: genDraft.temperature >= 0 && genDraft.temperature <= 2 ? undefined : t('tack.llm.validationTemperatureRange'),
+        context_window_size: isPositiveInteger(genDraft.context_window_size) ? undefined : t('tack.llm.validationPositiveInteger'),
+    }
+    const embErrors = {
+        dimensions: isPositiveInteger(embDraft.dimensions) ? undefined : t('tack.llm.validationPositiveInteger'),
+    }
+    const genHasErrors = Boolean(genErrors.max_tokens || genErrors.temperature || genErrors.context_window_size)
+    const embHasErrors = Boolean(embErrors.dimensions)
 
     const invalidateConfig = () => {
         queryClient.invalidateQueries({ queryKey: ['tack-config'] })
         queryClient.invalidateQueries({ queryKey: ['tool-routes'] })
+    }
+
+    // 403 锁定状态：仅本页会话内累积，按可见写分区独立维护。
+    const [lockedSections, setLockedSections] = useState<Record<RuntimeConfigSection, boolean>>({
+        generation: false,
+        embedding: false,
+        bindings: false,
+        toolRoutes: false,
+        flags: false,
+    })
+
+    // 统一 403 契约：只以 ApiError.status === 403 判定真实禁止；锁定对应分区并提示，非 403 走原错误语义。
+    const handleRuntimeConfigError = (section: RuntimeConfigSection, error: Error, fallback: () => void) => {
+        if (error instanceof ApiError && error.status === 403) {
+            setLockedSections((locked) => (locked[section] ? locked : { ...locked, [section]: true }))
+            toast.error(t('tack.llm.adminOnlyRuntimeConfig'))
+            return
+        }
+        fallback()
     }
 
     const generationMutation = useMutation({
@@ -109,10 +171,11 @@ export default function LLMConfigPage() {
         }),
         onSuccess: () => {
             invalidateConfig()
-            toast.success(zh ? '生成模型配置已保存' : 'Generation configuration saved')
+            toast.success(t('tack.llm.toastGenerationSaved'))
+            setGenDirty(false)
             setGenDraft((draft) => ({ ...draft, api_key: '' }))
         },
-        onError: (error: Error) => toast.error(error.message || (zh ? '保存失败' : 'Save failed')),
+        onError: (error: Error) => handleRuntimeConfigError('generation', error, () => toast.error(error.message || t('tack.llm.saveFailed'))),
     })
 
     const embeddingMutation = useMutation({
@@ -126,37 +189,38 @@ export default function LLMConfigPage() {
         }),
         onSuccess: () => {
             invalidateConfig()
-            toast.success(zh ? 'Embedding 配置已保存' : 'Embedding configuration saved')
+            toast.success(t('tack.llm.toastEmbeddingSaved'))
+            setEmbDirty(false)
             setEmbDraft((draft) => ({ ...draft, api_key: '' }))
         },
-        onError: (error: Error) => toast.error(error.message || (zh ? '保存失败' : 'Save failed')),
+        onError: (error: Error) => handleRuntimeConfigError('embedding', error, () => toast.error(error.message || t('tack.llm.saveFailed'))),
     })
 
     const flagMutation = useMutation({
         mutationFn: ({ key, value }: { key: string; value: unknown }) => api.agent.updateFlag(key, value),
         onSuccess: (_, { key }) => {
             invalidateConfig()
-            toast.success(zh ? `Flag ${key} 已更新` : `Flag ${key} updated`)
+            toast.success(t('tack.llm.toastFlagUpdated', { key }))
         },
-        onError: () => toast.error(zh ? '更新失败' : 'Update failed'),
+        onError: (error: Error) => handleRuntimeConfigError('flags', error, () => toast.error(t('tack.llm.updateFailed'))),
     })
 
     const bindingMutation = useMutation({
         mutationFn: (nextBindings: Record<string, string>) => api.agent.updateProviderBindings(nextBindings),
         onSuccess: () => {
             invalidateConfig()
-            toast.success(zh ? 'Provider 绑定已更新' : 'Provider bindings updated')
+            toast.success(t('tack.llm.toastBindingsUpdated'))
         },
-        onError: () => toast.error(zh ? '绑定更新失败' : 'Binding update failed'),
+        onError: (error: Error) => handleRuntimeConfigError('bindings', error, () => toast.error(t('tack.llm.bindingUpdateFailed'))),
     })
 
     const toolRouteMutation = useMutation({
         mutationFn: (routes: Record<string, string>) => api.agent.updateToolRoutes(routes),
         onSuccess: () => {
             invalidateConfig()
-            toast.success(zh ? 'Tool route 已更新' : 'Tool route updated')
+            toast.success(t('tack.llm.toastToolRouteUpdated'))
         },
-        onError: () => toast.error(zh ? 'Tool route 更新失败' : 'Tool route update failed'),
+        onError: (error: Error) => handleRuntimeConfigError('toolRoutes', error, () => toast.error(t('tack.llm.toolRouteUpdateFailed'))),
     })
 
     const totalTokens = useMemo(() => {
@@ -167,7 +231,7 @@ export default function LLMConfigPage() {
     if (isLoading) {
         return (
             <div className="space-y-5">
-                <PageHeader title={t('tack.llm.title')} description={zh ? '读取运行时配置。' : 'Loading runtime configuration.'} />
+                <PageHeader title={t('tack.llm.title')} description={t('tack.llm.loadingDescription')} />
                 <div className="grid gap-3 xl:grid-cols-2">
                     {Array.from({ length: 4 }).map((_, index) => (
                         <CardSkeleton key={index} className="h-[220px]" />
@@ -177,76 +241,110 @@ export default function LLMConfigPage() {
         )
     }
 
+    // P30 #1：主配置查询失败时整页错误态，不渲染任何表单/状态/默认陈旧值；重试走配置查询 refetch。
+    if (isConfigError) {
+        return (
+            <div className="space-y-5">
+                <PageHeader title={t('tack.llm.title')} description={t('tack.llm.loadErrorDescription')} />
+                <ErrorState
+                    title={t('tack.llm.loadErrorTitle')}
+                    description={t('tack.llm.loadErrorDescription')}
+                    error={configError}
+                    onRetry={() => refetchConfig()}
+                    retryLabel={t('tack.llm.retry')}
+                />
+            </div>
+        )
+    }
+
     return (
         <div className="space-y-5">
             <PageHeader
                 title={t('tack.llm.title')}
                 count={data?.config_source ?? 'runtime'}
-                description={zh ? '模型、Embedding、路由和执行开关。' : 'Models, embeddings, routing, and execution switches.'}
+                description={t('tack.llm.pageDescription')}
             />
 
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                <StatusTile icon={<BrainCircuit className="h-4 w-4" />} label={zh ? '生成模型' : 'Generation'} value={`${generation.provider} / ${generation.model}`} active={generation.configured} />
-                <StatusTile icon={<DatabaseZap className="h-4 w-4" />} label="Embedding" value={`${embedding.provider} / ${embedding.model}`} active={embedding.configured} />
-                <StatusTile icon={<PlugZap className="h-4 w-4" />} label={zh ? '默认路由' : 'Default Route'} value={defaultProvider || generation.provider || 'unbound'} active={Boolean(defaultProvider || generation.configured)} />
-                <StatusTile icon={<Activity className="h-4 w-4" />} label={zh ? 'Token' : 'Tokens'} value={totalTokens ? `${(totalTokens / 1000).toFixed(1)}K` : '0'} active={totalTokens > 0} />
+                <StatusTile icon={<BrainCircuit className="h-4 w-4" />} label={t('tack.llm.tileGeneration')} value={`${generation.provider} / ${generation.model}`} active={generation.configured} />
+                <StatusTile icon={<DatabaseZap className="h-4 w-4" />} label={t('tack.llm.tileEmbedding')} value={`${embedding.provider} / ${embedding.model}`} active={embedding.configured} />
+                <StatusTile icon={<PlugZap className="h-4 w-4" />} label={t('tack.llm.tileDefaultRoute')} value={defaultProvider || generation.provider || t('tack.llm.statusUnbound')} active={Boolean(defaultProvider || generation.configured)} />
+                <StatusTile icon={<Activity className="h-4 w-4" />} label={t('tack.llm.tileTokens')} value={totalTokens ? `${(totalTokens / 1000).toFixed(1)}K` : '0'} active={totalTokens > 0} />
             </div>
 
             <div className="grid gap-4 xl:grid-cols-2">
                 <ConfigPanel
                     icon={<BrainCircuit className="h-4 w-4" />}
-                    title={zh ? '生成模型' : 'Generation Model'}
-                    badge={generation.configured ? (zh ? '已配置' : 'configured') : (zh ? '未配置' : 'missing key')}
+                    title={t('tack.llm.generationTitle')}
+                    badge={generation.configured ? t('tack.llm.badgeConfigured') : t('tack.llm.badgeMissingKey')}
                     onSubmit={(event) => {
                         event.preventDefault()
                         generationMutation.mutate()
                     }}
                     pending={generationMutation.isPending}
+                    locked={lockedSections.generation}
+                    dirty={genDirty}
+                    hasErrors={genHasErrors}
+                    onReset={resetGenerationDraft}
+                    notice={lockedSections.generation ? t('tack.llm.adminOnlyRuntimeConfig') : undefined}
                 >
-                    <SelectField label="Provider" value={genDraft.provider} options={GENERATION_PROVIDERS} onChange={(value) => setGenDraft((draft) => ({ ...draft, provider: value }))} />
-                    <TextField label="Model" value={genDraft.model} onChange={(value) => setGenDraft((draft) => ({ ...draft, model: value }))} />
-                    <TextField label="Base URL" value={genDraft.base_url} mono onChange={(value) => setGenDraft((draft) => ({ ...draft, base_url: value }))} />
-                    <SecretField label="API Key" masked={generation.api_key_masked} value={genDraft.api_key} onChange={(value) => setGenDraft((draft) => ({ ...draft, api_key: value }))} />
-                    <NumberField label="Max Tokens" value={genDraft.max_tokens} onChange={(value) => setGenDraft((draft) => ({ ...draft, max_tokens: value }))} />
-                    <NumberField label="Temperature" step="0.1" value={genDraft.temperature} onChange={(value) => setGenDraft((draft) => ({ ...draft, temperature: value }))} />
-                    <TextField label="Timeout" value={genDraft.timeout} hint={humanizeGoDuration(genDraft.timeout, zh) !== genDraft.timeout ? humanizeGoDuration(genDraft.timeout, zh) : undefined} onChange={(value) => setGenDraft((draft) => ({ ...draft, timeout: value }))} />
-                    <NumberField label="Context Window" value={genDraft.context_window_size} onChange={(value) => setGenDraft((draft) => ({ ...draft, context_window_size: value }))} />
+                    <FieldGroup label={t('tack.llm.groupConnection')}>
+                        <SelectField label={t('tack.llm.fieldProvider')} value={genDraft.provider} options={generationProviderOptions} onChange={(value) => updateGenDraft({ provider: value })} />
+                        <TextField label={t('tack.llm.fieldModel')} value={genDraft.model} onChange={(value) => updateGenDraft({ model: value })} />
+                        <TextField label={t('tack.llm.fieldBaseUrl')} value={genDraft.base_url} mono onChange={(value) => updateGenDraft({ base_url: value })} />
+                        <SecretField label={t('tack.llm.fieldApiKey')} masked={generation.api_key_masked} value={genDraft.api_key} onChange={(value) => updateGenDraft({ api_key: value })} />
+                    </FieldGroup>
+                    <FieldGroup label={t('tack.llm.groupRuntime')}>
+                        <NumberField label={t('tack.llm.fieldMaxTokens')} value={genDraft.max_tokens} error={genErrors.max_tokens} onChange={(value) => updateGenDraft({ max_tokens: value })} />
+                        <NumberField label={t('tack.llm.fieldTemperature')} step="0.1" value={genDraft.temperature} error={genErrors.temperature} onChange={(value) => updateGenDraft({ temperature: value })} />
+                        <TextField label={t('tack.llm.fieldTimeout')} value={genDraft.timeout} hint={humanizeGoDuration(genDraft.timeout, t) !== genDraft.timeout ? humanizeGoDuration(genDraft.timeout, t) : undefined} onChange={(value) => updateGenDraft({ timeout: value })} />
+                        <NumberField label={t('tack.llm.fieldContextWindow')} value={genDraft.context_window_size} error={genErrors.context_window_size} onChange={(value) => updateGenDraft({ context_window_size: value })} />
+                    </FieldGroup>
                 </ConfigPanel>
 
                 <ConfigPanel
                     icon={<DatabaseZap className="h-4 w-4" />}
-                    title={zh ? 'Embedding / RAG' : 'Embedding / RAG'}
-                    badge={embedding.configured ? (zh ? '已配置' : 'configured') : (zh ? '未配置' : 'missing key')}
+                    title={t('tack.llm.embeddingTitle')}
+                    badge={embedding.configured ? t('tack.llm.badgeConfigured') : t('tack.llm.badgeMissingKey')}
                     onSubmit={(event) => {
                         event.preventDefault()
                         embeddingMutation.mutate()
                     }}
                     pending={embeddingMutation.isPending}
+                    locked={lockedSections.embedding}
+                    dirty={embDirty}
+                    hasErrors={embHasErrors}
+                    onReset={resetEmbeddingDraft}
+                    notice={lockedSections.embedding ? t('tack.llm.adminOnlyRuntimeConfig') : undefined}
                 >
-                    <SelectField label="Provider" value={embDraft.provider} options={EMBEDDING_PROVIDERS} onChange={(value) => setEmbDraft((draft) => ({ ...draft, provider: value }))} />
-                    <TextField label="Model" value={embDraft.model} onChange={(value) => setEmbDraft((draft) => ({ ...draft, model: value }))} />
-                    <TextField label="Base URL" value={embDraft.base_url} mono onChange={(value) => setEmbDraft((draft) => ({ ...draft, base_url: value }))} />
-                    <SecretField label="API Key" masked={embedding.api_key_masked} value={embDraft.api_key} onChange={(value) => setEmbDraft((draft) => ({ ...draft, api_key: value }))} />
-                    <NumberField label="Dimensions" value={embDraft.dimensions} onChange={(value) => setEmbDraft((draft) => ({ ...draft, dimensions: value }))} />
-                    <ToggleField label="Send dimensions" checked={embDraft.send_dimensions} onChange={(value) => setEmbDraft((draft) => ({ ...draft, send_dimensions: value }))} />
+                    <FieldGroup label={t('tack.llm.groupConnection')}>
+                        <SelectField label={t('tack.llm.fieldProvider')} value={embDraft.provider} options={embeddingProviderOptions} onChange={(value) => updateEmbDraft({ provider: value })} />
+                        <TextField label={t('tack.llm.fieldModel')} value={embDraft.model} onChange={(value) => updateEmbDraft({ model: value })} />
+                        <TextField label={t('tack.llm.fieldBaseUrl')} value={embDraft.base_url} mono onChange={(value) => updateEmbDraft({ base_url: value })} />
+                        <SecretField label={t('tack.llm.fieldApiKey')} masked={embedding.api_key_masked} value={embDraft.api_key} onChange={(value) => updateEmbDraft({ api_key: value })} />
+                    </FieldGroup>
+                    <FieldGroup label={t('tack.llm.groupDimensions')}>
+                        <NumberField label={t('tack.llm.fieldDimensions')} value={embDraft.dimensions} error={embErrors.dimensions} onChange={(value) => updateEmbDraft({ dimensions: value })} />
+                        <ToggleField label={t('tack.llm.fieldSendDimensions')} checked={embDraft.send_dimensions} onChange={(value) => updateEmbDraft({ send_dimensions: value })} />
+                    </FieldGroup>
                 </ConfigPanel>
             </div>
 
             <div className="grid gap-4 xl:grid-cols-2">
-                <ConfigSection icon={<Route className="h-4 w-4" />} title={zh ? 'Agent 路由' : 'Agent Routing'} count={providers.length ? `${providers.length} providers` : undefined}>
+                <ConfigSection icon={<Route className="h-4 w-4" />} title={t('tack.llm.agentRoutingTitle')} count={providers.length ? t('tack.llm.providersCount', { count: providers.length }) : undefined} notice={lockedSections.bindings ? t('tack.llm.adminOnlyRuntimeConfig') : undefined} description={`${t('tack.llm.agentRoutingDescription')} ${t('tack.llm.rowScopeHint')}`}>
                     {providers.length === 0 ? (
-                        <EmptyState icon={<Route className="h-10 w-10" />} title={zh ? '暂无可路由 provider' : 'No routable providers'} className="border-0 bg-gray-50 dark:bg-gray-900" />
+                        <EmptyState icon={<Route className="h-10 w-10" />} title={t('tack.llm.noRoutableProviders')} className="border-0 bg-gray-50 dark:bg-gray-900" />
                     ) : (
                         <div className="divide-y divide-gray-100 dark:divide-gray-800">
                             {Object.entries(bindings).map(([component, detail]) => (
                                 <RouteRow
                                     key={component}
                                     name={component}
-                                    label={COMPONENT_LABELS[component] ?? component}
+                                    label={componentLabels[component] ?? component}
                                     currentProvider={detail.provider}
                                     currentModel={detail.model}
                                     providers={providers}
-                                    pending={bindingMutation.isPending}
+                                    pending={lockedSections.bindings || (bindingMutation.isPending && bindingMutation.variables !== undefined && component in bindingMutation.variables)}
                                     onUpdate={(providerName) => bindingMutation.mutate({ [component]: providerName })}
                                 />
                             ))}
@@ -254,43 +352,55 @@ export default function LLMConfigPage() {
                     )}
                 </ConfigSection>
 
-                <ConfigSection icon={<Settings className="h-4 w-4" />} title={zh ? '执行参数' : 'Execution'} count={data?.config_updated_at ? new Date(data.config_updated_at).toLocaleString() : undefined}>
+                <ConfigSection icon={<Settings className="h-4 w-4" />} title={t('tack.llm.executionTitle')} count={data?.config_updated_at ? new Date(data.config_updated_at).toLocaleString() : undefined}>
                     <div className="grid gap-2 sm:grid-cols-2">
-                        <ReadOnlyRow label="Max Steps" value={String(data?.agent.max_steps ?? 0)} />
-                        <ReadOnlyRow label="Step Timeout" value={humanizeGoDuration(data?.agent.step_timeout, zh)} />
-                        <ReadOnlyRow label="Max Timeout" value={humanizeGoDuration(data?.agent.max_timeout, zh)} />
-                        <ReadOnlyRow label="Max Parallel" value={String(data?.agent.max_parallel ?? 0)} />
-                        <ReadOnlyRow label="Memory" value={data?.agent.memory_enabled ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} active={data?.agent.memory_enabled} />
-                        <ReadOnlyRow label="Evaluation" value={data?.agent.enable_evaluation ? (zh ? '启用' : 'Enabled') : zh ? '停用' : 'Disabled'} active={data?.agent.enable_evaluation} />
+                        <ReadOnlyRow label={t('tack.llm.execMaxSteps')} value={String(data?.agent.max_steps ?? 0)} />
+                        <ReadOnlyRow label={t('tack.llm.execStepTimeout')} value={humanizeGoDuration(data?.agent.step_timeout, t)} />
+                        <ReadOnlyRow label={t('tack.llm.execMaxTimeout')} value={humanizeGoDuration(data?.agent.max_timeout, t)} />
+                        <ReadOnlyRow label={t('tack.llm.execMaxParallel')} value={String(data?.agent.max_parallel ?? 0)} />
+                        <ReadOnlyRow label={t('tack.llm.execMemory')} value={data?.agent.memory_enabled ? t('tack.llm.enabled') : t('tack.llm.disabled')} active={data?.agent.memory_enabled} />
+                        <ReadOnlyRow label={t('tack.llm.execEvaluation')} value={data?.agent.enable_evaluation ? t('tack.llm.enabled') : t('tack.llm.disabled')} active={data?.agent.enable_evaluation} />
                     </div>
                 </ConfigSection>
             </div>
 
-            {toolRoutesData && toolRoutesData.routable_tools.length > 0 && (
-                <ConfigSection icon={<Route className="h-4 w-4" />} title={zh ? '工具级路由' : 'Tool Routing'} count={`${toolRoutesData.routable_tools.length}`}>
-                    <div className="divide-y divide-gray-100 dark:divide-gray-800">
-                        {toolRoutesData.routable_tools.map((toolName) => {
-                            const route = toolRoutesData.routes[toolName]
-                            return (
-                                <RouteRow
-                                    key={toolName}
-                                    name={toolName}
-                                    label={toolName}
-                                    currentProvider={route?.provider ?? defaultProvider}
-                                    currentModel={route?.model ?? generation.model}
-                                    providers={providers}
-                                    pending={toolRouteMutation.isPending}
-                                    onUpdate={(providerName) => toolRouteMutation.mutate({ [toolName]: providerName })}
-                                />
-                            )
-                        })}
-                    </div>
+            {/* P30 #9：tool-routes 查询失败不等于空态；仅该分区渲染 inline 错误，页面其余部分保持可见。 */}
+            {(isToolRoutesError || (toolRoutesData && toolRoutesData.routable_tools.length > 0)) && (
+                <ConfigSection icon={<Route className="h-4 w-4" />} title={t('tack.llm.toolRoutingTitle')} count={toolRoutesData ? `${toolRoutesData.routable_tools.length}` : undefined} notice={lockedSections.toolRoutes ? t('tack.llm.adminOnlyRuntimeConfig') : undefined} description={`${t('tack.llm.toolRoutingDescription')} ${t('tack.llm.rowScopeHint')}`}>
+                    {isToolRoutesError ? (
+                        <ErrorState
+                            variant="inline"
+                            title={t('tack.llm.toolRoutesErrorTitle')}
+                            description={t('tack.llm.toolRoutesErrorDescription')}
+                            error={toolRoutesError}
+                            onRetry={() => refetchToolRoutes()}
+                            retryLabel={t('tack.llm.retry')}
+                        />
+                    ) : (
+                        <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                            {toolRoutesData?.routable_tools.map((toolName) => {
+                                const route = toolRoutesData.routes[toolName]
+                                return (
+                                    <RouteRow
+                                        key={toolName}
+                                        name={toolName}
+                                        label={toolName}
+                                        currentProvider={route?.provider ?? defaultProvider}
+                                        currentModel={route?.model ?? generation.model}
+                                        providers={providers}
+                                        pending={lockedSections.toolRoutes || (toolRouteMutation.isPending && toolRouteMutation.variables !== undefined && toolName in toolRouteMutation.variables)}
+                                        onUpdate={(providerName) => toolRouteMutation.mutate({ [toolName]: providerName })}
+                                    />
+                                )
+                            })}
+                        </div>
+                    )}
                 </ConfigSection>
             )}
 
-            <ConfigSection icon={<ToggleLeft className="h-4 w-4" />} title={t('tack.llm.flags')}>
+            <ConfigSection id="flags" icon={<ToggleLeft className="h-4 w-4" />} title={t('tack.llm.flags')} notice={lockedSections.flags ? t('tack.llm.adminOnlyRuntimeConfig') : undefined} description={t('tack.llm.rowScopeHint')}>
                 {Object.keys(flags).length === 0 ? (
-                    <EmptyState icon={<ToggleLeft className="h-10 w-10" />} title={zh ? '暂无功能开关' : 'No feature flags'} className="border-0 bg-gray-50 dark:bg-gray-900" />
+                    <EmptyState icon={<ToggleLeft className="h-10 w-10" />} title={t('tack.llm.noFeatureFlags')} className="border-0 bg-gray-50 dark:bg-gray-900" />
                 ) : (
                     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                         {Object.entries(flags).map(([key, value]) => (
@@ -299,10 +409,12 @@ export default function LLMConfigPage() {
                                 {typeof value === 'boolean' ? (
                                     <button
                                         type="button"
+                                        role="switch"
+                                        aria-checked={value}
+                                        aria-label={key}
                                         onClick={() => flagMutation.mutate({ key, value: !value })}
-                                        disabled={flagMutation.isPending}
+                                        disabled={lockedSections.flags || (flagMutation.isPending && flagMutation.variables?.key === key)}
                                         className={cn('relative h-5 w-9 flex-none rounded-full transition-colors disabled:opacity-50', value ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700')}
-                                        aria-pressed={value}
                                     >
                                         <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all', value ? 'left-[18px]' : 'left-0.5')} />
                                     </button>
@@ -330,7 +442,8 @@ function StatusTile({ icon, label, value, active }: { icon: ReactNode; label: st
     )
 }
 
-function ConfigPanel({ icon, title, badge, pending, onSubmit, children }: { icon: ReactNode; title: string; badge: string; pending: boolean; onSubmit: FormEventHandler<HTMLFormElement>; children: ReactNode }) {
+function ConfigPanel({ icon, title, badge, pending, locked, dirty, hasErrors, onReset, notice, onSubmit, children }: { icon: ReactNode; title: string; badge: string; pending: boolean; locked?: boolean; dirty: boolean; hasErrors: boolean; onReset: () => void; notice?: ReactNode; onSubmit: FormEventHandler<HTMLFormElement>; children: ReactNode }) {
+    const { t } = useI18n()
     return (
         <form onSubmit={onSubmit} className="overflow-hidden rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white dark:border-gray-800 dark:from-gray-900 dark:to-gray-950">
             <header className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
@@ -338,26 +451,49 @@ function ConfigPanel({ icon, title, badge, pending, onSubmit, children }: { icon
                 <h2 className="text-sm font-semibold text-gray-950 dark:text-gray-100">{title}</h2>
                 <Tag label={badge} variant="neutral" className="ml-auto" />
             </header>
-            <div className="grid gap-3 p-4 sm:grid-cols-2">{children}</div>
-            <footer className="flex justify-end border-t border-gray-100 px-4 py-3 dark:border-gray-800">
-                <button type="submit" disabled={pending} className="inline-flex h-8 items-center gap-2 rounded-md bg-blue-600 px-3 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
+            {notice && (
+                <div className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-[12px] text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300">{notice}</div>
+            )}
+            <fieldset disabled={locked} className="m-0 grid min-w-0 gap-4 border-0 p-4">{children}</fieldset>
+            <footer className="flex justify-end gap-2 border-t border-gray-100 px-4 py-3 dark:border-gray-800">
+                <button type="button" onClick={onReset} disabled={!dirty || pending || locked} className="inline-flex h-8 items-center rounded-md border border-gray-200 px-3 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-900">
+                    {t('tack.llm.reset')}
+                </button>
+                {/* P30 #3：提交门控 = 锁定 / pending / 非脏 / 数值校验错误 任一即禁用。 */}
+                <button type="submit" disabled={pending || locked || !dirty || hasErrors} className="inline-flex h-8 items-center gap-2 rounded-md bg-blue-600 px-3 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
                     <Save className="h-4 w-4" />
-                    {pending ? 'Saving' : 'Save'}
+                    {pending ? t('tack.llm.saving') : t('tack.llm.save')}
                 </button>
             </footer>
         </form>
     )
 }
 
-function ConfigSection({ icon, title, count, children }: { icon: ReactNode; title: ReactNode; count?: ReactNode; children: ReactNode }) {
+// P30 #4：可访问字段分组。可见组标签 + role="group"/aria-label，避免 fieldset 嵌套。
+function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <section className="overflow-hidden rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white dark:border-gray-800 dark:from-gray-900 dark:to-gray-950">
+        <div role="group" aria-label={label} className="grid gap-3 sm:grid-cols-2">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400 sm:col-span-2">{label}</p>
+            {children}
+        </div>
+    )
+}
+
+function ConfigSection({ id, icon, title, count, notice, description, children }: { id?: string; icon: ReactNode; title: ReactNode; count?: ReactNode; notice?: ReactNode; description?: ReactNode; children: ReactNode }) {
+    return (
+        <section id={id} className="overflow-hidden rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white dark:border-gray-800 dark:from-gray-900 dark:to-gray-950">
             <header className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
                 <span className="text-gray-500">{icon}</span>
                 <h2 className="text-sm font-semibold text-gray-950 dark:text-gray-100">{title}</h2>
                 {count && <span className="ml-auto truncate text-[12px] text-gray-400">{count}</span>}
             </header>
-            <div className="p-4">{children}</div>
+            {notice && (
+                <div className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-[12px] text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300">{notice}</div>
+            )}
+            <div className="p-4">
+                {description && <p className="mb-3 text-xs text-gray-400">{description}</p>}
+                {children}
+            </div>
         </section>
     )
 }
@@ -374,8 +510,12 @@ function TextField({ label, value, mono, hint, onChange }: { label: string; valu
     )
 }
 
+function isPositiveInteger(value: number): boolean {
+    return Number.isInteger(value) && value > 0
+}
+
 // 后端把 time.Duration 以 Go 字面量（如「5m0s」）直出；展示层转人话，提交值不动。
-function humanizeGoDuration(raw: string | undefined | null, zh: boolean): string {
+function humanizeGoDuration(raw: string | undefined | null, t: (key: string, vars?: Record<string, string | number>) => string): string {
     if (!raw) return '-'
     const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(raw.trim())
     if (!match || (!match[1] && !match[2] && !match[3])) return raw
@@ -383,13 +523,14 @@ function humanizeGoDuration(raw: string | undefined | null, zh: boolean): string
     const minutes = Number(match[2] ?? 0)
     const seconds = Number(match[3] ?? 0)
     const parts: string[] = []
-    if (hours) parts.push(zh ? `${hours} 小时` : `${hours}h`)
-    if (minutes) parts.push(zh ? `${minutes} 分钟` : `${minutes} min`)
-    if (seconds) parts.push(zh ? `${seconds} 秒` : `${seconds}s`)
+    if (hours) parts.push(t('tack.llm.durationHours', { count: hours }))
+    if (minutes) parts.push(t('tack.llm.durationMinutes', { count: minutes }))
+    if (seconds) parts.push(t('tack.llm.durationSeconds', { count: seconds }))
     return parts.length ? parts.join(' ') : raw
 }
 
 function SecretField({ label, masked, value, onChange }: { label: string; masked: string; value: string; onChange: (value: string) => void }) {
+    const { t } = useI18n()
     return (
         <label className="grid gap-1.5">
             <span className="flex items-center gap-1.5 text-xs text-gray-400">
@@ -397,16 +538,18 @@ function SecretField({ label, masked, value, onChange }: { label: string; masked
                 {label}
                 {masked && <span className="font-mono text-gray-400">{masked}</span>}
             </span>
-            <input type="password" value={value} placeholder={masked ? 'leave blank to keep' : ''} onChange={(event) => onChange(event.target.value)} className={cn(inputClassName, 'font-mono')} />
+            <input type="password" value={value} placeholder={masked ? t('tack.llm.secretKeepPlaceholder') : ''} onChange={(event) => onChange(event.target.value)} className={cn(inputClassName, 'font-mono')} />
         </label>
     )
 }
 
-function NumberField({ label, value, step, onChange }: { label: string; value: number; step?: string; onChange: (value: number) => void }) {
+function NumberField({ label, value, step, error, onChange }: { label: string; value: number; step?: string; error?: string; onChange: (value: number) => void }) {
+    const errorId = useId()
     return (
         <label className="grid gap-1.5">
             <span className="text-xs text-gray-400">{label}</span>
-            <input type="number" step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} className={inputClassName} />
+            <input type="number" step={step} value={value} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => onChange(Number(event.target.value))} className={inputClassName} />
+            {error && <span id={errorId} className="text-[11px] text-rose-600 dark:text-rose-400">{error}</span>}
         </label>
     )
 }
@@ -430,9 +573,11 @@ function ToggleField({ label, checked, onChange }: { label: string; checked: boo
             <span className="text-xs text-gray-500 dark:text-gray-400">{label}</span>
             <button
                 type="button"
+                role="switch"
+                aria-checked={checked}
+                aria-label={label}
                 onClick={() => onChange(!checked)}
                 className={cn('relative h-5 w-9 flex-none rounded-full transition-colors', checked ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700')}
-                aria-pressed={checked}
             >
                 <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all', checked ? 'left-[18px]' : 'left-0.5')} />
             </button>
@@ -448,7 +593,7 @@ function RouteRow({ name, label, currentProvider, currentModel, providers, pendi
                 <div className="truncate text-sm font-medium text-gray-950 dark:text-gray-100">{label}</div>
                 <div className="truncate font-mono text-[11px] text-gray-400">{name}</div>
             </div>
-            <select value={currentProvider} disabled={pending || availableProviders.length === 0} onChange={(event) => onUpdate(event.target.value)} className={selectClassName}>
+            <select value={currentProvider} disabled={pending || availableProviders.length === 0} aria-label={label} onChange={(event) => onUpdate(event.target.value)} className={selectClassName}>
                 {availableProviders.map((provider) => (
                     <option key={provider.name} value={provider.name}>{provider.name} ({provider.model || currentModel})</option>
                 ))}

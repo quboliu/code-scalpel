@@ -280,7 +280,7 @@ export function WorkflowStepTimeline({
                         {t('studio.workflowEmpty')}
                     </div>
                 ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-3" aria-live="polite">
                         {summary.steps.map((step, index) => {
                             const metaItems = workflowMetaLabels(t, step)
                             return (
@@ -433,10 +433,13 @@ export function RunSummaryBanner({
     t,
     locale,
     run,
+    isActive,
 }: {
     t: (key: string, params?: Record<string, string | number>) => string
     locale: Locale
     run: GenerationRun
+    /** 运行处于活跃态（轮询进行中）时显示低干扰刷新微指示。 */
+    isActive?: boolean
 }) {
     return (
         <Card className="border-black/[0.07] bg-white shadow-sm">
@@ -445,6 +448,12 @@ export function RunSummaryBanner({
                     <div>
                         <p className="text-lg font-semibold text-neutral-950">{run.diagram_set?.name || run.target_kind}</p>
                         <p className="mt-1 text-sm text-neutral-500">{run.id}</p>
+                        {isActive ? (
+                            <p aria-live="polite" className="mt-2 inline-flex items-center gap-1.5 text-xs text-neutral-500">
+                                <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                                {t('studio.runRefreshing')}
+                            </p>
+                        ) : null}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                         <Badge variant={getWorkflowBadgeVariant(run.status)} className="gap-1.5">
@@ -550,9 +559,12 @@ export function EvidenceCoveragePanel({
 export function FeedbackList({
     locale,
     feedback,
+    highlightId,
 }: {
     locale: Locale
     feedback: ArtifactFeedback[]
+    /** 可选：需要行级高亮的反馈 id；仅当列表中存在真实匹配项时该条目呈现高亮。 */
+    highlightId?: string | null
 }) {
     if (feedback.length === 0) {
         return null
@@ -560,19 +572,28 @@ export function FeedbackList({
 
     return (
         <div className="space-y-2">
-            {feedback.map((item) => (
-                <div key={item.id} className="rounded-xl border border-black/[0.07] bg-white p-4 shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge variant="outline">{item.feedback_type}</Badge>
-                            {item.rating ? <Badge variant="secondary">{`★ ${item.rating}`}</Badge> : null}
+            {feedback.map((item) => {
+                const isHighlighted = Boolean(highlightId) && item.id === highlightId
+                return (
+                    <div
+                        key={item.id}
+                        className={cn(
+                            'rounded-xl border p-4 shadow-sm transition-colors',
+                            isHighlighted ? 'border-blue-300 bg-blue-50/70 ring-1 ring-blue-200' : 'border-black/[0.07] bg-white'
+                        )}
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge variant="outline">{item.feedback_type}</Badge>
+                                {item.rating ? <Badge variant="secondary">{`★ ${item.rating}`}</Badge> : null}
+                            </div>
+                            <span className="text-xs text-neutral-500">{formatDate(item.created_at, locale)}</span>
                         </div>
-                        <span className="text-xs text-neutral-500">{formatDate(item.created_at, locale)}</span>
+                        <p className="mt-2 text-sm font-medium text-neutral-950">{item.user_display_name || item.user_id}</p>
+                        {item.comment ? <p className="mt-0.5 text-sm text-neutral-500">{item.comment}</p> : null}
                     </div>
-                    <p className="mt-2 text-sm font-medium text-neutral-950">{item.user_display_name || item.user_id}</p>
-                    {item.comment ? <p className="mt-0.5 text-sm text-neutral-500">{item.comment}</p> : null}
-                </div>
-            ))}
+                )
+            })}
         </div>
     )
 }
@@ -604,7 +625,7 @@ export function StudioTopNav({
                     <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">{title}</h1>
                     <p className="mt-1 max-w-3xl text-sm text-neutral-500">{subtitle}</p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex w-full max-w-full flex-wrap gap-1.5 sm:w-auto">
                     {badges.map((badge) => (
                         <Badge key={badge} variant="outline" className="border-black/[0.08] bg-white">
                             {badge}
