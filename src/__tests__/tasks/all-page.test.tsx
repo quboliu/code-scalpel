@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     search: '',
     replace: vi.fn(),
     push: vi.fn(),
+    taskRowProps: [] as Array<Record<string, unknown>>,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -28,6 +29,18 @@ vi.mock('@/lib/i18n', () => ({
 
 vi.mock('@/lib/tasks/useUnifiedTasks', () => ({
     useUnifiedTasks: () => mocks.unified,
+    taskStopKey: (task: { kind: string; id: string }) => `${task.kind}:${task.id}`,
+}))
+
+// 确定性 Virtuoso 替身：直接渲染全部行，行内容与真实 itemContent 一致。
+vi.mock('react-virtuoso', () => ({
+    Virtuoso: ({ data, itemContent }: { data: UnifiedTask[]; itemContent: (index: number, item: UnifiedTask) => ReactNode }) => (
+        <div data-testid="all-task-virtuoso">
+            {data.map((item, index) => (
+                <div key={`${item.kind}-${item.id}`}>{itemContent(index, item)}</div>
+            ))}
+        </div>
+    ),
 }))
 
 vi.mock('@/components/hf/FilterRail', () => ({
@@ -60,7 +73,12 @@ vi.mock('@/components/hf/CardSkeleton', () => ({ CardSkeleton: () => <div data-t
 vi.mock('@/components/hf/EmptyState', () => ({
     EmptyState: ({ title }: { title: ReactNode }) => <div data-testid="all-task-empty-state">{title}</div>,
 }))
-vi.mock('@/components/tasks/task-row', () => ({ TaskRow: () => <div data-testid="all-task-row" /> }))
+vi.mock('@/components/tasks/task-row', () => ({
+    TaskRow: (props: Record<string, unknown>) => {
+        mocks.taskRowProps.push(props)
+        return <div data-testid="all-task-row" />
+    },
+}))
 
 function unifiedResult(overrides: Record<string, unknown> = {}) {
     return {
@@ -76,6 +94,8 @@ function unifiedResult(overrides: Record<string, unknown> = {}) {
         generatedAt: undefined,
         refetch: vi.fn().mockResolvedValue(undefined),
         stopTask: vi.fn(),
+        stoppingTasks: new Set<string>(),
+        stopErrors: {},
         ...overrides,
     }
 }
@@ -99,6 +119,7 @@ describe('/tasks/all source health', () => {
         mocks.search = ''
         mocks.replace.mockClear()
         mocks.push.mockClear()
+        mocks.taskRowProps = []
         mocks.unified = unifiedResult()
     })
 
@@ -132,6 +153,7 @@ describe('/tasks/all URL filter state', () => {
         mocks.search = ''
         mocks.replace.mockClear()
         mocks.push.mockClear()
+        mocks.taskRowProps = []
         mocks.unified = unifiedResult({
             tasks: [
                 makeTask({ id: 't-1', kind: 'agent', status: 'running', language: 'ts', projectName: 'alpha' }),
@@ -244,5 +266,101 @@ describe('/tasks/all URL filter state', () => {
         fireEvent.click(screen.getByTestId('filter-item-status-failed'))
         fireEvent.change(screen.getByPlaceholderText('tasks.filter.searchPlaceholder'), { target: { value: 'abc' } })
         expect(mocks.replace).not.toHaveBeenCalled()
+    })
+})
+
+
+describe('/tasks/all virtualization (P38 #2)', () => {
+    beforeEach(() => {
+        mocks.search = ''
+        mocks.replace.mockClear()
+        mocks.push.mockClear()
+        mocks.taskRowProps = []
+    })
+
+    afterEach(() => cleanup())
+
+    it('renders a plain map without virtuoso at or below 100 rows', () => {
+        mocks.unified = unifiedResult({
+            tasks: Array.from({ length: 100 }, (_, index) =>
+                makeTask({ id: `t-${index}`, status: 'failed' }),
+            ),
+        })
+        render(<AllTasksPage />)
+
+        expect(screen.queryByTestId('all-task-virtuoso')).toBeNull()
+        expect(screen.getAllByTestId('all-task-row')).toHaveLength(100)
+    })
+
+    it('switches to react-virtuoso above 100 rows and renders every row through it', () => {
+        mocks.unified = unifiedResult({
+            tasks: Array.from({ length: 101 }, (_, index) =>
+                makeTask({ id: `t-${index}`, status: 'failed' }),
+            ),
+        })
+        render(<AllTasksPage />)
+
+        expect(screen.getByTestId('all-task-virtuoso')).toBeTruthy()
+        expect(screen.getAllByTestId('all-task-row')).toHaveLength(101)
+    })
+
+    it('virtualizes the filtered set, not the unfiltered total', () => {
+        mocks.search = 'status=failed'
+        mocks.unified = unifiedResult({
+            tasks: [
+                ...Array.from({ length: 80 }, (_, index) =>
+                    makeTask({ id: `f-${index}`, status: 'failed' }),
+                ),
+                ...Array.from({ length: 80 }, (_, index) =>
+                    makeTask({ id: `r-${index}`, status: 'running' }),
+                ),
+            ],
+        })
+        render(<AllTasksPage />)
+
+        expect(screen.queryByTestId('all-task-virtuoso')).toBeNull()
+        expect(screen.getAllByTestId('all-task-row')).toHaveLength(80)
+    })
+})
+
+describe('/tasks/all stop wiring and source note (P38 #3/#5)', () => {
+    beforeEach(() => {
+        mocks.search = ''
+        mocks.replace.mockClear()
+        mocks.push.mockClear()
+        mocks.taskRowProps = []
+    })
+
+    afterEach(() => cleanup())
+
+    it('passes the async stopTask plus per-key pending and error state to each row', () => {
+        const stopTask = vi.fn().mockResolvedValue(true)
+        const stopFailure = new Error('cancel failed')
+        mocks.unified = unifiedResult({
+            tasks: [
+                makeTask({ id: 't-1', kind: 'agent', canStop: true }),
+                makeTask({ id: 't-2', kind: 'agent', canStop: true, projectName: 'beta' }),
+            ],
+            stopTask,
+            stoppingTasks: new Set(['agent:t-1']),
+            stopErrors: { 'agent:t-2': stopFailure },
+        })
+        render(<AllTasksPage />)
+
+        expect(mocks.taskRowProps).toHaveLength(2)
+        const first = mocks.taskRowProps.find((props) => (props.task as UnifiedTask).id === 't-1')
+        const second = mocks.taskRowProps.find((props) => (props.task as UnifiedTask).id === 't-2')
+        expect(first?.onStop).toBe(stopTask)
+        expect(first?.stopping).toBe(true)
+        expect(first?.stopError).toBeUndefined()
+        expect(second?.stopping).toBe(false)
+        expect(second?.stopError).toBe(stopFailure)
+    })
+
+    it('explains the merge-source policy (50-entry caps) below the list', () => {
+        mocks.unified = unifiedResult({ tasks: [makeTask({ id: 't-1' })] })
+        render(<AllTasksPage />)
+
+        expect(screen.getByText('tasks.all.sourcesNote')).toBeTruthy()
     })
 })

@@ -3188,14 +3188,21 @@
   "tasks": {
     "action": {
       "open": "Open",
-      "stop": "Stop"
+      "stop": "Stop",
+      "stopCancel": "取消",
+      "stopConfirm": "確認停止",
+      "stopFailed": "停止失敗，請重試。",
+      "stopRetry": "重試",
+      "stopTask": "停止 {name}",
+      "stopping": "停止中…"
     },
     "agentDesc": "Agent session metrics, tool usage stats, token consumption, and workflow patterns.",
     "all": {
       "count": "Showing {count} of {total} tasks",
       "emptyDesc": "Try adjusting the filters or search keyword.",
       "emptyTitle": "No matching tasks",
-      "note": "Aggregated from the most recent items of each source."
+      "note": "Aggregated from the most recent items of each source.",
+      "sourcesNote": "合流口徑：各來源取後端最近列表；其中 Profile Card 與例程運行各取最近 50 條，更早的歷史不在本頁顯示。"
     },
     "filter": {
       "allLanguages": "All languages",
