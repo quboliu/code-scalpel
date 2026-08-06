@@ -1,0 +1,737 @@
+/*
+ * Markdown read/write surfaces share one document typography system.
+ * Full document reading inherits the refined codeset profile style; compact
+ * previews and editors override only density, not the base language.
+ */
+:root {
+    --cs-markdown-font:
+        "Source Sans Pro", ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+        sans-serif;
+    --cs-markdown-mono-font:
+        "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --cs-markdown-font-size: 14px;
+    --cs-markdown-line-height: 20px;
+    --cs-markdown-font-weight: 400;
+
+    --hf-md-text: #111827;
+    --hf-md-muted: #6b7280;
+    --hf-md-faint: #9ca3af;
+    --hf-md-heading: #0f172a;
+    --hf-md-link: #2563eb;
+    --hf-md-link-hover: #1d4ed8;
+    --hf-md-accent: #ffcc4d;
+    --hf-md-accent-strong: #d97706;
+    --hf-md-surface: #ffffff;
+    --hf-md-subtle: #f9fafb;
+    --hf-md-code: #f6f8fa;
+    --hf-md-code-text: #24292f;
+    --hf-md-border: #e5e7eb;
+    --hf-md-border-soft: #f3f4f6;
+    --hf-md-highlight: #fff3bf;
+    --hf-md-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+:root.dark {
+    --hf-md-text: #d1d5db;
+    --hf-md-muted: #9ca3af;
+    --hf-md-faint: #6b7280;
+    --hf-md-heading: #f3f4f6;
+    --hf-md-link: #8ab4ff;
+    --hf-md-link-hover: #bfdbfe;
+    --hf-md-accent: #facc15;
+    --hf-md-accent-strong: #f59e0b;
+    --hf-md-surface: #111827;
+    --hf-md-subtle: #0b1220;
+    --hf-md-code: #161b22;
+    --hf-md-code-text: #c9d1d9;
+    --hf-md-border: #30363d;
+    --hf-md-border-soft: #1f2937;
+    --hf-md-highlight: #5c4b16;
+    --hf-md-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+.hf-markdown {
+    --font-text-theme: var(--cs-markdown-font);
+    --font-monospace-theme: var(--cs-markdown-mono-font);
+    color: var(--hf-md-text);
+    font-family: var(--cs-markdown-font);
+    font-size: var(--cs-markdown-font-size);
+    font-weight: var(--cs-markdown-font-weight);
+    line-height: var(--cs-markdown-line-height);
+    letter-spacing: 0;
+    text-rendering: auto;
+    -webkit-font-smoothing: auto;
+    -webkit-text-stroke: 0;
+}
+
+.hf-markdown .markdown-reading-view,
+.hf-markdown .markdown-preview-view,
+.hf-markdown .markdown-rendered,
+.hf-markdown .plate-editor {
+    color: inherit;
+    font-family: var(--cs-markdown-font);
+    font-size: var(--cs-markdown-font-size);
+    font-weight: var(--cs-markdown-font-weight);
+    line-height: var(--cs-markdown-line-height);
+    letter-spacing: 0;
+    text-rendering: auto;
+    -webkit-font-smoothing: auto;
+    -webkit-text-stroke: 0;
+}
+
+.hf-markdown .markdown-preview-view,
+.hf-markdown .markdown-rendered {
+    width: 100%;
+}
+
+.hf-markdown.markdown-document-surface:not(.markdown-fullwidth):not(.markdown-compact-surface) .markdown-preview-view,
+.hf-markdown.markdown-document-surface:not(.markdown-fullwidth):not(.markdown-compact-surface) .markdown-rendered {
+    max-width: min(100%, 78ch);
+    margin-inline: auto;
+}
+
+.hf-markdown.markdown-fullwidth .markdown-preview-view,
+.hf-markdown.markdown-fullwidth .markdown-rendered {
+    max-width: none;
+    margin-inline: 0;
+}
+
+.hf-markdown .markdown-rendered > :first-child,
+.hf-markdown .plate-editor > :first-child {
+    margin-top: 0;
+}
+
+.hf-markdown .markdown-rendered > :last-child,
+.hf-markdown .plate-editor > :last-child {
+    margin-bottom: 0;
+}
+
+.hf-markdown .markdown-rendered :where(p, li, blockquote, td, th),
+.hf-markdown .plate-editor :where(p, li, blockquote, td, th) {
+    font-family: var(--cs-markdown-font);
+    font-size: var(--cs-markdown-font-size);
+    font-weight: var(--cs-markdown-font-weight);
+    line-height: var(--cs-markdown-line-height);
+}
+
+.hf-markdown .markdown-rendered p,
+.hf-markdown .markdown-rendered ul,
+.hf-markdown .markdown-rendered ol,
+.hf-markdown .markdown-rendered blockquote,
+.hf-markdown .markdown-rendered table,
+.hf-markdown .markdown-rendered pre,
+.hf-markdown .plate-editor p,
+.hf-markdown .plate-editor ul,
+.hf-markdown .plate-editor ol,
+.hf-markdown .plate-editor blockquote {
+    margin-top: 10px;
+    margin-bottom: 10px;
+}
+
+.hf-markdown .markdown-rendered h1,
+.hf-markdown .markdown-rendered h2,
+.hf-markdown .markdown-rendered h3,
+.hf-markdown .markdown-rendered h4,
+.hf-markdown .markdown-rendered h5,
+.hf-markdown .markdown-rendered h6,
+.hf-markdown .plate-editor h1,
+.hf-markdown .plate-editor h2,
+.hf-markdown .plate-editor h3,
+.hf-markdown .plate-editor h4,
+.hf-markdown .plate-editor h5,
+.hf-markdown .plate-editor h6 {
+    color: var(--hf-md-heading);
+    font-family: var(--cs-markdown-font);
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.hf-markdown .markdown-rendered h1,
+.hf-markdown .plate-editor h1 {
+    margin: 0 0 14px;
+    font-size: 24px;
+    line-height: 30px;
+}
+
+.hf-markdown .markdown-rendered h2,
+.hf-markdown .plate-editor h2 {
+    margin: 22px 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--hf-md-border-soft);
+    font-size: 20px;
+    line-height: 28px;
+}
+
+.hf-markdown .markdown-rendered h3,
+.hf-markdown .plate-editor h3 {
+    margin: 18px 0 8px;
+    font-size: 16px;
+    line-height: 24px;
+}
+
+.hf-markdown .markdown-rendered h4,
+.hf-markdown .plate-editor h4 {
+    margin: 16px 0 8px;
+    font-size: 15px;
+    line-height: 22px;
+}
+
+.hf-markdown .markdown-rendered h5,
+.hf-markdown .markdown-rendered h6,
+.hf-markdown .plate-editor h5,
+.hf-markdown .plate-editor h6 {
+    margin: 14px 0 6px;
+    color: var(--hf-md-muted);
+    font-size: 13px;
+    line-height: 18px;
+    text-transform: uppercase;
+}
+
+.hf-markdown .markdown-rendered :where(strong, b),
+.hf-markdown .plate-editor :where(strong, b) {
+    color: var(--hf-md-heading);
+    font-weight: 600;
+}
+
+.hf-markdown .markdown-rendered :where(em, i),
+.hf-markdown .plate-editor :where(em, i) {
+    color: inherit;
+}
+
+.hf-markdown .markdown-rendered a,
+.hf-markdown .plate-editor a {
+    color: var(--hf-md-link);
+    text-decoration: none;
+    text-underline-offset: 3px;
+}
+
+.hf-markdown .markdown-rendered a:hover,
+.hf-markdown .plate-editor a:hover {
+    color: var(--hf-md-link-hover);
+    text-decoration: underline;
+}
+
+.hf-markdown .markdown-rendered .internal-link {
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--hf-md-accent) 18%, transparent);
+    color: var(--hf-md-link);
+    padding: 0 3px;
+}
+
+.hf-markdown .markdown-rendered .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid color-mix(in srgb, var(--hf-md-accent) 38%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--hf-md-accent) 14%, transparent);
+    color: var(--hf-md-accent-strong);
+    padding: 1px 8px;
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+}
+
+.hf-markdown .markdown-rendered mark,
+.hf-markdown .plate-editor mark {
+    border-radius: 3px;
+    background: var(--hf-md-highlight);
+    color: inherit;
+    padding: 0 2px;
+}
+
+.hf-markdown .markdown-rendered blockquote,
+.hf-markdown .plate-editor blockquote {
+    border-left: 3px solid var(--hf-md-accent);
+    border-radius: 0 8px 8px 0;
+    background: color-mix(in srgb, var(--hf-md-accent) 9%, transparent);
+    color: var(--hf-md-muted);
+    padding: 8px 12px;
+}
+
+.hf-markdown .markdown-rendered blockquote > :first-child,
+.hf-markdown .plate-editor blockquote > :first-child {
+    margin-top: 0;
+}
+
+.hf-markdown .markdown-rendered blockquote > :last-child,
+.hf-markdown .plate-editor blockquote > :last-child {
+    margin-bottom: 0;
+}
+
+.hf-markdown .markdown-rendered ul,
+.hf-markdown .markdown-rendered ol,
+.hf-markdown .plate-editor ul,
+.hf-markdown .plate-editor ol {
+    padding-left: 22px;
+}
+
+.hf-markdown .markdown-rendered li,
+.hf-markdown .plate-editor li {
+    margin: 4px 0;
+    padding-left: 2px;
+}
+
+.hf-markdown .markdown-rendered li::marker,
+.hf-markdown .plate-editor li::marker {
+    color: var(--hf-md-faint);
+}
+
+.hf-markdown .markdown-rendered hr,
+.hf-markdown .plate-editor hr {
+    margin: 18px 0;
+    border: 0;
+    border-top: 1px solid var(--hf-md-border);
+}
+
+.hf-markdown .markdown-rendered table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.hf-markdown .markdown-rendered th,
+.hf-markdown .markdown-rendered td {
+    border: 1px solid var(--hf-md-border);
+    padding: 7px 10px;
+    text-align: left;
+    vertical-align: top;
+}
+
+.hf-markdown .markdown-rendered th {
+    background: var(--hf-md-subtle);
+    color: var(--hf-md-heading);
+    font-weight: 600;
+}
+
+.hf-markdown .markdown-rendered tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--hf-md-subtle) 72%, transparent);
+}
+
+.hf-markdown :where(code, pre, kbd),
+.hf-markdown .plate-editor :where(code, pre, kbd) {
+    font-family: var(--cs-markdown-mono-font);
+    -webkit-text-stroke: 0;
+}
+
+.hf-markdown .markdown-rendered code,
+.hf-markdown .plate-editor code {
+    border: 1px solid var(--hf-md-border-soft);
+    border-radius: 4px;
+    background: var(--hf-md-code);
+    color: var(--hf-md-code-text);
+    padding: 1px 4px;
+    font-size: 12.5px;
+    line-height: 18px;
+}
+
+.hf-markdown .markdown-rendered pre {
+    overflow-x: auto;
+    border: 1px solid var(--hf-md-border);
+    border-radius: 8px;
+    background: var(--hf-md-code);
+    box-shadow: var(--hf-md-shadow);
+    color: var(--hf-md-code-text);
+    padding: 12px 14px;
+}
+
+.hf-markdown .markdown-rendered pre code {
+    display: block;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    font-size: 12.5px;
+    line-height: 20px;
+}
+
+.hf-markdown .markdown-rendered kbd {
+    border: 1px solid var(--hf-md-border);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--hf-md-surface);
+    color: var(--hf-md-heading);
+    padding: 1px 5px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.hf-markdown .markdown-rendered img.markdown-image,
+.hf-markdown .markdown-rendered img.obsidian-image {
+    border: 1px solid var(--hf-md-border);
+    border-radius: 8px;
+    background: var(--hf-md-surface);
+    box-shadow: var(--hf-md-shadow);
+}
+
+.hf-markdown .markdown-rendered input[type='checkbox'],
+.hf-markdown .plate-editor input[type='checkbox'] {
+    width: 14px;
+    height: 14px;
+    margin: 0 6px 0 -20px;
+    accent-color: var(--hf-md-link);
+}
+
+.hf-markdown .markdown-rendered li.task-list-item {
+    list-style: none;
+}
+
+.hf-markdown .markdown-rendered li.task-list-item.is-checked {
+    color: var(--hf-md-muted);
+}
+
+.hf-markdown .markdown-rendered li.task-list-item.is-checked > p {
+    text-decoration: line-through;
+    text-decoration-color: var(--hf-md-faint);
+}
+
+.markdown-document-surface,
+.markdown-source-editor-surface {
+    --cs-markdown-font:
+        "Inter", ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --cs-markdown-mono-font:
+        "Maple Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --cs-markdown-font-size: 16px;
+    --markdown-document-line-height: 1.66;
+    --markdown-document-block-gap: 0.78em;
+    --markdown-document-list-gap: 0.32em;
+    --cs-markdown-line-height: var(--markdown-document-line-height);
+    --cs-markdown-font-weight: 400;
+    --hf-md-text: #37352f;
+    --hf-md-muted: #787774;
+    --hf-md-heading: #2f3437;
+    --hf-md-border: #e9e7e3;
+    --hf-md-border-soft: #f1f1ef;
+    --hf-md-code: #f7f6f3;
+    --hf-md-code-text: #37352f;
+    color: #37352f;
+}
+
+:root.dark .markdown-document-surface,
+:root.dark .markdown-source-editor-surface {
+    --hf-md-text: #d8d5cf;
+    --hf-md-muted: #a7a39a;
+    --hf-md-heading: #f3efe7;
+    --hf-md-border: #34322e;
+    --hf-md-border-soft: #292722;
+    --hf-md-code: #1d1c19;
+    --hf-md-code-text: #f0e7db;
+    color: var(--hf-md-text);
+}
+
+.hf-markdown.markdown-document-surface.markdown-small {
+    --cs-markdown-font-size: 14px;
+}
+
+.markdown-document-surface.markdown-lines-compact,
+.markdown-source-editor-surface.markdown-lines-compact {
+    --markdown-document-line-height: 1.48;
+    --markdown-document-block-gap: 0.54em;
+    --markdown-document-list-gap: 0.18em;
+}
+
+.markdown-document-surface.markdown-lines-relaxed,
+.markdown-source-editor-surface.markdown-lines-relaxed {
+    --markdown-document-line-height: 1.84;
+    --markdown-document-block-gap: 1em;
+    --markdown-document-list-gap: 0.45em;
+}
+
+.hf-markdown.markdown-document-surface.markdown-serif {
+    --cs-markdown-font:
+        ui-serif, Georgia, Cambria, "Times New Roman", Times,
+        "Songti SC", "Noto Serif CJK SC", serif;
+}
+
+.hf-markdown.markdown-document-surface.markdown-mono {
+    --cs-markdown-font:
+        "Maple Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered {
+    font-variant-ligatures: common-ligatures;
+    word-break: break-word;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered p,
+.hf-markdown.markdown-document-surface .markdown-rendered ul,
+.hf-markdown.markdown-document-surface .markdown-rendered ol,
+.hf-markdown.markdown-document-surface .markdown-rendered blockquote,
+.hf-markdown.markdown-document-surface .markdown-rendered table,
+.hf-markdown.markdown-document-surface .markdown-rendered pre {
+    margin-top: var(--markdown-document-block-gap);
+    margin-bottom: var(--markdown-document-block-gap);
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered li {
+    margin-top: var(--markdown-document-list-gap);
+    margin-bottom: var(--markdown-document-list-gap);
+    padding-left: 0.12em;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered ul,
+.hf-markdown.markdown-document-surface .markdown-rendered ol {
+    padding-left: 1.55em;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered h1 {
+    margin: 0 0 0.72em;
+    color: var(--hf-md-heading);
+    font-size: calc(var(--cs-markdown-font-size) * 2.1);
+    line-height: 1.18;
+    font-weight: 700;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered h2 {
+    margin: 1.65em 0 0.45em;
+    padding-bottom: 0;
+    border-bottom: 0;
+    color: var(--hf-md-heading);
+    font-size: calc(var(--cs-markdown-font-size) * 1.72);
+    line-height: 1.22;
+    font-weight: 700;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered h3 {
+    margin: 1.35em 0 0.45em;
+    color: var(--hf-md-heading);
+    font-size: calc(var(--cs-markdown-font-size) * 1.32);
+    line-height: 1.28;
+    font-weight: 700;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered h4 {
+    margin: 1.1em 0 0.35em;
+    color: var(--hf-md-heading);
+    font-size: calc(var(--cs-markdown-font-size) * 1.12);
+    line-height: 1.35;
+    font-weight: 700;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered code {
+    border-color: transparent;
+    background: #f1f1ef;
+    /* 曾是 Notion 粉 #eb5757：与全站蓝 accent 打架，统一走中性 code token */
+    color: var(--hf-md-code-text);
+    font-size: 0.86em;
+}
+
+:root.dark .hf-markdown.markdown-document-surface .markdown-rendered code {
+    background: #2a2925;
+    color: var(--hf-md-code-text);
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered blockquote {
+    border-left: 3px solid var(--hf-md-heading);
+    border-radius: 0;
+    background: transparent;
+    color: var(--hf-md-text);
+    padding: 0.2em 0 0.2em 1em;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered pre {
+    border: 1px solid var(--hf-md-border-soft);
+    border-radius: 8px;
+    background: var(--hf-md-code);
+    padding: 1.1em 1.25em;
+    color: var(--hf-md-code-text);
+    box-shadow: none;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered pre.markdown-code-block,
+.hf-markdown .markdown-rendered pre.markdown-code-block {
+    overflow-x: auto;
+    tab-size: 4;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered pre code {
+    background: transparent;
+    color: inherit;
+    font-size: 0.92em;
+}
+
+.hf-markdown .markdown-rendered pre.markdown-code-block code.markdown-code-lines {
+    display: block;
+    min-width: max-content;
+    background: transparent;
+    color: inherit;
+    font-family: var(--cs-markdown-mono-font);
+    font-size: 0.92em;
+    line-height: 1.58;
+}
+
+.hf-markdown .markdown-rendered .markdown-code-line {
+    display: block;
+    min-height: 1.58em;
+    white-space: pre;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered table {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid var(--hf-md-border);
+    border-radius: 0;
+    overflow: hidden;
+    font-size: 0.95em;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered th,
+.hf-markdown.markdown-document-surface .markdown-rendered td {
+    border: 1px solid var(--hf-md-border);
+    padding: 0.62em 0.78em;
+    vertical-align: top;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered th {
+    background: var(--hf-md-code);
+    color: var(--hf-md-heading);
+    font-weight: 600;
+}
+
+.hf-markdown.markdown-document-surface .markdown-rendered hr {
+    margin: 1.65em 0;
+    border-color: var(--hf-md-border);
+}
+
+.hf-markdown.markdown-compact-surface {
+    --cs-markdown-font-size: 13.5px;
+    --markdown-document-line-height: 1.48;
+    --markdown-document-block-gap: 0.52em;
+    --markdown-document-list-gap: 0.18em;
+}
+
+.hf-markdown.markdown-compact-surface .markdown-preview-view,
+.hf-markdown.markdown-compact-surface .markdown-rendered {
+    max-width: none;
+}
+
+.hf-markdown.markdown-compact-surface .markdown-rendered h1,
+.hf-markdown.markdown-compact-surface .markdown-rendered h2,
+.hf-markdown.markdown-compact-surface .markdown-rendered h3,
+.hf-markdown.markdown-compact-surface .markdown-rendered h4,
+.hf-markdown.markdown-compact-surface .markdown-rendered h5,
+.hf-markdown.markdown-compact-surface .markdown-rendered h6 {
+    margin-top: 12px;
+    margin-bottom: 6px;
+}
+
+.hf-markdown.markdown-compact-surface .markdown-rendered h1 { font-size: 18px; line-height: 24px; }
+.hf-markdown.markdown-compact-surface .markdown-rendered h2 { font-size: 16px; line-height: 22px; }
+.hf-markdown.markdown-compact-surface .markdown-rendered h3 { font-size: 15px; line-height: 21px; }
+
+.hf-markdown.markdown-compact-surface .markdown-rendered p,
+.hf-markdown.markdown-compact-surface .markdown-rendered ul,
+.hf-markdown.markdown-compact-surface .markdown-rendered ol,
+.hf-markdown.markdown-compact-surface .markdown-rendered blockquote,
+.hf-markdown.markdown-compact-surface .markdown-rendered table,
+.hf-markdown.markdown-compact-surface .markdown-rendered pre {
+    margin-top: var(--markdown-document-block-gap);
+    margin-bottom: var(--markdown-document-block-gap);
+}
+
+.markdown-editor-input {
+    --cs-markdown-font:
+        "Inter", ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --cs-markdown-mono-font:
+        "Maple Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --cs-markdown-font-size: 16px;
+    --cs-markdown-line-height: 1.66;
+    --cs-markdown-font-weight: 400;
+    --hf-md-text: #37352f;
+    --hf-md-muted: #787774;
+    font-family: var(--cs-markdown-font);
+    font-size: var(--cs-markdown-font-size);
+    font-weight: var(--cs-markdown-font-weight);
+    line-height: var(--cs-markdown-line-height);
+    color: var(--hf-md-text, #37352f);
+    letter-spacing: 0;
+    text-rendering: auto;
+    -webkit-font-smoothing: auto;
+}
+
+:root.dark .markdown-editor-input {
+    --hf-md-text: #d8d5cf;
+    --hf-md-muted: #a7a39a;
+}
+
+.markdown-outline-surface {
+    --markdown-outline-font:
+        "Inter", ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --markdown-outline-text: #7a7772;
+    --markdown-outline-active: #2383e2;
+    --markdown-outline-hover-bg: #f1f1ef;
+    --markdown-outline-hover-text: #2f3437;
+    --markdown-outline-empty: #a6a39d;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 8px 14px;
+    color: var(--markdown-outline-text);
+    font-family: var(--markdown-outline-font);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.34;
+    letter-spacing: 0;
+}
+
+:root.dark .markdown-outline-surface {
+    --markdown-outline-text: #a7a39a;
+    --markdown-outline-active: #8ab4ff;
+    --markdown-outline-hover-bg: #2a2925;
+    --markdown-outline-hover-text: #f3efe7;
+    --markdown-outline-empty: #77736c;
+}
+
+.markdown-outline-link {
+    display: block;
+    width: 100%;
+    border-radius: 7px;
+    color: var(--markdown-outline-text);
+    padding: 4px 8px 4px calc(8px + var(--markdown-outline-indent, 0px));
+    text-decoration: none;
+    transition:
+        background-color 140ms ease,
+        color 140ms ease;
+}
+
+.markdown-outline-link:hover,
+.markdown-outline-link:focus-visible {
+    background: var(--markdown-outline-hover-bg);
+    color: var(--markdown-outline-hover-text);
+    outline: none;
+}
+
+.markdown-outline-link-active {
+    color: var(--markdown-outline-active);
+}
+
+.markdown-outline-link-active:hover,
+.markdown-outline-link-active:focus-visible {
+    color: var(--markdown-outline-active);
+}
+
+.markdown-outline-text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.markdown-outline-empty {
+    margin: 0;
+    padding: 12px 16px;
+    color: var(--markdown-outline-empty, #a6a39d);
+    font-family:
+        "Inter", ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+}

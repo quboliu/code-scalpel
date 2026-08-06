@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Diff layers skill cover">
+  <rect width="640" height="360" fill="#FBFBF8"/>
+  <path d="M70 252 C160 220 230 272 318 234 C408 196 496 224 570 192 V360 H70Z" fill="#E0F2FE"/>
+  <path d="M112 126 H380 L464 180 L380 234 H112 L184 180Z" fill="#ECFDF5" stroke="#CBD5E1" stroke-width="2.5"/>
+  <path d="M184 84 H452 L536 138 L452 192 H184 L256 138Z" fill="#FEF3C7" stroke="#CBD5E1" stroke-width="2.5"/>
+  <path d="M148 156 H416 L500 210 L416 264 H148 L220 210Z" fill="#FFFFFF" stroke="#475569" stroke-width="2.5"/>
+  <g stroke-linecap="round" stroke-width="7">
+    <path d="M232 198 H292" stroke="#14B8A6"/>
+    <path d="M232 222 H318" stroke="#14B8A6"/>
+    <path d="M360 198 H430" stroke="#F97316"/>
+    <path d="M374 222 H446" stroke="#F97316"/>
+  </g>
+  <g fill="#FFFFFF" stroke-width="2.5">
+    <circle cx="166" cy="210" r="24" stroke="#14B8A6"/>
+    <circle cx="496" cy="210" r="24" stroke="#F97316"/>
+  </g>
+  <path d="M154 210 H178 M166 198 V222" stroke="#14B8A6" stroke-width="5" stroke-linecap="round"/>
+  <path d="M484 210 H508" stroke="#F97316" stroke-width="5" stroke-linecap="round"/>
+  <rect x="252" y="104" width="74" height="18" rx="9" fill="#FFFFFF" opacity=".78"/>
+  <rect x="346" y="104" width="48" height="18" rx="9" fill="#FFFFFF" opacity=".78"/>
+</svg>

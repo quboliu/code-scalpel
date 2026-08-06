@@ -1,0 +1,43 @@
+import { useCallback, useState } from 'react'
+
+import type { CardsMobileTab } from '../CardsMobileDashboardShell'
+import type { CardsGraphIssue } from '../../lib/cardsModel'
+import { appendCardsRuntimeIssues } from '../../lib/cardsRuntimeIssues'
+
+export function useCardsWorkspaceState() {
+    const [mobileTab, setMobileTab] = useState<CardsMobileTab>('graph')
+    const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+    const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
+    const [showFunctionsInSymbolView, setShowFunctionsInSymbolView] = useState(true)
+    const [runtimeIssues, setRuntimeIssues] = useState<CardsGraphIssue[]>([])
+
+    const toggleFocusedNode = useCallback((nodeId: string) => {
+        setFocusedNodeId((current) => current === nodeId ? null : nodeId)
+    }, [])
+
+    const clearFocusedNode = useCallback(() => {
+        setFocusedNodeId(null)
+    }, [])
+
+    const toggleFunctionsInSymbolView = useCallback(() => {
+        setShowFunctionsInSymbolView((current) => !current)
+    }, [])
+
+    const appendRuntimeIssues = useCallback((issues: CardsGraphIssue[]) => {
+        setRuntimeIssues((current) => appendCardsRuntimeIssues(current, issues))
+    }, [])
+
+    return {
+        mobileTab,
+        setMobileTab,
+        mobileDrawerOpen,
+        setMobileDrawerOpen,
+        focusedNodeId,
+        toggleFocusedNode,
+        clearFocusedNode,
+        showFunctionsInSymbolView,
+        toggleFunctionsInSymbolView,
+        runtimeIssues,
+        appendRuntimeIssues,
+    }
+}

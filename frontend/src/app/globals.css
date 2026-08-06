@@ -1,0 +1,1202 @@
+/* DM Serif Display & Noto Serif SC — 仅图谱模块 (data-theme="dark-luxury") 使用衬线大字标题，全站其他位置不参与。 */
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Noto+Serif+SC:wght@400;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-size: 16px;
+  }
+
+  body {
+    font-family: "Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 400;
+    letter-spacing: normal;
+  }
+
+  :root {
+    --font-nav: "Source Sans Pro", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --cs-accent: #2563eb;
+    --cs-accent-soft: #eff6ff;
+    --cs-accent-text: #1d4ed8;
+    /* ── 范式（Paradigm）视觉身份：蓝→紫渐变，贯穿 ✦/徽章/卡片/灵魂条 ── */
+    --cs-paradigm-from: #2563eb;
+    --cs-paradigm-to: #7c3aed;
+    --cs-paradigm-gradient: linear-gradient(120deg, var(--cs-paradigm-from), var(--cs-paradigm-to));
+    --cs-paradigm-soft: #f4f4ff;
+
+    /* ── Chrome 基础 token（foundation-chrome canonical 组件）──
+       --code-bg / --code-fg：页内局部暗色代码面（CodeBlock），亮/暗主题下统一保持暗面，
+       色值与既有 tiptap 代码面一致，故 .dark 不覆盖。
+       --topbar-h：顶部导航高度，对应既有 TopNavbar h-16（4rem），供 sticky 偏移/布局计算共用。 */
+    --code-bg: #1e1e2e;
+    --code-fg: #cdd6f4;
+    --topbar-h: 4rem;
+
+    --cm-fg: #1f2937;
+    --cm-comment: #6b7280;
+    --cm-keyword: #1d4ed8;
+    --cm-string: #047857;
+    --cm-number: #b45309;
+    --cm-func: #6d28d9;
+    --cm-type: #0f766e;
+    --cm-prop: #0e7490;
+    --cm-punc: #6b7280;
+
+    /* ── HuggingFace-inspired palette ── */
+    --background: 0 0% 100%;
+    --foreground: 0 0% 11%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 11%;
+
+    /* 浮层：light 主题此前漏定义 --popover，导致 bg-popover 透明（见 UI 修复记录）。镜像 card。 */
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 11%;
+
+    --primary: 0 0% 9%;
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 220 14% 30%;
+
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 8% 46%;
+
+    --accent: 220 14% 96%;
+    --accent-foreground: 0 0% 11%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 0 0% 9%;
+    --radius: 0.75rem;
+
+    /* Draw UI: ai-draw-nexus 对齐的 surface 三色阶 + soft elevation。
+       draw 模块的子组件可用 `bg-surface-lowest/low/high` `shadow-soft/strong/float`。
+       Tailwind config 里把 surface.* 映射到这三个 CSS var。 */
+    --color-surface-lowest: #ffffff;
+    --color-surface-low: #fafafa;
+    --color-surface-high: #f1f5f9;
+
+    /* Extended palette */
+    --success: 160 84% 39%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 11%;
+
+    /* ── 图谱渲染共享 token (light 主题) ──
+       KGGraphRenderer / Cards 等图谱渲染层用这些 CSS var 决定节点 / 边 / 容器的色值。
+       dark-luxury 子树下会被同名变量覆盖。两套主题各自有适合该背景的可见度。*/
+
+    /* 节点 13 + 5 种语义色：light 下用饱和度稍高 / 对比更强的版本 */
+    --color-node-file: #2563eb;
+    --color-node-function: #16a34a;
+    --color-node-class: #7c3aed;
+    --color-node-module: #b45309;
+    --color-node-concept: #be185d;
+    --color-node-config: #0891b2;
+    --color-node-document: #0284c7;
+    --color-node-service: #6d28d9;
+    --color-node-table: #059669;
+    --color-node-endpoint: #ea580c;
+    --color-node-pipeline: #db2777;
+    --color-node-schema: #ca8a04;
+    --color-node-resource: #4f46e5;
+    --color-node-article: #b45309;
+    --color-node-entity: #2563eb;
+    --color-node-topic: #ca8a04;
+    --color-node-claim: #16a34a;
+    --color-node-source: #525252;
+
+    /* 强调色 / 高亮：light 下用 HuggingFace 鹅黄系的深变种（fall 棕橙） */
+    --color-accent: #b45309;
+    --color-accent-dim: #92400e;
+    --color-accent-bright: #d97706;
+
+    /* 边 / 边 dim / 背景点 (light 下用中性灰 + 中等不透明度) */
+    --color-edge: rgba(71, 85, 105, 0.45);
+    --color-edge-dim: rgba(71, 85, 105, 0.12);
+    --color-edge-dot: rgba(71, 85, 105, 0.18);
+
+    /* 面板 / 文本辅助 */
+    --color-panel: #f3f4f6;
+    --color-surface: #ffffff;
+    --color-elevated: #ffffff;
+    --color-root: #ffffff;
+    --color-text-primary: #111827;
+    --color-text-secondary: #6b7280;
+    --color-text-muted: #94a3b8;
+
+    /* 选中态光晕 (light 下用比 accent 更浅的橙色阴影，避免太刺眼) */
+    --glow-accent: rgba(180, 83, 9, 0.18);
+    --glow-accent-strong: rgba(180, 83, 9, 0.32);
+  }
+
+  /* ── Dark Luxury 主题：仅在 [data-theme="dark-luxury"] 子树下生效 ──
+     灵感来自 Understand-Anything 原型；图谱模块默认主题。
+     主品调：深黑 #0a0a0a + 金棕 #d4a574 + 暖白 #f5f0eb */
+  [data-theme="dark-luxury"] {
+    color-scheme: dark;
+
+    /* 基础（HSL）*/
+    --background: 0 0% 4%;                /* #0a0a0a */
+    --foreground: 36 36% 94%;             /* #f5f0eb */
+    --card: 0 0% 8%;                      /* #141414 */
+    --card-foreground: 36 36% 94%;
+    --primary: 32 50% 64%;                /* #d4a574 金棕 */
+    --primary-foreground: 0 0% 4%;
+    --secondary: 0 0% 10%;                /* #1a1a1a */
+    --secondary-foreground: 36 36% 94%;
+    --muted: 0 0% 10%;
+    --muted-foreground: 30 14% 59%;       /* #a39787 */
+    --accent: 32 50% 64%;
+    --accent-foreground: 0 0% 4%;
+    --destructive: 0 70% 60%;             /* 红色保留 */
+    --destructive-foreground: 0 0% 100%;
+    --border: 32 50% 64%;                 /* hsl(...) 在 hsl(var(--border) / .12) 形式下用 */
+    --input: 0 0% 12%;
+    --ring: 32 50% 64%;
+    --success: 160 60% 50%;
+    --success-foreground: 0 0% 4%;
+    --warning: 38 80% 60%;
+
+    /* Draw UI dark mode 三色阶（深底层次） */
+    --color-surface-lowest: #0a0a0a;
+    --color-surface-low: #141414;
+    --color-surface-high: #1a1a1a;
+    --warning-foreground: 0 0% 4%;
+
+    /* Direct hex tokens 给 G6 canvas / graph utilities 用 */
+    --color-root: #0a0a0a;
+    --color-surface: #111111;
+    --color-elevated: #1a1a1a;
+    --color-panel: #141414;
+    --color-accent: #d4a574;
+    --color-accent-dim: #c9a96e;
+    --color-accent-bright: #e8c49a;
+    --color-text-primary: #f5f0eb;
+    --color-text-secondary: #a39787;
+    --color-text-muted: #6b5f53;
+    --color-border-subtle: rgba(212, 165, 116, 0.12);
+    --color-border-medium: rgba(212, 165, 116, 0.25);
+
+    /* 节点（结构图，13 种）*/
+    --color-node-file: #4a7c9b;
+    --color-node-function: #5a9e6f;
+    --color-node-class: #8b6fb0;
+    --color-node-module: #c9a06c;
+    --color-node-concept: #b07a8a;
+    --color-node-config: #5eead4;
+    --color-node-document: #7dd3fc;
+    --color-node-service: #a78bfa;
+    --color-node-table: #6ee7b7;
+    --color-node-endpoint: #fdba74;
+    --color-node-pipeline: #fda4af;
+    --color-node-schema: #fcd34d;
+    --color-node-resource: #a5b4fc;
+
+    /* 节点（知识图，5 种）*/
+    --color-node-article: #d4a574;
+    --color-node-entity: #7ba4c9;
+    --color-node-topic: #c9b06c;
+    --color-node-claim: #6fb07a;
+    --color-node-source: #8a8a8a;
+
+    /* Diff */
+    --color-diff-changed: #e05252;
+    --color-diff-affected: #d4a030;
+    --color-diff-changed-dim: rgba(224, 82, 82, 0.25);
+    --color-diff-affected-dim: rgba(212, 160, 48, 0.25);
+
+    /* 玻璃 / 光晕 / Kbd / 滚动条 */
+    --glass-bg: rgba(20, 20, 20, 0.8);
+    --glass-bg-heavy: rgba(20, 20, 20, 0.95);
+    --glass-border: rgba(212, 165, 116, 0.1);
+    --glass-border-heavy: rgba(212, 165, 116, 0.15);
+    --glow-accent: rgba(212, 165, 116, 0.15);
+    --glow-accent-strong: rgba(212, 165, 116, 0.4);
+    --glow-accent-pulse: rgba(212, 165, 116, 0.6);
+    --kbd-bg: rgba(212, 165, 116, 0.1);
+    --scrollbar-thumb: rgba(212, 165, 116, 0.2);
+    --scrollbar-thumb-hover: rgba(212, 165, 116, 0.35);
+
+    /* 边 */
+    --color-edge: rgba(212, 165, 116, 0.3);
+    --color-edge-dim: rgba(212, 165, 116, 0.08);
+    --color-edge-dot: rgba(212, 165, 116, 0.15);
+
+    /* 字体（覆盖默认 font-sans 不变，但提供 serif 标题字） */
+    --font-serif: 'DM Serif Display', Georgia, 'Times New Roman', serif;
+  }
+
+  /* ── 全站 dark mode：当 <html class="dark"> 时反转 :root 的 light vars。
+     由 useLayoutPersistence (Draw V3 TopToolbar 主题切换) 触发。
+     注意：图谱模块的 [data-theme="dark-luxury"] 是独立子树主题，
+     视觉风格更强调金棕奢华；本块是 shadcn 通用 dark。两者互不干扰。 */
+  .dark {
+    color-scheme: dark;
+
+    /* 基础（task 202605180848 polish：拉大灰度阶差距 + 提亮 border + 提亮次要文字） */
+    --background: 0 0% 4%;
+    --foreground: 0 0% 95%;
+
+    --card: 0 0% 9%;                      /* 与 background Δ5，可见 elevation */
+    --card-foreground: 0 0% 95%;
+
+    --popover: 0 0% 10%;                  /* 浮层比 card 高一阶 */
+    --popover-foreground: 0 0% 95%;
+
+    /* 主色：去金，改中性反相（深底用亮主按钮） */
+    --primary: 0 0% 98%;
+    --primary-foreground: 0 0% 9%;
+
+    --secondary: 0 0% 16%;                /* 与 muted 区分 */
+    --secondary-foreground: 0 0% 92%;
+
+    --muted: 0 0% 13%;                    /* hover bg */
+    --muted-foreground: 0 0% 72%;         /* 次要文字提亮 65% → 72% */
+
+    --accent: 0 0% 16%;
+    --accent-foreground: 0 0% 95%;
+
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 0 0% 24%;                   /* 关键：18% → 24%，加 /60 透明仍可见 */
+    --input: 0 0% 24%;
+    --ring: 0 0% 83%;
+
+    /* Draw surface 三阶（拉大差距：low-high 从 Δ11 提到 Δ15） */
+    --color-surface-lowest: #080808;
+    --color-surface-low: #171717;
+    --color-surface-high: #262626;
+
+    /* Extended */
+    --success: 160 70% 40%;
+    --warning: 38 92% 50%;
+    --cm-fg: #d1d5db;
+    --cm-comment: #8a93a3;
+    --cm-keyword: #60a5fa;
+    --cm-string: #34d399;
+    --cm-number: #fbbf24;
+    --cm-func: #c4b5fd;
+    --cm-type: #2dd4bf;
+    --cm-prop: #22d3ee;
+    --cm-punc: #9ca3af;
+  }
+
+  * {
+    @apply border-border;
+    box-sizing: border-box;
+  }
+
+  html {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Source Sans Pro', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    min-height: 100vh;
+    margin: 0;
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: normal;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    line-height: 1.3;
+    letter-spacing: normal;
+  }
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(220 9% 46% / 0.18);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(220 9% 46% / 0.35);
+}
+
+/* dark-luxury 主题下的滚动条 */
+[data-theme="dark-luxury"] ::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+}
+[data-theme="dark-luxury"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* ── Graph container ── */
+.graph-container {
+  width: 100%;
+  height: calc(100vh - 200px);
+  min-height: 500px;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+[data-theme="dark-luxury"] .graph-container {
+  background: var(--color-root);
+}
+
+/* ── Dark Luxury 通用 utility ── */
+[data-theme="dark-luxury"] .font-heading,
+[data-theme="dark-luxury"] .font-serif {
+  font-family: var(--font-serif);
+}
+
+[data-theme="dark-luxury"] .glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+[data-theme="dark-luxury"] .glass-heavy {
+  background: var(--glass-bg-heavy);
+  border: 1px solid var(--glass-border-heavy);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+[data-theme="dark-luxury"] .node-glow {
+  box-shadow: 0 0 20px var(--glow-accent);
+}
+
+[data-theme="dark-luxury"] .diff-changed-glow {
+  box-shadow: 0 0 16px rgba(224, 82, 82, 0.25);
+}
+
+[data-theme="dark-luxury"] .diff-affected-glow {
+  box-shadow: 0 0 12px rgba(212, 160, 48, 0.2);
+}
+
+[data-theme="dark-luxury"] .diff-faded {
+  opacity: 0.25;
+  filter: saturate(0.3);
+  transition: opacity 0.3s ease, filter 0.3s ease;
+}
+
+/* Keyboard 键帽样式 */
+[data-theme="dark-luxury"] .kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-accent);
+  background: var(--kbd-bg);
+  border: 1px solid var(--color-border-medium);
+  border-radius: 0.25rem;
+  box-shadow: 0 1px 0 var(--scrollbar-thumb);
+}
+
+/* 噪点纹理 overlay（可选挂在最外层 div 上）*/
+[data-theme="dark-luxury"] .noise-overlay::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.03;
+  pointer-events: none;
+  z-index: 9999;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+
+/* 动画 keyframes & utility */
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes slideUpDrawer {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+@keyframes accentPulse {
+  0%, 100% { box-shadow: 0 0 8px var(--glow-accent-strong); }
+  50%      { box-shadow: 0 0 20px var(--glow-accent-pulse); }
+}
+.animate-fade-slide-in {
+  animation: fadeSlideIn 0.3s ease-out forwards;
+}
+.animate-slide-up-drawer {
+  animation: slideUpDrawer 0.3s ease-out forwards;
+}
+.animate-accent-pulse {
+  animation: accentPulse 2s ease-in-out infinite;
+}
+
+/* ── Hero 静态代码装饰背景（code-ticker） ── */
+.code-ticker-row {
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  line-height: 18px;
+  color: rgba(40, 60, 140, 0.075);
+}
+.dark .code-ticker-row {
+  color: rgba(160, 185, 255, 0.07);
+}
+
+/* 中心渐隐遮罩：让代码只在四周边缘隐约浮现，主内容区干净 */
+.code-ticker-fade {
+  background: radial-gradient(ellipse 90% 70% at 50% 45%,
+    #ffffff 0%, rgba(255, 255, 255, 0.6) 45%, rgba(255, 255, 255, 0) 68%);
+}
+.dark .code-ticker-fade {
+  background: radial-gradient(ellipse 90% 70% at 50% 45%,
+    #0a0a0a 0%, rgba(10, 10, 10, 0.6) 45%, rgba(10, 10, 10, 0) 68%);
+}
+
+/* ── HuggingFace utilities ── */
+@layer components {
+  .form-input-alt {
+    border-color: rgb(229 231 235 / 1);
+    border-radius: 0.5rem;
+    border-width: 1px;
+    box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.05);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+  .form-input-alt::placeholder {
+    color: rgb(156 163 175 / 1);
+  }
+  .dark .form-input-alt {
+    border-color: rgb(20 28 46 / 1);
+    background-color: rgb(3 7 18 / 1);
+  }
+  /* 收敛为 semantic token（亮/暗随主题变量自动切换），补齐 focus-visible / disabled / aria-invalid */
+  .form-input {
+    @apply block w-full rounded-md border-2 border-input bg-background px-3 py-2.5 text-foreground shadow-sm transition placeholder:text-muted-foreground focus:border-ring/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-destructive/70;
+  }
+
+  .tag {
+    @apply inline-flex flex-none items-center gap-1 rounded-lg border border-transparent bg-gradient-to-b px-1.5 py-0.5 text-sm leading-tight;
+  }
+  .tag-green {
+    @apply from-emerald-50 to-emerald-50/0 text-emerald-800 hover:to-emerald-100 dark:from-emerald-950/40 dark:to-transparent dark:text-emerald-300;
+  }
+  .tag-blue {
+    @apply from-blue-50 to-blue-50/0 text-blue-800 hover:to-blue-100 dark:from-blue-950/40 dark:to-transparent dark:text-blue-300;
+  }
+  .tag-purple {
+    @apply from-violet-50 to-violet-50/0 text-violet-800 hover:to-violet-100 dark:from-violet-950/40 dark:to-transparent dark:text-violet-300;
+  }
+  .tag-gray {
+    @apply from-gray-100 to-gray-100/0 text-gray-600 hover:to-gray-200 dark:from-gray-800 dark:to-transparent dark:text-gray-300;
+  }
+  .tag-white {
+    @apply border-gray-200/80 from-white to-white text-gray-700 hover:to-gray-50 dark:border-gray-700 dark:from-gray-900 dark:to-gray-900 dark:text-gray-200 dark:hover:to-gray-800;
+  }
+  .tag-orange {
+    @apply from-orange-50 to-orange-50/0 text-orange-800 hover:to-orange-100 dark:from-orange-950/40 dark:to-transparent dark:text-orange-300;
+  }
+  .tag-active {
+    @apply border-black bg-black bg-none text-white dark:border-white dark:bg-white dark:text-black;
+  }
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gradient-to-b from-white to-gray-100 px-2.5 py-1.5 text-sm text-gray-700 transition hover:to-gray-200 dark:border-gray-800 dark:from-gray-900 dark:to-gray-950 dark:text-gray-200 dark:hover:to-gray-900;
+  }
+  /* 主 CTA：黑实底（设计语言「黑只上组件」），.btn 保持幽灵/次级 */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90 active:bg-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  /* 原生 select 统一重皮：药丸（列表工具栏）与块级（表单）两个变体，行为保持原生 */
+  .cs-select {
+    @apply h-9 cursor-pointer appearance-none rounded-full border border-input bg-background pl-3 pr-8 text-sm text-foreground transition hover:border-foreground/30 focus:border-ring/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 0.65rem center;
+    background-repeat: no-repeat;
+    background-size: 0.9em;
+  }
+  .cs-select--block {
+    @apply h-9 w-full rounded-lg;
+  }
+  .overview-card-wrapper {
+    @apply rounded-xl border border-gray-100 bg-gradient-to-b from-gray-50 to-white shadow-sm transition hover:border-gray-200 hover:shadow-md dark:border-gray-800 dark:from-gray-900 dark:to-gray-950 dark:hover:border-gray-700;
+  }
+  .cs-page-shell {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+  .cs-toolbar {
+    @apply flex flex-wrap items-center gap-2.5 rounded-xl border border-gray-100 bg-white/80 p-2 shadow-sm;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.cs-auth-bg {
+  background-image: linear-gradient(180deg, #eceefb 0%, #f3f1f3 50%, #fdf4ec 100%);
+}
+.dark .cs-auth-bg {
+  background-image: linear-gradient(180deg, #0b1020 0%, #0a0a12 52%, #15100b 100%);
+}
+
+/* ---- Document collections paper list ---- */
+/* T8-G：doc-collection-index-grid(-empty) 已迁移为 page.tsx 内的 Tailwind 任意值
+   grid-cols utilities（含 xl/2xl 两档上限），此处不再保留全局定义。 */
+.doc-collection-list-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(220 9% 46% / 0.2) transparent;
+}
+.doc-collection-list-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.doc-collection-list-scroll::-webkit-scrollbar-track {
+  margin-block: 112px 44px;
+  background: transparent;
+}
+.doc-collection-list-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: hsl(220 9% 46% / 0.2);
+}
+.doc-collection-list-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsl(220 9% 46% / 0.34);
+}
+.dark .doc-collection-list-scroll {
+  scrollbar-color: hsl(220 9% 70% / 0.22) transparent;
+}
+.dark .doc-collection-list-scroll::-webkit-scrollbar-thumb {
+  background: hsl(220 9% 70% / 0.22);
+}
+.dark .doc-collection-list-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsl(220 9% 70% / 0.38);
+}
+.pwc {
+  --serif: 'Source Sans Pro', ui-sans-serif, system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: 'Source Sans Pro', ui-sans-serif, system-ui, sans-serif;
+  --bg: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #f9fafb;
+  --ink: #111827;
+  --ink-soft: #6b7280;
+  --ink-faint: #9ca3af;
+  --hairline: #f3f4f6;
+  --hairline-strong: #e5e7eb;
+  --accent: #2563eb;
+  --accent-text: #1d4ed8;
+  --accent-soft: #eff6ff;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.dark .pwc {
+  --bg: #030712;
+  --bg-elevated: #111827;
+  --bg-subtle: #111827;
+  --ink: #f3f4f6;
+  --ink-soft: #9ca3af;
+  --ink-faint: #6b7280;
+  --hairline: #1f2937;
+  --hairline-strong: #374151;
+  --accent-text: #60a5fa;
+  --accent-soft: #1e3a8a4d;
+}
+.pwc a {
+  color: inherit;
+  text-decoration: none;
+}
+/* 去卡片化列表（Stripe/Vercel 式）：条目不再是灰底阴影卡片——白底列表行 +
+   细分隔线，hover 只给一层极轻底色；页面上唯一带阴影的实体是纸张缩略图
+   （paper-thumb-card），纸即文章的隐喻，不与容器抢戏。
+   T8-G：.paper-list（flex 纵排）已迁移为 page.tsx 内 Tailwind utilities。 */
+.pwc .paper-card {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 24px;
+  align-items: stretch;
+  margin: 0 -10px;
+  padding: 22px 10px;
+  border: none;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  transition: background-color 0.15s ease;
+}
+.pwc .paper-card:first-child {
+  padding-top: 14px;
+}
+.pwc .paper-card:last-child {
+  border-bottom: none;
+}
+.pwc .paper-card:hover,
+.pwc .paper-card:focus-within {
+  background: var(--bg-subtle);
+  border-bottom-color: transparent;
+}
+.pwc .paper-card.is-selected .paper-title {
+  color: var(--ink);
+}
+.pwc .paper-thumb-wrap {
+  display: flex;
+  align-items: flex-start;
+  transition: transform 0.15s ease;
+}
+.pwc .paper-thumb-wrap:hover {
+  transform: translateY(-2px);
+}
+.pwc .paper-thumb-card {
+  width: 140px;
+  height: 190px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  padding: 12px 11px;
+  text-align: left;
+  /* 纸张是列表里唯一的「实体」：近缘细影 + 远缘柔影，hover 抬升 */
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.06),
+    0 8px 18px -10px rgb(15 23 42 / 0.12);
+  transition: box-shadow 0.15s ease;
+}
+.pwc .paper-thumb-wrap:hover .paper-thumb-card {
+  box-shadow:
+    0 2px 4px rgb(15 23 42 / 0.08),
+    0 12px 24px -10px rgb(15 23 42 / 0.18);
+}
+.pwc .paper-thumb-card .tt-kicker {
+  margin-bottom: 6px;
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 5px;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.pwc .paper-thumb-card .tt-title {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-bottom: 6px;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.22;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.pwc .paper-thumb-card .tt-rule {
+  height: 1px;
+  margin-bottom: 6px;
+  background: var(--hairline);
+}
+.pwc .paper-thumb-card .tt-body {
+  overflow: hidden;
+  flex: 1;
+  color: var(--ink-soft);
+  font-family: var(--serif);
+  font-size: 5.6px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.pwc .paper-body {
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 28px;
+}
+.pwc .paper-body-main {
+  min-width: 0;
+  flex: 1;
+}
+.pwc .paper-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.pwc .paper-meta-line .sep {
+  color: var(--hairline-strong);
+}
+.pwc .paper-meta-line .accent {
+  color: var(--accent-text);
+}
+.pwc .paper-title {
+  margin-bottom: 6px;
+  cursor: pointer;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+.pwc .paper-title:hover {
+  color: var(--accent-text);
+}
+.pwc .paper-abstract {
+  display: -webkit-box;
+  overflow: hidden;
+  /* 不再撑最小高度：短摘要自然收窄，行节奏由分隔线保证 */
+  margin-bottom: 12px;
+  color: var(--ink-soft);
+  font-family: var(--serif);
+  font-size: 13.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.pwc .paper-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pwc .tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+.pwc .tag-chip:hover {
+  filter: brightness(0.97);
+  transform: translateY(-1px);
+}
+.pwc .tag-chip.sel {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.pwc .tag-chip .dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 9999px;
+  background: currentColor;
+}
+/* T8-G：.pwc-empty / .chip-clear / .load-more 已迁移为 page.tsx 内 Tailwind
+   token utilities（消费 .pwc 的 CSS 变量），确认无其它调用后删除全局定义。 */
+@media (max-width: 639px) {
+  .pwc .paper-card {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px;
+  }
+  .pwc .paper-body {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .pwc .paper-thumb-card {
+    width: 96px;
+    height: 132px;
+    padding: 8px 7px;
+  }
+  .pwc .paper-thumb-card .tt-title {
+    font-size: 7px;
+  }
+  .pwc .paper-title {
+    font-size: 17px;
+  }
+  .pwc .paper-abstract {
+    min-height: 0;
+    font-size: 12.5px;
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* ---- CodeMirror 6: v2 editor chrome, dissolved into the HF surface ---- */
+.cm-editor {
+  height: 100%;
+  background: transparent;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+.cm-content {
+  color: var(--cm-fg);
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-scroller {
+  font-family: inherit;
+  line-height: 1.6;
+}
+.cm-gutters {
+  background: transparent;
+  border-right: none;
+  color: rgb(156 163 175 / 1);
+}
+.cm-activeLineGutter {
+  background: transparent;
+  color: rgb(107 114 128 / 1);
+}
+.cm-activeLine {
+  background: rgb(249 250 251 / 0.7);
+}
+.dark .cm-activeLine {
+  background: rgb(17 24 39 / 0.5);
+}
+.dark .cm-gutters {
+  color: rgb(75 85 99 / 1);
+}
+.profile-source-preview .cm-editor,
+.profile-source-preview .cm-scroller,
+.profile-source-preview .cm-gutters,
+.profile-source-preview .cm-gutter {
+  background: #252a33 !important;
+}
+.profile-source-preview .cm-gutters {
+  border-right: 1px solid rgb(255 255 255 / 0.06);
+  color: rgb(126 138 154 / 1);
+}
+.profile-source-preview .cm-gutterElement {
+  background: transparent !important;
+}
+.profile-source-preview .cm-activeLineGutter {
+  background: rgb(130 170 255 / 0.12) !important;
+  color: rgb(203 213 225 / 1);
+}
+.profile-source-preview .cm-activeLine {
+  background: rgb(130 170 255 / 0.08);
+}
+.cm-selectionBackground,
+.cm-editor .cm-selectionBackground {
+  background: rgb(191 219 254 / 0.6) !important;
+}
+.dark .cm-selectionBackground,
+.dark .cm-editor .cm-selectionBackground {
+  background: rgb(30 64 175 / 0.4) !important;
+}
+.cm-scroller::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.cm-scroller::-webkit-scrollbar-thumb {
+  background: rgb(0 0 0 / 0.12);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.dark .cm-scroller::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.12);
+  background-clip: content-box;
+}
+
+@layer utilities {
+  .transition-lift {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .transition-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px -5px rgba(0, 0, 0, 0.1), 0 4px 10px -5px rgba(0, 0, 0, 0.04);
+  }
+
+  .hf-gradient-bar {
+    background: linear-gradient(to right, #FFD21E, #FF9D00);
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+  }
+
+  .hf-card {
+    @apply rounded-xl border border-border/60 bg-card;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+  }
+  .hf-card:hover {
+    box-shadow: 0 8px 25px -5px rgba(0, 0, 0, 0.1), 0 4px 10px -5px rgba(0, 0, 0, 0.04);
+    transform: translateY(-1px);
+  }
+
+  .hf-section-title {
+    @apply text-xs font-semibold uppercase tracking-wider text-muted-foreground;
+  }
+
+  /* Advisor icon animations */
+  @keyframes pulse-slow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+  @keyframes spin-slow {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes bounce-gentle {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-2px); }
+  }
+  .animate-pulse-slow {
+    animation: pulse-slow 3s ease-in-out infinite;
+  }
+  .animate-spin-slow {
+    animation: spin-slow 2s linear infinite;
+  }
+  .animate-bounce-gentle {
+    animation: bounce-gentle 1.5s ease-in-out infinite;
+  }
+}
+
+/* ── Tiptap Block Editor Styles ── */
+@layer components {
+  .tiptap-editor {
+    @apply focus:outline-none;
+  }
+
+  /* Block hover effect */
+  .tiptap-editor > * {
+    @apply relative rounded-sm transition-colors;
+  }
+  .tiptap-editor > *:hover {
+    @apply bg-accent/5;
+  }
+
+  /* Placeholder */
+  .tiptap-editor p.is-editor-empty:first-child::before {
+    @apply text-muted-foreground/40 pointer-events-none float-left h-0;
+    content: attr(data-placeholder);
+  }
+
+  /* Code block */
+  .tiptap-editor pre {
+    @apply bg-[#1e1e2e] text-[#cdd6f4] rounded-lg p-4 overflow-x-auto text-[13px] leading-6 my-3 font-mono;
+  }
+  .tiptap-editor pre code {
+    @apply bg-transparent p-0;
+  }
+
+  /* Table styles */
+  .tiptap-editor table {
+    @apply w-full border-collapse my-3 text-sm;
+  }
+  .tiptap-editor th,
+  .tiptap-editor td {
+    @apply border border-border px-3 py-2 text-left;
+  }
+  .tiptap-editor th {
+    @apply bg-muted/50 font-semibold;
+  }
+
+  /* Task list */
+  .tiptap-editor ul[data-type="taskList"] {
+    @apply list-none pl-0;
+  }
+  .tiptap-editor ul[data-type="taskList"] li {
+    @apply flex items-start gap-2;
+  }
+  .tiptap-editor ul[data-type="taskList"] li label {
+    @apply mt-1;
+  }
+
+  /* Callout */
+  .tiptap-editor div[data-callout] {
+    @apply rounded-lg border p-4 my-2;
+  }
+  .tiptap-editor div[data-callout][data-callout-type="info"] {
+    @apply bg-blue-50 border-blue-200 dark:bg-blue-950/30 dark:border-blue-800;
+  }
+  .tiptap-editor div[data-callout][data-callout-type="warning"] {
+    @apply bg-yellow-50 border-yellow-200 dark:bg-yellow-950/30 dark:border-yellow-800;
+  }
+  .tiptap-editor div[data-callout][data-callout-type="error"] {
+    @apply bg-red-50 border-red-200 dark:bg-red-950/30 dark:border-red-800;
+  }
+  .tiptap-editor div[data-callout][data-callout-type="success"] {
+    @apply bg-green-50 border-green-200 dark:bg-green-950/30 dark:border-green-800;
+  }
+
+  /* Image */
+  .tiptap-editor img {
+    @apply rounded-lg max-w-full h-auto my-3;
+  }
+
+  /* Horizontal rule */
+  .tiptap-editor hr {
+    @apply border-border my-6;
+  }
+
+  /* Blockquote */
+  .tiptap-editor blockquote {
+    @apply border-l-4 border-primary/30 pl-4 italic text-muted-foreground my-3;
+  }
+
+  /* Inline code */
+  .tiptap-editor :not(pre) > code {
+    @apply bg-muted px-1.5 py-0.5 rounded text-[12px] font-mono;
+  }
+
+  /* Link */
+  .tiptap-editor a {
+    @apply text-primary underline cursor-pointer;
+  }
+
+  /* Doc link [[]] */
+  .tiptap-editor span[data-doc-link] {
+    @apply inline-flex items-center gap-0.5 rounded px-1 py-0.5;
+    @apply text-primary bg-primary/10 cursor-pointer hover:bg-primary/20 transition-colors;
+    @apply text-[13px] font-medium;
+  }
+
+  /* Highlight */
+  .tiptap-editor mark {
+    @apply bg-yellow-200 dark:bg-yellow-800/50 rounded-sm px-0.5;
+  }
+}
+
+/* task 202606220232 FE4：文件查看器 scroll-to-line 的目标行高亮。
+   Monaco whole-line decoration（className: 'highlighted-line'）应用到行视图，
+   此前仓库里没有对应样式 → 高亮不可见（只滚动不高亮）。这里补一条非 @layer 的
+   全局规则（非 @layer 优先级高于 @layer，能盖过 Tailwind 与 renderLineHighlight）。
+   glyphMarginClassName 在未开 glyph margin 时为 no-op，不影响布局。 */
+.monaco-editor .highlighted-line {
+  background: rgba(250, 204, 21, 0.20);
+}
+.monaco-editor .highlighted-line::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(234, 179, 8, 0.9);
+}
+
+/* ── 范式（Paradigm）视觉身份工具类（task 202607160213）────────────────
+   ✦ 渐变文字、卡顶发丝线、灵魂条左缘、证据链接徽章。
+   放非 @layer：需要稳定盖过 prose/MarkdownView 的默认链接样式。 */
+.cs-paradigm-mark {
+  background: var(--cs-paradigm-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.cs-paradigm-hairline {
+  position: relative;
+  overflow: hidden;
+}
+.cs-paradigm-hairline::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--cs-paradigm-gradient);
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+.cs-paradigm-hairline:hover::before {
+  opacity: 1;
+}
+
+.cs-paradigm-strip {
+  position: relative;
+}
+.cs-paradigm-strip::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--cs-paradigm-gradient);
+}
+
+.cs-paradigm-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.cs-paradigm-dot[data-origin='system'] {
+  background: var(--cs-paradigm-gradient);
+}
+.cs-paradigm-dot[data-origin='user'] {
+  background: #10b981;
+}
+.cs-paradigm-dot[data-origin='fusion'] {
+  background: #f59e0b;
+}
+
+/* 范式正文里的站内证据链接 → 上标迷你徽章；外链不受影响。 */
+.paradigm-markdown a[href^='/'] {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: 0.18em;
+  margin: 0 0.15em;
+  padding: 0 0.45em;
+  border-radius: 999px;
+  background: var(--cs-paradigm-soft);
+  font-size: 0.72em;
+  font-weight: 600;
+  line-height: 1.7;
+  color: var(--cs-paradigm-from);
+  text-decoration: none;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.paradigm-markdown a[href^='/']::after {
+  content: '↗';
+  margin-left: 0.2em;
+  font-size: 0.9em;
+}
+.paradigm-markdown a[href^='/']:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgb(37 99 235 / 0.25);
+}
+:is(.dark) .paradigm-markdown a[href^='/'] {
+  background: rgb(37 99 235 / 0.15);
+  color: #93c5fd;
+}
+
+/* 范式正文 inline code 补丁已退役：Notion 粉在声明源头
+   （markdown-font.css / studio-v2.css）统一改中性 token，无需再叠特异性。 */

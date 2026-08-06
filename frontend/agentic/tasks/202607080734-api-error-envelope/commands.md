@@ -1,0 +1,26 @@
+# TODO-022 frontend commands
+
+- `git status --short --branch`：确认前端已有无关脏文件。
+- `sed -n '1,260p' src/lib/api/_client.ts`：读取 API client 错误解析。
+- `sed -n '1,160p' src/app/api/cs/[...path]/route.ts`：读取 BFF route。
+- `rg -n "ApiError|\\.status\\)|instanceof ApiError|error\\.body|err\\.body|error\\.status|err\\.status" src e2e -g '*.ts' -g '*.tsx'`：定位前端错误使用面。
+- `sed -n '1,240p' src/__tests__/lib/api.test.ts`：读取 API client 测试。
+- `mkdir -p agentic/tasks/202607080734-api-error-envelope`：创建前端任务目录。
+- `apply_patch`：新增前端任务 01/02/03/commands。
+- `apply_patch`：扩展 `ApiError` 字段，新增 envelope 解析，调整 auth domain。
+- `apply_patch`：新增 `src/lib/server/errorEnvelope.ts`，让 BFF 生成/透传统一错误 envelope。
+- `apply_patch`：调整 `/api/cs` route、auth session proxy、server backend forwarder。
+- `apply_patch`：新增 API client 与 auth BFF 回归测试。
+- `npx vitest run src/__tests__/lib/api.test.ts src/__tests__/app/auth-bff-routes.test.ts`：首次失败，原因是新增 helper 导入 `server-only` 但 Vitest 无该 bare module 解析。
+- `rg -n "server-only" src package.json vitest.config.ts` / `node -e "require.resolve('server-only/package.json')"` / `ls node_modules/server-only`：确认仓库已有 `backend.ts` 使用 `server-only`，但依赖未安装。
+- `apply_patch`：移除新增 helper 的 `server-only` 导入，不触碰既有 `package.json`/`vitest.config.ts` 脏改。
+- `npx vitest run src/__tests__/lib/api.test.ts src/__tests__/app/auth-bff-routes.test.ts`：2 个文件、23 个测试通过。
+- `npm run typecheck`：通过。
+- `npm run test`：118 个测试文件、599 个测试通过。
+- `npm run build`：通过，只有既有 lint warning。
+- `ss -ltnp | rg ':3002' || true` / `ss -ltnp | rg ':3000' || true`：确认临时 `3002` 空闲、正式 `3000` 正在监听且不触碰。
+- `npm run dev -- -p 3002`：启动临时前端验证服务。
+- `curl -sS -i -H 'X-Request-Id: req-bff-12345678' http://127.0.0.1:3002/api/cs/projects`：真实 BFF 401 返回统一 envelope。
+- `ss -ltnp | rg ':3002'`：定位临时 dev server PID `1366950`。
+- `kill 1366950`：只停止临时 `3002`。
+- `ss -ltnp | rg ':3002' || true`：确认临时端口已释放。

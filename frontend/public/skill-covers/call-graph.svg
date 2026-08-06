@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Call graph skill cover">
+  <rect width="640" height="360" fill="#F8FAF9"/>
+  <circle cx="526" cy="78" r="86" fill="#E0F2FE"/>
+  <circle cx="126" cy="282" r="92" fill="#FEF3C7"/>
+  <g fill="none" stroke="#94A3B8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M154 178 H250 L326 112 H450"/>
+    <path d="M250 178 L326 248 H468"/>
+    <path d="M154 178 L244 250 H326"/>
+    <path d="M326 112 L404 178 L326 248"/>
+  </g>
+  <g fill="#FFFFFF" stroke="#475569" stroke-width="2.5">
+    <rect x="78" y="132" width="112" height="82" rx="18"/>
+    <rect x="238" y="142" width="88" height="72" rx="16"/>
+    <rect x="326" y="74" width="112" height="68" rx="16"/>
+    <rect x="326" y="218" width="112" height="68" rx="16"/>
+    <rect x="452" y="78" width="112" height="64" rx="16"/>
+    <rect x="472" y="218" width="92" height="64" rx="16"/>
+  </g>
+  <g stroke-linecap="round" stroke-width="6">
+    <path d="M104 162 H160 M104 184 H144" stroke="#0EA5E9"/>
+    <path d="M260 170 H304 M260 190 H294" stroke="#14B8A6"/>
+    <path d="M352 102 H410 M352 122 H392" stroke="#8B5CF6"/>
+    <path d="M352 246 H410 M352 266 H390" stroke="#F59E0B"/>
+    <path d="M478 106 H538 M496 126 H528" stroke="#0EA5E9"/>
+    <path d="M498 246 H540 M498 266 H526" stroke="#14B8A6"/>
+  </g>
+  <g fill="#FFFFFF" stroke="#475569" stroke-width="2">
+    <circle cx="250" cy="178" r="10"/>
+    <circle cx="326" cy="112" r="10"/>
+    <circle cx="326" cy="248" r="10"/>
+    <circle cx="404" cy="178" r="10"/>
+  </g>
+</svg>

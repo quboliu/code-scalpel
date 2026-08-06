@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Data flow skill cover">
+  <rect width="640" height="360" fill="#FBFBF8"/>
+  <circle cx="112" cy="96" r="78" fill="#FEF3C7"/>
+  <circle cx="526" cy="264" r="86" fill="#ECFDF5"/>
+  <path d="M72 176 C150 82 230 268 320 176 S492 82 568 176" fill="none" stroke="#0EA5E9" stroke-width="10" stroke-linecap="round"/>
+  <path d="M72 218 C158 148 236 250 320 218 S482 148 568 218" fill="none" stroke="#14B8A6" stroke-width="6" stroke-linecap="round"/>
+  <path d="M72 134 C160 198 236 86 320 134 S480 198 568 134" fill="none" stroke="#A78BFA" stroke-width="6" stroke-linecap="round"/>
+  <g fill="#FFFFFF" stroke="#475569" stroke-width="3">
+    <circle cx="72" cy="176" r="16"/>
+    <circle cx="320" cy="176" r="20"/>
+    <circle cx="568" cy="176" r="16"/>
+    <circle cx="192" cy="132" r="10"/>
+    <circle cx="448" cy="218" r="10"/>
+  </g>
+  <path d="M310 152 L340 176 L310 200" fill="none" stroke="#475569" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="122" y="76" width="94" height="30" rx="15" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="2"/>
+  <path d="M142 91 H166 M180 91 H196" stroke="#F59E0B" stroke-width="5" stroke-linecap="round"/>
+  <rect x="424" y="252" width="110" height="30" rx="15" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="2"/>
+  <path d="M446 267 H486 M500 267 H514" stroke="#14B8A6" stroke-width="5" stroke-linecap="round"/>
+</svg>

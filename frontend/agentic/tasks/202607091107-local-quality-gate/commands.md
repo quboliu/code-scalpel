@@ -1,0 +1,70 @@
+# Commands
+
+- `git status --short`
+- `find agentic/tasks/202607091107-local-quality-gate -maxdepth 2 -type f -print`
+- `sed -n '1,240p' agentic/tasks/202607091107-local-quality-gate/03-design.md`
+- `sed -n '1,220p' package.json`
+- `ls -la scripts scripts/hooks 2>/dev/null || true`
+- `sed -n '1,240p' CLAUDE.md`
+- `find agentic/tasks -maxdepth 2 -type f | sort | tail -80`
+- `find .github -maxdepth 3 -type f -print 2>/dev/null | sort`
+- `git ls-files scripts package.json CLAUDE.md .github/workflows/ci.yml src/lib/api-types.gen.ts openapi/openapi.yaml | sort`
+- `git diff -- src/lib/api-types.gen.ts openapi/openapi.yaml package.json CLAUDE.md`
+- `sed -n '1,220p' .github/workflows/ci.yml`
+- `sed -n '1,180p' agentic/tasks/202607090125-mermaid-single-renderer/01-requirements.md`
+- `sed -n '1,200p' agentic/tasks/202607090125-mermaid-single-renderer/02-current-state.md`
+- `sed -n '1,220p' agentic/tasks/202607090125-mermaid-single-renderer/04-verification.md`
+- `sed -n '1,180p' agentic/tasks/202607090125-mermaid-single-renderer/05-delivery.md`
+- `sed -n '1,160p' agentic/tasks/202607090125-mermaid-single-renderer/commands.md`
+- `mkdir -p scripts/hooks`
+- `apply_patch`：新增 01/02、`scripts/gate.sh`、`scripts/hooks/pre-push`，更新 `package.json`、`CLAUDE.md`。
+- `chmod +x scripts/gate.sh scripts/hooks/pre-push`
+- `sed -n '1,220p' scripts/gate.sh`
+- `sed -n '1,160p' scripts/hooks/pre-push`
+- `ls -l scripts/gate.sh scripts/hooks/pre-push`
+- `npm run gate`：首次失败，`next: not found`。
+- `npm ci --prefer-offline --no-audit --fund=false`：成功安装依赖。
+- `npm run gate`：通过，lint/typecheck/OpenAPI drift/test/build 全绿。
+- `rg --files src/lib src/components | sed -n '1,80p'`
+- `git diff -- package-lock.json src/lib/api-types.gen.ts openapi/openapi.yaml`
+- `sed -n '1,120p' src/lib/cn.ts`
+- `sed -n '1,80p' openapi/openapi.yaml`
+- `sed -n '1,80p' src/lib/runtime-config.ts`
+- `cat .eslintrc.json`
+- `rg -n "no-console|no-undef|no-unused|@typescript-eslint|eslint-disable" . src -g '!node_modules' -g '!src/lib/api-types.gen.ts' | sed -n '1,160p'`
+- `apply_patch`：注入 TS 类型错到 `src/lib/cn.ts`。
+- `npm run gate > /tmp/gate-ts.log 2>&1`：exit code 2，typecheck 报 TS2322。
+- `apply_patch`：撤销 TS 类型错。
+- `rg -n "LoginRequest|RegisterRequest|schemas:" openapi/openapi.yaml`
+- `sed -n '9625,9665p' openapi/openapi.yaml`
+- `apply_patch`：注入 OpenAPI schema 漂移。
+- `npm run gate > /tmp/gate-openapi.log 2>&1`：初次暴露 `git checkout --` 在 sandbox 中无法写 `.git/worktrees/.../index.lock`。
+- `apply_patch`：把生成文件还原逻辑改为 `git diff | git apply -R`，撤销 OpenAPI 探针。
+- `npm run gen:api`：恢复初次失败留下的生成文件漂移。
+- `git diff -- openapi/openapi.yaml src/lib/api-types.gen.ts`
+- `apply_patch`：重新注入 OpenAPI schema 漂移。
+- `npm run gate > /tmp/gate-openapi.log 2>&1`：exit code 1，漂移门报错并还原 `api-types.gen.ts`。
+- `git diff -- src/lib/api-types.gen.ts`
+- `git diff -- openapi/openapi.yaml`
+- `apply_patch`：撤销 OpenAPI schema 漂移。
+- `apply_patch`：注入 lint 解析错误到 `src/lib/cn.ts`。
+- `npm run gate > /tmp/gate-lint.log 2>&1`：exit code 1，lint 报 Parsing error。
+- `apply_patch`：撤销 lint 解析错误。
+- `git diff -- src/lib/cn.ts openapi/openapi.yaml src/lib/api-types.gen.ts`
+- `git diff --check`
+- `time npm run gate`：通过，`real 1m6.319s`。
+- `npm run hooks:install && git config --get core.hooksPath`：失败，当前 sandbox 的真实 `.git/config` 只读。
+- `apply_patch`：注入 lint 红态探针。
+- `scripts/hooks/pre-push > /tmp/pre-push-red.log 2>&1`：exit code 1，hook 拒绝。
+- `apply_patch`：撤销 hook 红态探针。
+- `sed -n '1,24p' src/lib/api-types.gen.ts`
+- `apply_patch`：注入 `src/lib/api-types.gen.ts` 预置 dirty 探针。
+- `npm run gate > /tmp/gate-dirty-api-types.log 2>&1`：exit code 1，漂移门拒绝覆盖 dirty 生成文件。
+- `apply_patch`：撤销 dirty 生成文件探针。
+- `git diff -- src/lib/api-types.gen.ts src/lib/cn.ts openapi/openapi.yaml`
+- `git diff -- package.json CLAUDE.md scripts/gate.sh scripts/hooks/pre-push`
+- `apply_patch`：补 04/05/commands。
+- `apply_patch`：增强 `gen:api` 失败时的生成文件还原路径。
+- `bash -n scripts/gate.sh scripts/hooks/pre-push`：通过。
+- `time npm run gate`：最终脚本版本通过，`real 1m12.043s`。
+- `apply_patch`：更新 04/05 最终耗时记录。

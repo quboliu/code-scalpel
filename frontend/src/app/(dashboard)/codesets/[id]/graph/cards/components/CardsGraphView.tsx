@@ -1,0 +1,993 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ReactFlowProvider, useReactFlow, type Viewport } from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+
+import styles from '../cards.module.css'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
+import { CardsCodeViewer } from './CardsCodeViewer'
+import { CardsCommandPalette } from './CardsCommandPalette'
+import { CardsDashboardShell } from './CardsDashboardShell'
+import { CardsDomainGraphCanvas } from './CardsDomainGraphCanvas'
+import { CardsGraphCanvas } from './CardsGraphCanvas'
+import { CardsHeader } from './CardsHeader'
+import { CardsHelpOverlay } from './CardsHelpOverlay'
+import { CardsKnowledgeGraphCanvas } from './CardsKnowledgeGraphCanvas'
+import { CardsMobileControls } from './CardsMobileControls'
+import { CardsOnboardingOverlay } from './CardsOnboardingOverlay'
+import { CardsPathFinderModal } from './CardsPathFinderModal'
+import { CardsSearchBar } from './CardsSearchBar'
+import { CardsSidebar, type CardsSidebarTab } from './CardsSidebar'
+import { CardsWarningBanner } from './CardsWarningBanner'
+import { useCardsCodeViewer } from './hooks/useCardsCodeViewer'
+import { useCardsDashboardChrome } from './hooks/useCardsDashboardChrome'
+import { useCardsDiffOverlay } from './hooks/useCardsDiffOverlay'
+import { useCardsFilters } from './hooks/useCardsFilters'
+import { useCardsIsMobile } from './hooks/useCardsIsMobile'
+import { useCardsKeyboardShortcuts } from './hooks/useCardsKeyboardShortcuts'
+import { useCardsLayerContainerExpansion } from './hooks/useCardsLayerContainerExpansion'
+import { useCardsNavigation } from './hooks/useCardsNavigation'
+import { useReducedMotion } from '@/lib/use-reduced-motion'
+import { useCardsOnboarding } from './hooks/useCardsOnboarding'
+import { useCardsPathFinder, useCardsPathFinderController } from './hooks/useCardsPathFinder'
+import { useCardsPersonaMode } from './hooks/useCardsPersonaMode'
+import { useCardsReadingTrail } from './hooks/useCardsReadingTrail'
+import { useCardsRevealCoordinator } from './hooks/useCardsRevealCoordinator'
+import { useCardsSearch } from './hooks/useCardsSearch'
+import { useCardsTour } from './hooks/useCardsTour'
+import { useCardsWorkspaceState } from './hooks/useCardsWorkspaceState'
+import {
+    type CardsGraphIssue,
+    type CardsGraphModel,
+} from '../lib/cardsModel'
+import type { CardsLocale, CardsLocaleCode } from '../lib/locales'
+import { buildCardsHelpShortcuts } from '../lib/cardsShortcutRegistry'
+import { buildCardsCommandActions } from '../lib/cardsCommandRegistry'
+import { buildCardsKnowledgeGraph, type CardsKnowledgeGraph } from '../lib/cardsKnowledgeGraph'
+import type { CardsDomainGraph } from '../lib/cardsDomainGraph'
+import { buildCardsKnowledgeSourceBadge } from '../lib/cardsKnowledgeSourceBadge'
+import {
+    buildCardsDomainTourSteps,
+    buildCardsKnowledgeTourSteps,
+    buildCardsTourSteps,
+    type CardsTourNodeRef,
+} from '../lib/cardsTour'
+import { shouldAutoExpandFilesOnZoom } from '../lib/cardsZoomExpand'
+import type { CardsGraphViewMode } from '../lib/cardsViewTypes'
+import type { CardsUaDomainSourceStatus } from '../lib/cardsUaDomainApi'
+import type { CardsUaKnowledgeSourceStatus } from '../lib/cardsUaKnowledgeApi'
+import { copyTextToClipboard } from '../lib/cardsClipboard'
+import { buildCardsChatContextPrompt } from '../lib/cardsChatContext'
+import { expandedFileIdsForCardsDetailLevel } from '../lib/cardsDetailLevel'
+import { buildCardsLayerContainerSlice } from '../lib/cardsLayerContainers'
+import type { CardsViewportBounds } from '../lib/cardsContainerViewport'
+import { buildCardsSearchProjection } from '../lib/cardsSearchProjection'
+import { buildCardsStructuralBaseProjection, decorateCardsStructuralProjection } from '../lib/cardsStructuralProjection'
+
+interface Props {
+    projectId: string
+    model: CardsGraphModel
+    locale: CardsLocale
+    localeCode: CardsLocaleCode
+    onLocaleChange: (localeCode: CardsLocaleCode) => void
+    nativeKnowledgeGraph?: CardsKnowledgeGraph | null
+    nativeDomainGraph?: CardsDomainGraph | null
+    domainSourceStatus?: CardsUaDomainSourceStatus
+    domainSourceIssues?: CardsGraphIssue[]
+    knowledgeSourceStatus?: CardsUaKnowledgeSourceStatus
+    knowledgeSourceIssues?: CardsGraphIssue[]
+}
+
+export default function CardsGraphView(props: Props) {
+    return (
+        <ErrorBoundary testId="ua-cards-graph-error-boundary" resetKeys={[props.projectId, props.localeCode]}>
+            <ReactFlowProvider>
+                <CardsGraphViewInner {...props} />
+            </ReactFlowProvider>
+        </ErrorBoundary>
+    )
+}
+
+function CardsGraphViewInner({
+    projectId,
+    model,
+    locale,
+    localeCode,
+    onLocaleChange,
+    nativeKnowledgeGraph,
+    nativeDomainGraph,
+    domainSourceStatus = 'missing',
+    domainSourceIssues = [],
+    knowledgeSourceStatus = 'missing',
+    knowledgeSourceIssues = [],
+}: Props) {
+    const { fitView } = useReactFlow()
+    // #9：prefers-reduced-motion 为运行期完整行为——开启（含运行时切换）后
+    // 本视图自己的程序化镜头移动时长一律归零；关闭时保持既有 450ms。
+    const reducedMotion = useReducedMotion()
+    const cameraDuration = reducedMotion ? 0 : 450
+    const {
+        theme,
+        themeConfig,
+        activePreset,
+        activeAccent,
+        presets,
+        setTheme,
+        setPreset,
+        setAccent,
+        setHeadingFont,
+        helpOpen,
+        openHelp,
+        closeHelp,
+        commandPaletteOpen,
+        openCommandPalette,
+        closeCommandPalette,
+        exportMenuOpen,
+        setExportMenuOpen,
+    } = useCardsDashboardChrome()
+    const [graphViewMode, setGraphViewMode] = useState<CardsGraphViewMode>('structural')
+    const {
+        selectedNodeId,
+        activeLayerId,
+        activePackageId,
+        activeLayer,
+        activePackage,
+        navigationContext,
+        navigationHistory,
+        canGoHistoryBack,
+        sliceKey,
+        expandedFileIds,
+        selectedSelection,
+        clearSelection,
+        showProjectOverview,
+        showLayerOverview,
+        focusProjectNode,
+        syncGraphViewMode,
+        goBack,
+        goHistoryBack,
+        goHistoryIndex,
+        revealSelection,
+        revealNode,
+        expandFilesForPackage,
+        onNodeClick,
+    } = useCardsNavigation(model, graphViewMode, setGraphViewMode)
+    const {
+        query,
+        setQuery,
+        searchMode,
+        setSearchMode,
+        searchOpen,
+        setSearchOpen,
+        closeSearch,
+    } = useCardsSearch()
+    const pathFinderSession = useCardsPathFinder(graphViewMode)
+    const {
+        pathFinderOpen,
+        pathFinderNodeIds,
+        pathFinderEdgeIds,
+        openPathFinder,
+        closePathFinder,
+        resetPathFinder,
+    } = pathFinderSession
+    const {
+        filters,
+        detailLevel,
+        filterPanelOpen,
+        setFilterPanelOpen,
+        availableEdgeCategories,
+        hasActiveFilters,
+        resetFilters,
+        updateFilters,
+        toggleNodeKindFilter,
+        applyDetailLevel,
+        closeFilterPanel,
+    } = useCardsFilters(model, resetPathFinder)
+    const {
+        codeViewerSelection,
+        codeViewerExpanded,
+        openCodeViewer,
+        closeCodeViewer,
+        expandCodeViewer,
+        collapseCodeViewer,
+    } = useCardsCodeViewer()
+    const {
+        diffMode,
+        overlay: diffOverlay,
+        changedFiles,
+        changedNodeIds,
+        affectedNodeIds,
+        applyChangedFilesText,
+        clearChangedFiles,
+        toggleDiffMode,
+    } = useCardsDiffOverlay(model)
+    const {
+        personaMode,
+        setOverviewMode,
+        setLearnMode,
+        setDeepDiveMode,
+    } = useCardsPersonaMode()
+    const changeGraphViewMode = useCallback((nextMode: CardsGraphViewMode) => {
+        syncGraphViewMode(nextMode)
+        setGraphViewMode(nextMode)
+    }, [syncGraphViewMode])
+    const projectedKnowledgeGraph = useMemo(() => buildCardsKnowledgeGraph(model), [model])
+    const knowledgeGraph = nativeKnowledgeGraph && nativeKnowledgeGraph.stats.nodes > 0
+        ? nativeKnowledgeGraph
+        : projectedKnowledgeGraph
+    const domainGraph = domainSourceStatus === 'loaded' && nativeDomainGraph && nativeDomainGraph.stats.nodes > 0
+        ? nativeDomainGraph
+        : null
+    const knowledgeSourceBadge = useMemo(
+        () => buildCardsKnowledgeSourceBadge(knowledgeSourceStatus, knowledgeGraph, locale),
+        [knowledgeGraph, knowledgeSourceStatus, locale],
+    )
+    const structuralTourSteps = useMemo(() => buildCardsTourSteps(model, locale), [locale, model])
+    const knowledgeTourSteps = useMemo(() => buildCardsKnowledgeTourSteps(knowledgeGraph, locale), [knowledgeGraph, locale])
+    const domainTourSteps = useMemo(() => (
+        domainGraph ? buildCardsDomainTourSteps(domainGraph, locale) : []
+    ), [domainGraph, locale])
+    const activeTourSteps = graphViewMode === 'knowledge'
+        ? knowledgeTourSteps
+        : graphViewMode === 'domain'
+            ? domainTourSteps
+            : structuralTourSteps
+    const focusTourNode = useCallback((target: CardsTourNodeRef | null) => {
+        if (!target) {
+            focusProjectNode(null)
+            return
+        }
+        if (target.source !== graphViewMode) return
+        focusProjectNode(target.nodeId)
+    }, [focusProjectNode, graphViewMode])
+    const { trailItems, clearTrail } = useCardsReadingTrail({
+        selection: selectedSelection,
+        activeLayer,
+        activePackage,
+        locale,
+    })
+    const {
+        showOnboarding,
+        stepIndex: onboardingStepIndex,
+        openOnboarding,
+        closeOnboarding,
+        dismissOnboarding,
+        setOnboardingStep,
+    } = useCardsOnboarding(locale.onboarding.length)
+    const {
+        tourActive,
+        tourIndex,
+        tourHighlightedNodeIds,
+        goTourStep,
+        nextTourStep,
+        previousTourStep,
+        endTour,
+    } = useCardsTour(graphViewMode, activeTourSteps, focusTourNode)
+    const isMobile = useCardsIsMobile()
+    const {
+        mobileTab,
+        setMobileTab,
+        mobileDrawerOpen,
+        setMobileDrawerOpen,
+        focusedNodeId,
+        toggleFocusedNode,
+        clearFocusedNode,
+        showFunctionsInSymbolView,
+        toggleFunctionsInSymbolView,
+        runtimeIssues,
+        appendRuntimeIssues,
+    } = useCardsWorkspaceState()
+    const {
+        activeExpandedLayerContainerIds,
+        pendingContainerFocusId,
+        clearPendingContainerFocus,
+        toggleLayerContainer,
+        expandLayerContainerForSelection,
+        expandLayerContainersInViewport,
+    } = useCardsLayerContainerExpansion({ activeLayerId, activePackageId, model })
+    const previousUserZoomRef = useRef<number | null>(null)
+    const zoomExpandTimeoutRef = useRef<number | null>(null)
+
+    const openMobilePathFinder = useCallback(() => {
+        setMobileDrawerOpen(false)
+        openPathFinder()
+    }, [openPathFinder, setMobileDrawerOpen])
+
+    const openMobileHelp = useCallback(() => {
+        setMobileDrawerOpen(false)
+        openHelp()
+    }, [openHelp, setMobileDrawerOpen])
+
+    useEffect(() => {
+        if (isMobile && selectedNodeId) setMobileTab('info')
+    }, [isMobile, selectedNodeId, setMobileTab])
+
+    useEffect(() => {
+        previousUserZoomRef.current = null
+        if (zoomExpandTimeoutRef.current !== null) {
+            window.clearTimeout(zoomExpandTimeoutRef.current)
+            zoomExpandTimeoutRef.current = null
+        }
+    }, [activeLayerId, activePackage?.id])
+
+    useEffect(() => {
+        return () => {
+            if (zoomExpandTimeoutRef.current !== null) {
+                window.clearTimeout(zoomExpandTimeoutRef.current)
+            }
+        }
+    }, [])
+
+    const showOverviewMode = useCallback(() => {
+        setOverviewMode()
+        endTour()
+        showProjectOverview()
+    }, [endTour, setOverviewMode, showProjectOverview])
+
+    const showLearnMode = useCallback(() => {
+        setLearnMode()
+        clearSelection()
+    }, [clearSelection, setLearnMode])
+
+    const showDeepDiveMode = useCallback(() => {
+        setDeepDiveMode()
+        fitView({ duration: cameraDuration, padding: 0.18 })
+    }, [cameraDuration, fitView, setDeepDiveMode])
+
+    const goLearnTourStep = useCallback((index: number) => {
+        setLearnMode()
+        goTourStep(index)
+    }, [goTourStep, setLearnMode])
+
+    const endLearnTour = useCallback(() => {
+        setLearnMode()
+        endTour()
+        clearSelection()
+    }, [clearSelection, endTour, setLearnMode])
+
+    const openSearchInput = useCallback(() => {
+        setSearchOpen(true)
+        window.requestAnimationFrame(() => {
+            document.querySelector<HTMLInputElement>('[data-testid="ua-cards-search-input"]')?.focus()
+        })
+    }, [setSearchOpen])
+
+    const copySearchChatContext = useCallback(async () => {
+        await copyTextToClipboard(buildCardsChatContextPrompt(model, query, locale, searchMode))
+    }, [locale, model, query, searchMode])
+
+    const toggleFilterPanel = useCallback(() => {
+        setFilterPanelOpen((open) => !open)
+    }, [setFilterPanelOpen])
+
+    const toggleExportMenu = useCallback(() => {
+        setExportMenuOpen((open) => !open)
+    }, [setExportMenuOpen])
+
+    const closeExportMenu = useCallback(() => {
+        setExportMenuOpen(false)
+    }, [setExportMenuOpen])
+
+    const togglePathFinder = useCallback(() => {
+        if (pathFinderOpen) closePathFinder()
+        else openPathFinder()
+    }, [closePathFinder, openPathFinder, pathFinderOpen])
+
+    useCardsKeyboardShortcuts({
+        filterPanelOpen,
+        closeFilterPanel,
+        pathFinderOpen,
+        closePathFinder,
+        openPathFinder: togglePathFinder,
+        exportMenuOpen,
+        closeExportMenu,
+        codeViewerExpanded,
+        collapseCodeViewer,
+        hasCodeViewerSelection: !!codeViewerSelection,
+        hasSelectedNode: !!selectedNodeId,
+        closeCodeViewer,
+        clearSelection,
+        closeSearch,
+        commandPaletteOpen,
+        openCommandPalette,
+        closeCommandPalette,
+        helpOpen,
+        closeHelp,
+        openSearch: openSearchInput,
+        openHelp,
+        canGoBack: Boolean(activePackageId || activeLayerId),
+        goBack,
+        tourActive,
+        onTourPrevious: previousTourStep,
+        onTourNext: nextTourStep,
+        toggleDiffMode,
+        toggleFilterPanel,
+        toggleExportMenu,
+    })
+
+    const graphSlice = useMemo(() => {
+        if (activePackageId) return model.detailByPackage.get(activePackageId) ?? { nodes: [], edges: [] }
+        if (activeLayerId) return model.packageOverviewByLayer.get(activeLayerId) ?? { nodes: [], edges: [] }
+        return { nodes: model.overviewNodes, edges: model.overviewEdges }
+    }, [activeLayerId, activePackageId, model.detailByPackage, model.overviewEdges, model.overviewNodes, model.packageOverviewByLayer])
+    const visibleGraphSlice = useMemo(() => {
+        return buildCardsLayerContainerSlice(graphSlice.nodes, graphSlice.edges, {
+            enabled: !!activeLayerId && !activePackageId,
+            activeLayerId,
+            expandedContainerIds: activeExpandedLayerContainerIds,
+            onToggleContainer: toggleLayerContainer,
+        })
+    }, [activeExpandedLayerContainerIds, activeLayerId, activePackageId, graphSlice.edges, graphSlice.nodes, toggleLayerContainer])
+    const searchProjection = useMemo(() => buildCardsSearchProjection({
+        viewMode: graphViewMode,
+        model,
+        locale,
+        query,
+        searchMode,
+        activeLayerId,
+        activePackageId,
+        graphSliceNodes: graphSlice.nodes,
+        visibleNodes: visibleGraphSlice.nodes,
+        knowledgeGraph,
+        domainGraph,
+    }), [activeLayerId, activePackageId, domainGraph, graphSlice.nodes, graphViewMode, knowledgeGraph, locale, model, query, searchMode, visibleGraphSlice.nodes])
+    const q = searchProjection.normalizedQuery
+    const searchHits = searchProjection.structuralHitIds
+    const containerSearchHitCounts = searchProjection.containerHitCounts
+    const knowledgeSearchHits = searchProjection.knowledgeHitIds
+    const searchResults = searchProjection.results
+    const detailExpandedFileIds = useMemo(() => {
+        return expandedFileIdsForCardsDetailLevel(detailLevel, activePackage, expandedFileIds)
+    }, [activePackage, detailLevel, expandedFileIds])
+    const viewLabel = activePackage
+        ? locale.common.packageDetail
+        : activeLayer
+            ? locale.common.layerPackages
+            : locale.common.projectOverviewView
+    const helpShortcuts = useMemo(() => buildCardsHelpShortcuts(locale), [locale])
+    const allIssues = useMemo(
+        () => [...model.issues, ...knowledgeSourceIssues, ...domainSourceIssues, ...runtimeIssues],
+        [domainSourceIssues, knowledgeSourceIssues, model.issues, runtimeIssues],
+    )
+    const knowledgeSelection = useMemo(() => {
+        if (graphViewMode !== 'knowledge' || !selectedNodeId) return null
+        return knowledgeGraph.nodeById.get(selectedNodeId) ?? null
+    }, [graphViewMode, knowledgeGraph.nodeById, selectedNodeId])
+    const structuralSelection = graphViewMode === 'structural' ? selectedSelection : null
+    const domainSelection = useMemo(() => {
+        if (graphViewMode !== 'domain' || !domainGraph || !selectedNodeId) return null
+        return domainGraph.nodeById.get(selectedNodeId)
+            ?? domainGraph.nodes.find((node) => node.data.sourceNodeId === selectedNodeId)
+            ?? null
+    }, [domainGraph, graphViewMode, selectedNodeId])
+    const {
+        revealProjectNode,
+        revealKnowledgeNode,
+        revealDomainNode,
+        revealNodeWithDetail,
+        revealTourReference,
+        revealSearchResult,
+    } = useCardsRevealCoordinator({
+        model,
+        graphViewMode,
+        knowledgeGraph,
+        domainGraph,
+        applyDetailLevel,
+        expandLayerContainerForSelection,
+        revealSelection,
+        revealNode,
+        focusProjectNode,
+        closeSearch,
+    })
+
+    const structuralBaseProjection = useMemo(() => buildCardsStructuralBaseProjection({
+        model,
+        locale,
+        visibleNodes: visibleGraphSlice.nodes,
+        visibleEdges: visibleGraphSlice.edges,
+        filters,
+        activePackageId,
+        detailExpandedFileIds,
+        showFunctionsInSymbolView,
+        containerSearchHitCounts,
+        focusedNodeId,
+    }), [
+        activePackageId,
+        containerSearchHitCounts,
+        detailExpandedFileIds,
+        filters,
+        focusedNodeId,
+        locale,
+        model,
+        showFunctionsInSymbolView,
+        visibleGraphSlice.edges,
+        visibleGraphSlice.nodes,
+    ])
+    const structuralProjection = useMemo(() => decorateCardsStructuralProjection({
+        base: structuralBaseProjection,
+        selectedNodeId,
+        normalizedQuery: q,
+        searchHitIds: searchHits,
+        pathNodeIds: pathFinderNodeIds,
+        pathEdgeIds: pathFinderEdgeIds,
+        tourHighlightedNodeIds: new Set(tourHighlightedNodeIds),
+        diffMode,
+        changedNodeIds,
+        affectedNodeIds,
+    }), [
+        affectedNodeIds,
+        changedNodeIds,
+        diffMode,
+        pathFinderEdgeIds,
+        pathFinderNodeIds,
+        q,
+        searchHits,
+        selectedNodeId,
+        structuralBaseProjection,
+        tourHighlightedNodeIds,
+    ])
+    const visibleNodeIds = structuralBaseProjection.visibleNodeIds
+    useEffect(() => {
+        if (!selectedNodeId) return
+        if (graphViewMode === 'knowledge') {
+            if (knowledgeGraph.nodeById.has(selectedNodeId)) return
+            clearSelection()
+            return
+        }
+        if (graphViewMode === 'domain') {
+            if (!domainGraph) {
+                if (visibleNodeIds.has(selectedNodeId)) return
+                clearSelection()
+                return
+            }
+            if (domainGraph.nodeById.has(selectedNodeId)) return
+            if (domainGraph.nodes.some((node) => node.data.sourceNodeId === selectedNodeId)) return
+            clearSelection()
+            return
+        }
+        if (!visibleNodeIds.has(selectedNodeId)) clearSelection()
+    }, [clearSelection, domainGraph, graphViewMode, knowledgeGraph.nodeById, selectedNodeId, visibleNodeIds])
+    useEffect(() => {
+        if (focusedNodeId && selectedNodeId && focusedNodeId !== selectedNodeId) clearFocusedNode()
+    }, [clearFocusedNode, focusedNodeId, selectedNodeId])
+    useEffect(() => {
+        if (focusedNodeId && !structuralBaseProjection.focusedNodeVisible) clearFocusedNode()
+    }, [clearFocusedNode, focusedNodeId, structuralBaseProjection.focusedNodeVisible])
+    const viewNodes = structuralBaseProjection.viewNodes
+    const viewEdges = structuralBaseProjection.viewEdges
+    const pathFinderCandidates = structuralBaseProjection.pathFinderCandidates
+    const {
+        pathFinderSource,
+        pathFinderSelectedNodeId,
+        handlePathFinderReveal,
+        setPathFinderResult,
+    } = useCardsPathFinderController({
+        session: pathFinderSession,
+        activeSource: graphViewMode,
+        locale,
+        structuralNodes: pathFinderCandidates,
+        structuralEdges: viewEdges,
+        knowledgeGraph,
+        domainGraph,
+        selectedNodeId,
+        focusedNodeId,
+        sliceKey,
+        changeGraphViewMode,
+        revealStructuralNode: revealNodeWithDetail,
+        revealProjectNode,
+    })
+    const nodes = structuralProjection.nodes
+    const edges = structuralProjection.edges
+
+    const onPaneClick = useCallback(() => clearSelection(), [clearSelection])
+
+    const handleViewportMoveStart = useCallback((event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+        if (event === null || !activePackage) return
+        if (zoomExpandTimeoutRef.current !== null) {
+            window.clearTimeout(zoomExpandTimeoutRef.current)
+            zoomExpandTimeoutRef.current = null
+        }
+        previousUserZoomRef.current = viewport.zoom
+    }, [activePackage])
+
+    const handleViewportMove = useCallback((event: MouseEvent | TouchEvent | null, viewport: Viewport, bounds?: CardsViewportBounds) => {
+        expandLayerContainersInViewport(viewport, bounds, visibleGraphSlice.nodes)
+        if (event === null || !activePackage) return
+        if (zoomExpandTimeoutRef.current !== null) window.clearTimeout(zoomExpandTimeoutRef.current)
+        const previousZoom = previousUserZoomRef.current
+        previousUserZoomRef.current = viewport.zoom
+        zoomExpandTimeoutRef.current = window.setTimeout(() => {
+            const shouldExpand = shouldAutoExpandFilesOnZoom({
+                hasActivePackage: true,
+                previousZoom,
+                nextZoom: viewport.zoom,
+                totalFiles: activePackage.files.length,
+                expandedFiles: expandedFileIds.size,
+            })
+            if (!shouldExpand) return
+            const missingFileIds = activePackage.files
+                .map((file) => file.id)
+                .filter((fileId) => !expandedFileIds.has(fileId))
+            expandFilesForPackage(activePackage.id, missingFileIds)
+        }, 180)
+    }, [activePackage, expandFilesForPackage, expandedFileIds, expandLayerContainersInViewport, visibleGraphSlice.nodes])
+
+    const fitCurrentView = useCallback(() => {
+        fitView({ duration: cameraDuration, padding: 0.18 })
+    }, [cameraDuration, fitView])
+
+    const commandActions = useMemo(() => buildCardsCommandActions({
+        locale,
+        localeCode,
+        theme,
+        activeView: graphViewMode,
+        setGraphViewMode,
+        openSearch: openSearchInput,
+        openFilter: () => setFilterPanelOpen(true),
+        openPathFinder,
+        openExportMenu: () => setExportMenuOpen(true),
+        startCurrentTour: () => goLearnTourStep(0),
+        fitCurrentView,
+        showOverview: showOverviewMode,
+        openHelp,
+        onLocaleChange,
+        setTheme,
+    }), [
+        fitCurrentView,
+        graphViewMode,
+        goLearnTourStep,
+        locale,
+        localeCode,
+        onLocaleChange,
+        openPathFinder,
+        openHelp,
+        openSearchInput,
+        setExportMenuOpen,
+        setFilterPanelOpen,
+        setTheme,
+        showOverviewMode,
+        theme,
+    ])
+
+    const handleMobileSidebarTabChange = useCallback((tab: CardsSidebarTab) => {
+        if (tab === 'info' || tab === 'files') setMobileTab(tab)
+    }, [setMobileTab])
+
+    const renderSidebar = (tab?: Extract<CardsSidebarTab, 'info' | 'files'>) => (
+        <CardsSidebar
+            model={model}
+            locale={locale}
+            selection={structuralSelection}
+            knowledgeSelection={knowledgeSelection}
+            knowledgeGraph={knowledgeGraph}
+            domainSelection={domainSelection}
+            domainGraph={domainGraph}
+            tourSteps={activeTourSteps}
+            activeLayerId={activeLayerId}
+            navigationContext={navigationContext}
+            navigationHistory={navigationHistory}
+            diffOverlay={diffOverlay}
+            personaMode={personaMode}
+            tourActive={tourActive}
+            tourIndex={tourIndex}
+            trailItems={trailItems}
+            onStartTour={() => goLearnTourStep(0)}
+            onTourStep={goLearnTourStep}
+            onTourPrevious={previousTourStep}
+            onTourNext={nextTourStep}
+            onTourEnd={endLearnTour}
+            onHistoryBack={goHistoryBack}
+            onHistoryPick={goHistoryIndex}
+            onReveal={revealNodeWithDetail}
+            onTourReveal={revealTourReference}
+            onKnowledgeReveal={revealKnowledgeNode}
+            onDomainReveal={revealDomainNode}
+            onOpenCode={openCodeViewer}
+            onOpenPathFinder={openPathFinder}
+            onOpenFilters={() => setFilterPanelOpen(true)}
+            focusedNodeId={focusedNodeId}
+            onToggleFocus={toggleFocusedNode}
+            onClearTrail={clearTrail}
+            activeTab={tab}
+            onActiveTabChange={tab ? handleMobileSidebarTabChange : undefined}
+            showTabs={tab ? false : undefined}
+        />
+    )
+
+    const headerNode = (
+        <CardsHeader
+            model={model}
+            locale={locale}
+            localeCode={localeCode}
+            themeConfig={themeConfig}
+            activePreset={activePreset}
+            activeAccent={activeAccent}
+            themePresets={presets}
+            activeLayer={activeLayer}
+            activePackage={activePackage}
+            graphViewMode={graphViewMode}
+            knowledgeGraph={knowledgeGraph}
+            domainGraph={domainGraph}
+            personaMode={personaMode}
+            tourActive={tourActive}
+            filters={filters}
+            availableEdgeCategories={availableEdgeCategories}
+            filterPanelOpen={filterPanelOpen}
+            exportMenuOpen={exportMenuOpen}
+            hasActiveFilters={hasActiveFilters}
+            detailLevel={detailLevel}
+            diffMode={diffMode}
+            diffOverlay={diffOverlay}
+            changedCount={changedNodeIds.size}
+            affectedCount={affectedNodeIds.size}
+            changedFiles={changedFiles}
+            onOverview={showOverviewMode}
+            onLearn={showLearnMode}
+            onDeepDive={showDeepDiveMode}
+            onGraphViewModeChange={changeGraphViewMode}
+            onBack={goBack}
+            onHistoryBack={goHistoryBack}
+            canGoHistoryBack={canGoHistoryBack}
+            onFitView={fitCurrentView}
+            onDetailLevelChange={applyDetailLevel}
+            showFunctionsInSymbolView={showFunctionsInSymbolView}
+            onToggleFunctionsInSymbolView={toggleFunctionsInSymbolView}
+            onToggleDiffMode={toggleDiffMode}
+            onApplyChangedFiles={applyChangedFilesText}
+            onClearChangedFiles={clearChangedFiles}
+            onToggleNodeKind={toggleNodeKindFilter}
+            onFilterPanelOpenChange={setFilterPanelOpen}
+            onFilterUpdate={updateFilters}
+            onFilterReset={resetFilters}
+            onOpenPathFinder={openPathFinder}
+            onExportMenuOpenChange={setExportMenuOpen}
+            onLocaleChange={onLocaleChange}
+            onPresetChange={setPreset}
+            onAccentChange={setAccent}
+            onHeadingFontChange={setHeadingFont}
+            onOpenCommandPalette={openCommandPalette}
+            onOpenHelp={openHelp}
+        />
+    )
+
+    const searchNode = (
+        <CardsSearchBar
+            locale={locale}
+            query={query}
+            setQuery={setQuery}
+            open={searchOpen}
+            setOpen={setSearchOpen}
+            mode={searchMode}
+            setMode={setSearchMode}
+            results={searchResults}
+            onReveal={revealSearchResult}
+            onCopyContext={copySearchChatContext}
+        />
+    )
+
+    const canvasNode = graphViewMode === 'domain' ? (
+        <CardsDomainGraphCanvas
+            model={model}
+            locale={locale}
+            filters={filters}
+            selectedNodeId={selectedNodeId}
+            nativeDomainGraph={domainGraph}
+            onReveal={revealNodeWithDetail}
+            onLayoutIssues={appendRuntimeIssues}
+        />
+    ) : graphViewMode === 'knowledge' ? (
+        <section className={styles.flowWrap}>
+            <CardsKnowledgeGraphCanvas
+                nodes={knowledgeGraph.nodes}
+                edges={knowledgeGraph.edges}
+                selection={selectedNodeId}
+                searchHitIds={knowledgeSearchHits}
+                pathNodeIds={pathFinderNodeIds}
+                pathEdgeIds={pathFinderEdgeIds}
+                onSelect={(nodeId) => {
+                    if (nodeId) focusProjectNode(nodeId)
+                    else clearSelection()
+                }}
+                ariaLabel={locale.common.knowledge}
+            />
+            <div
+                className={[
+                    styles.knowledgeSourceBadge,
+                    styles[`knowledgeSourceBadge_${knowledgeSourceBadge.tone}`],
+                ].join(' ')}
+                data-testid="ua-cards-knowledge-source-badge"
+                data-source-tone={knowledgeSourceBadge.tone}
+            >
+                <span>{knowledgeSourceBadge.eyebrow}</span>
+                <strong>{knowledgeSourceBadge.title}</strong>
+                <em>{knowledgeSourceBadge.detail}</em>
+            </div>
+        </section>
+    ) : (
+        <CardsGraphCanvas
+            nodes={nodes}
+            edges={edges}
+            locale={locale}
+            layers={model.layers}
+            activeLayer={activeLayer}
+            activePackage={activePackage}
+            sliceKey={focusedNodeId ? `${sliceKey}:focus:${focusedNodeId}` : sliceKey}
+            selectedNodeId={selectedNodeId}
+            focusedNodeId={focusedNodeId}
+            containerFocusNodeId={tourHighlightedNodeIds.length > 0 ? null : pendingContainerFocusId}
+            tourHighlightedNodeIds={tourHighlightedNodeIds}
+            viewLabel={viewLabel}
+            selectedEdgeCount={structuralProjection.selectedEdgeCount}
+            displayEdgeCount={viewEdges.length}
+            tourActive={tourActive}
+            tourLayerTitle={model.layers[tourIndex]?.title}
+            onNodeClick={onNodeClick}
+            onPaneClick={onPaneClick}
+            onViewportMoveStart={handleViewportMoveStart}
+            onViewportMove={handleViewportMove}
+            onProjectOverview={showOverviewMode}
+            onLayerOverview={showLayerOverview}
+            onTourPrevious={previousTourStep}
+            onTourNext={nextTourStep}
+            onTourEnd={endLearnTour}
+            onClearFocus={clearFocusedNode}
+            onContainerFocusDone={clearPendingContainerFocus}
+        />
+    )
+
+    const mobileTitle = activePackage?.title ?? activeLayer?.title ?? locale.common.appName
+    const showCodeViewerDock = Boolean(codeViewerSelection && !codeViewerExpanded && !isMobile)
+    const showCodeViewerModal = Boolean(codeViewerSelection && (codeViewerExpanded || isMobile))
+    const closeCodeViewerModal = isMobile ? closeCodeViewer : collapseCodeViewer
+
+    return (
+        <CardsDashboardShell
+            theme={theme}
+            themeConfig={themeConfig}
+            activePreset={activePreset}
+            activeAccent={activeAccent}
+            header={headerNode}
+            search={searchNode}
+            warning={<CardsWarningBanner issues={allIssues} locale={locale} />}
+            canvas={canvasNode}
+            sidebar={renderSidebar()}
+            mobile={{
+                title: mobileTitle,
+                labels: {
+                    menu: locale.mobile.menu,
+                    search: locale.mobile.search,
+                    close: locale.mobile.close,
+                    graph: locale.mobile.graph,
+                    info: locale.mobile.info,
+                    files: locale.mobile.files,
+                },
+                activeTab: mobileTab,
+                onTabChange: setMobileTab,
+                drawerOpen: mobileDrawerOpen,
+                onDrawerOpenChange: setMobileDrawerOpen,
+                searchOpen,
+                onSearchOpenChange: setSearchOpen,
+                info: renderSidebar('info'),
+                files: renderSidebar('files'),
+                drawer: (
+                    <CardsMobileControls
+                        model={model}
+                        locale={locale}
+                        localeCode={localeCode}
+                        themeConfig={themeConfig}
+                        activePreset={activePreset}
+                        activeAccent={activeAccent}
+                        themePresets={presets}
+                        activeLayer={activeLayer}
+                        graphViewMode={graphViewMode}
+                        knowledgeGraph={knowledgeGraph}
+                        domainGraph={domainGraph}
+                        personaMode={personaMode}
+                        tourActive={tourActive}
+                        filters={filters}
+                        availableEdgeCategories={availableEdgeCategories}
+                        filterPanelOpen={filterPanelOpen}
+                        exportMenuOpen={exportMenuOpen}
+                        hasActiveFilters={hasActiveFilters}
+                        detailLevel={detailLevel}
+                        diffMode={diffMode}
+                        diffOverlay={diffOverlay}
+                        changedCount={changedNodeIds.size}
+                        affectedCount={affectedNodeIds.size}
+                        changedFiles={changedFiles}
+                        onOverview={showOverviewMode}
+                        onLearn={showLearnMode}
+                        onDeepDive={showDeepDiveMode}
+                        onGraphViewModeChange={setGraphViewMode}
+                        onDetailLevelChange={applyDetailLevel}
+                        onToggleDiffMode={toggleDiffMode}
+                        onApplyChangedFiles={applyChangedFilesText}
+                        onClearChangedFiles={clearChangedFiles}
+                        onToggleNodeKind={toggleNodeKindFilter}
+                        onFilterPanelOpenChange={setFilterPanelOpen}
+                        onFilterUpdate={updateFilters}
+                        onFilterReset={resetFilters}
+                        onOpenPathFinder={openMobilePathFinder}
+                        onExportMenuOpenChange={setExportMenuOpen}
+                        onLocaleChange={onLocaleChange}
+                        onPresetChange={setPreset}
+                        onAccentChange={setAccent}
+                        onHeadingFontChange={setHeadingFont}
+                        onOpenHelp={openMobileHelp}
+                    />
+                ),
+            }}
+            dock={codeViewerSelection && showCodeViewerDock ? (
+                <div className={styles.codeViewerDock}>
+                    <CardsCodeViewer
+                        projectId={projectId}
+                        selection={codeViewerSelection}
+                        locale={locale}
+                        onClose={closeCodeViewer}
+                        onExpand={expandCodeViewer}
+                    />
+                </div>
+            ) : null}
+            modal={codeViewerSelection && showCodeViewerModal ? (
+                <div className={styles.codeViewerBackdrop} onMouseDown={closeCodeViewerModal}>
+                    <div className={styles.codeViewerModal} onMouseDown={(event) => event.stopPropagation()}>
+                        <CardsCodeViewer
+                            projectId={projectId}
+                            selection={codeViewerSelection}
+                            locale={locale}
+                            presentation="modal"
+                            onClose={closeCodeViewerModal}
+                        />
+                    </div>
+                </div>
+            ) : null}
+            overlay={(
+                <>
+                    {pathFinderOpen && (
+                        <CardsPathFinderModal
+                            source={pathFinderSource}
+                            locale={locale}
+                            selectedNodeId={pathFinderSelectedNodeId}
+                            onClose={closePathFinder}
+                            onReveal={handlePathFinderReveal}
+                            onResult={setPathFinderResult}
+                        />
+                    )}
+                    {showOnboarding && (
+                        <CardsOnboardingOverlay
+                            locale={locale}
+                            stepIndex={onboardingStepIndex}
+                            onStepChange={setOnboardingStep}
+                            onDismiss={(remember) => {
+                                if (remember) {
+                                    dismissOnboarding()
+                                    return
+                                }
+                                closeOnboarding()
+                            }}
+                        />
+                    )}
+                    {helpOpen && (
+                        <CardsHelpOverlay
+                            locale={locale}
+                            shortcuts={helpShortcuts}
+                            onClose={closeHelp}
+                            onStartOnboarding={() => {
+                                closeHelp()
+                                openOnboarding()
+                            }}
+                        />
+                    )}
+                </>
+            )}
+            commandPalette={(
+                <CardsCommandPalette
+                    locale={locale}
+                    open={commandPaletteOpen}
+                    actions={commandActions}
+                    onClose={closeCommandPalette}
+                />
+            )}
+        />
+    )
+}

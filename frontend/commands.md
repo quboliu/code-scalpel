@@ -1,0 +1,584 @@
+
+## 2026-07-07 前端重构续作
+- tool: multi_tool_use.parallel -> exec_command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md`（成功，读取 improve-codebase-architecture 技能说明）
+- tool: multi_tool_use.parallel -> exec_command: `sed -n '1,240p' /home/quboliu/.agents/skills/setup-matt-pocock-skills/SKILL.md`（成功，读取 setup-matt-pocock-skills 技能说明）
+- command: 初始化并补记本轮 commands.md 记录（成功）
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel status --short --branch`
+- command: `rg --files /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel | rg '(^|/)(AGENTS|CLAUDE|CONTEXT|CONTEXT-MAP)\.md$|docs/(adr|agents)/|评审|review|重构|refactor|architecture|架构'`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel -path '*/node_modules' -prune -o -path '*/.git' -prune -o -type f \( -iname '*review*' -o -iname '*评审*' -o -iname '*refactor*' -o -iname '*重构*' -o -iname '*architecture*' -o -iname '*架构*' \) -printf '%T@ %p\n' | sort -nr | head -40`
+- command: `sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/CLAUDE.md`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic -path '*/node_modules' -prune -o -path '*/.git' -prune -o -type f -printf '%T@ %p\n' | sort -nr | head -80`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel -maxdepth 4 -path '*/node_modules' -prune -o -path '*/.git' -prune -o -type f \( -iname '*review*' -o -iname '*评审*' -o -iname '*feedback*' -o -iname '*audit*' \) -printf '%T@ %p\n' | sort -nr | head -80`
+- command: `sed -n '1,260p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/components/studio/CONTEXT.md`
+- command: `sed -n '1,240p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/01-requirements.md && sed -n '1,260p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/02-current-state.md && sed -n '1,260p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/03-design.md && sed -n '1,240p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/05-delivery.md`
+- command: `rg -n '评审|review|Review|优化|重构|refactor|architecture|架构|TODO|follow|继续' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606211258-hf-list-pages-refactor /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606211333-hf-refactor-five-pages /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606211352-tasks-hf-refactor /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606172304-ua-cards-architecture-refactor | head -200`
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel diff --stat`
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel diff -- package.json src/lib/preferences.ts 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/CardsGraphPage.tsx'`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/app/\(dashboard\)/codesets/\[id\]/graph/cards -maxdepth 3 -type f | sort`
+- command: `sed -n '1,180p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606172304-ua-cards-architecture-refactor/06-ua-parity-matrix.md`
+- command: `sed -n '1,180p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606172304-ua-cards-architecture-refactor/05-delivery.md`
+- command: `sed -n '1,120p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202607051645-runtime-config-injection/04-verification.md`
+- command: `npm run typecheck`
+- command: `sed -n '1,260p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/lib/i18n.tsx`
+- command: `sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/app/layout.tsx && sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/lib/preferences.ts && sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/i18n/request.ts`
+- command: `node - <<'NODE'\nconst fs=require('fs');\nfor (const f of fs.readdirSync('messages').filter(f=>f.endsWith('.json')).sort()) { const m=JSON.parse(fs.readFileSync('messages/'+f,'utf8')); console.log(f, 'topKeys=', Object.keys(m).length, 'cardsKeys=', m.cards ? Object.keys(m.cards).length : 0, 'cards.common=', !!m.cards?.common); }\nNODE`
+- command: `rg -n 'getCardsLocale|buildCardsLocale|resolveCardsLocaleCode|persistCardsLocaleCode|CARDS_LOCALE_STORAGE_KEY|useCardsI18n|CardsLocaleCode|CardsLocale' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/messages /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/*.config.*`
+- command: `find /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/__tests__ -type f | sort | rg 'cards|i18n|locale|preferences'`
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel diff -- 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsHelpOverlay.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsOnboardingOverlay.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts' vitest.config.ts CLAUDE.md openapi/openapi.yaml`
+- command: `sed -n '1,180p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/messages/en.json`
+- command: `sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/tsconfig.json`
+- command: `sed -n '1,140p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/src/__tests__/codesets/ua-cards-parity-smoke.test.tsx`
+- command: `mkdir -p agentic/tasks/202607071320-cards-i18n-unification`
+- tool: `apply_patch: 新增 202607071320-cards-i18n-unification 的 01/02/03 文档`（成功）
+- command: `sed -n '1,180p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts'`
+- tool: `apply_patch: 重构 Cards locale adapter，新增测试 helper 与 locale adapter 测试`（成功）
+- command: `perl -0pi -e "s#from '@/app/\(dashboard\)/codesets/\[id\]/graph/cards/lib/locales'#from './helpers/cardsLocale'#g" src/__tests__/codesets/*.ts src/__tests__/codesets/*.tsx`
+- command: `rg -n 'getCardsLocale|resolveCardsLocaleCode|persistCardsLocaleCode|CARDS_LOCALE_STORAGE_KEY|buildCardsLocale' src/app src/__tests__`
+- command: `sed -n '20,78p' 'src/app/(dashboard)/codesets/[id]/graph/cards/CardsGraphPage.tsx' && sed -n '1,140p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts'`
+- tool: `apply_patch: 修正 CardsGraphPage messages 类型和 locale adapter 测试 import`（成功）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（失败：cardsVisibleGraph fallback locale 被完整 CardsLocale 类型约束）
+- command: `sed -n '50,110p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts' && sed -n '470,510p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts'`
+- tool: `apply_patch: 收窄 cardsVisibleGraph SearchLocale 并补 portal fallback`（成功）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-locale-adapter.test.ts`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-locale-adapter.test.ts`（失败：英文单数 file pluralization 回退）
+- command: `node - <<'NODE'\nconst fs=require('fs');\nfor (const f of fs.readdirSync('messages').filter(f=>f.endsWith('.json')).sort()) { const c=JSON.parse(fs.readFileSync('messages/'+f,'utf8')).cards; console.log(f, { filesCount:c.diffSource.filesCount, fatal:c.warningBanner.fatalCount, dropped:c.warningBanner.droppedCount, auto:c.warningBanner.autoCorrectedCount, layerCount:c.layerLegend.layerCount, more:c.layerLegend.more }); }\nNODE`
+- command: `git show HEAD:'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts' | rg -n 'filesCount|fatalCount|droppedCount|autoCorrectedCount|layerCount|more:' -C 1`
+- command: `for f in locales.ja.ts locales.ko.ts locales.ru.ts locales.zh-TW.ts; do echo ""; git show HEAD:"src/app/(dashboard)/codesets/[id]/graph/cards/lib/" | rg -n 'filesCount|fatalCount|droppedCount|autoCorrectedCount|layerCount|more:' -C 1; done`
+- command: `git show HEAD:'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ru.ts' | sed -n '588,646p'`
+- command: `rg -n '"filesCount"|"fatalCount"|"droppedCount"|"autoCorrectedCount"|"layerCount"|"more"' messages/en.json messages/ru.json`
+- command: `sed -n '2580,2660p' messages/en.json && sed -n '2580,2660p' messages/ru.json`
+- tool: `apply_patch: 恢复英文/俄文计数复数规则并补回归测试`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-locale-adapter.test.ts`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-locale-adapter.test.ts`（成功：3 tests）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`（失败：1 个测试文件缺 I18nProvider，59/60 files 通过）
+- command: `sed -n '1,140p' src/__tests__/codesets/ua-cards-code-source-fallback.test.tsx`
+- tool: `apply_patch: 为 ua-cards-code-source-fallback 测试补 i18n hooks mock`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-code-source-fallback.test.tsx`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-code-source-fallback.test.tsx`（成功：4 tests）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`（成功：60 files / 284 tests）
+- command: `npm run lint`
+- result: `npm run lint`（成功；仅既有 warning）
+- command: `npm run test`
+- result: `npm run test`（成功：109 files / 541 tests）
+- command: `NEXT_TELEMETRY_DISABLED=1 npm run build`
+- result: `NEXT_TELEMETRY_DISABLED=1 npm run build`（成功；仅既有 lint warning）
+- command: `git status --short --branch`
+- command: `rg -n 'require\(|CARDS_LOCALE_STORAGE_KEY|resolveCardsLocaleCode|persistCardsLocaleCode|locales\.(ja|ko|ru|zh-TW)|useCardsI18n' src/app src/__tests__ messages`
+- command: `git diff --stat`
+- tool: `apply_patch: 新增 04-verification.md 与 05-delivery.md`（成功）
+- command: `git diff -- 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts' messages/en.json messages/ru.json src/__tests__/codesets/ua-cards-locale-adapter.test.ts src/__tests__/codesets/helpers/cardsLocale.ts src/__tests__/codesets/ua-cards-code-source-fallback.test.tsx 'src/app/(dashboard)/codesets/[id]/graph/cards/CardsGraphPage.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts'`
+- command: `git diff --check`
+- result: `git diff --check`（成功）
+- command: `git add messages/en.json messages/ja.json messages/ko.json messages/ru.json messages/zh-TW.json src/lib/preferences.ts 'src/app/(dashboard)/codesets/[id]/graph/cards/CardsGraphPage.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsHelpOverlay.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsOnboardingOverlay.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ja.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ko.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ru.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.zh-TW.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/useCardsI18n.ts' src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx src/__tests__/codesets/helpers/cardsLocale.ts agentic/tasks/202607071320-cards-i18n-unification commands.md`
+- command: `git diff --cached --stat`
+- command: `git diff --cached --name-only`
+- command: `git status --short`
+- command: `git add commands.md`
+- command: `git commit -m "refactor(cards): unify cards i18n" -m "将 Cards 独立 locale 模块收进全局 next-intl messages，移除生产路径里的测试 helper 与旧 localStorage 语言偏好。" -m "恢复英文与俄文计数复数行为，新增 Cards locale adapter 测试，并迁移 Cards 测试 fixture。" -m "验证：npm run lint；npm run typecheck；npm run test；NEXT_TELEMETRY_DISABLED=1 npm run build。" -m "Co-Authored-By: Codex <codex@openai.com>"`
+- command: `git push`
+
+## 2026-07-07 前端重构续作（二）
+- command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md`（读取 improve-codebase-architecture 技能说明）
+- command: 初始化本轮 commands.md 记录
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel status --short --branch`
+- command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md`
+- command: `sed -n '1,180p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/agentic/tasks/202606172304-ua-cards-architecture-refactor/06-ua-parity-matrix.md`
+- command: `sed -n '1,220p' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx'`
+- command: `wc -l 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsSidebar.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsRelationshipPanel.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsSelectionInfoPanel.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsCommandRegistry.tsx'`
+- command: `rg -n 'useState|useMemo|useCallback|useEffect|useCards|command|shortcut|Relationship|Path|Export|Diff|Search|Filter|CodeViewer' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx'`
+- command: `sed -n '430,535p' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx'`
+- command: `sed -n '1,220p' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsSearch.ts' && sed -n '1,140p' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsSearchBar.tsx'`
+- command: `find src/__tests__/codesets -maxdepth 1 -type f | sort | rg 'search|container|domain|knowledge'`
+- command: `sed -n '1,220p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes.ts'`
+- command: `sed -n '1,220p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainSearch.ts' && sed -n '1,140p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeSearch.ts'`
+- command: `sed -n '1,180p' 'src/__tests__/codesets/ua-cards-search-mode.test.ts' && sed -n '1,180p' 'src/__tests__/codesets/ua-cards-domain-search.test.ts'`
+- command: `mkdir -p agentic/tasks/202607071430-cards-search-projection`
+- tool: `apply_patch: 新增 202607071430-cards-search-projection 的 01/02/03 文档`（成功）
+- command: `sed -n '1,130p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsKnowledgeGraph.ts' && sed -n '1,80p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDomainGraph.ts'`
+- command: `npm run typecheck`
+- tool: `apply_patch: 新增 lib/cardsSearchProjection.ts`（成功，前一条 shell 重定向遗漏，补记）
+- tool: `apply_patch: CardsGraphView 接入 buildCardsSearchProjection 并删除直接搜索 adapter import`（成功，前一条 shell 重定向遗漏，补记）
+- result: `npm run typecheck`（失败：cardsSearchProjection 字段名 hitIds/structuralHitIds 漏改）
+- tool: `apply_patch: 修正 cardsSearchProjection structuralHitIds 字段名`（成功）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（成功）
+- tool: `apply_patch: 在 ua-cards-search-mode.test.ts 增加 buildCardsSearchProjection 直接测试`（成功）
+- command: `npm run typecheck`
+- result: `npm run typecheck`（成功）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-search-mode.test.ts src/__tests__/codesets/ua-cards-domain-search.test.ts src/__tests__/codesets/ua-cards-knowledge-search.test.ts src/__tests__/codesets/ua-cards-parity-smoke.test.tsx`
+- result: `npx vitest run ua-cards-search/domain/knowledge/parity`（成功：4 files / 13 tests）
+- command: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`
+- result: `npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx`（成功：60 files / 285 tests）
+- tool: `apply_patch: 新增 04-verification.md 与 05-delivery.md`（成功）
+- command: `npm run test`
+- result: `npm run test`（成功：109 files / 542 tests）
+- command: `npm run lint`
+- result: `npm run lint`（成功；仅既有 warning）
+- command: `NEXT_TELEMETRY_DISABLED=1 npm run build`
+- result: `NEXT_TELEMETRY_DISABLED=1 npm run build`（成功；仅既有 lint warning）
+- tool: `apply_patch: 更新 04/05 文档最终验证结论`（成功）
+- command: `git diff --check`
+- command: `git status --short`
+- command: `git diff --stat -- 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsSearchProjection.ts' src/__tests__/codesets/ua-cards-search-mode.test.ts agentic/tasks/202607071430-cards-search-projection commands.md`
+- result: `git diff --check`（成功）
+- command: `git add commands.md agentic/tasks/202607071430-cards-search-projection 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsSearchProjection.ts' 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx' src/__tests__/codesets/ua-cards-search-mode.test.ts`
+- command: `git diff --cached --name-only`
+- command: `git status --short`
+- command: `git diff --cached --stat`
+- command: `git add commands.md`
+- command: `git commit -m "refactor(cards): extract search projection" -m "把 Cards 结构图、知识图和领域图的搜索派生集中到 cardsSearchProjection module，CardsGraphView 只消费统一投影结果。" -m "新增 projection interface 回归测试，保持现有搜索排序、高亮和模式切换行为不变。" -m "验证：npm run typecheck；Cards 搜索聚焦测试；Cards 子集测试；npm run test；npm run lint；NEXT_TELEMETRY_DISABLED=1 npm run build。" -m "Co-Authored-By: Codex <codex@openai.com>"`
+- command: `git push`
+
+## 2026-07-07 前端重构续作（三）
+- command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md`（读取 improve-codebase-architecture 技能说明）
+- command: 初始化本轮 commands.md 记录
+- command: `sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md`
+- command: `sed -n '1,240p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/CONTEXT.md`
+- command: `sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/docs/adr/0024-unified-graph-road-network.md && sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/docs/adr/0027-graph-view-variants-same-route.md && sed -n '1,220p' /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel/docs/adr/0028-codeset-visual-replaces-graph-route.md`
+- command: `git -C /home/quboliu/WorkSpace/Aranya/ResumeProj/00-代码手术刀/code-scalpel status --short --branch`
+- tool: update_plan（成功：设置四步计划）
+- command: git status --short --branch（复核当前工作区状态）
+- command: rg --files src/app/(dashboard)/codesets/[id]/graph/cards src/__tests__/codesets | rg "cards|ua-cards"（定位 Cards 前端与测试文件）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsRelationshipPanel.tsx（读取关系面板现状）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsSelectionInfoPanel.tsx（读取选择信息面板现状）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 Cards 模型结构）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExplainContext.ts（读取解释上下文）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsChatContext.ts（读取 chat 上下文）
+- command: sed -n "1,260p" src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx（读取选择面板测试）
+- command: sed -n "1,260p" src/__tests__/codesets/ua-cards-domain-info-panel.test.tsx（读取领域信息面板测试）
+- command: sed -n "260,620p" src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsSelectionInfoPanel.tsx（读取选择面板剩余实现）
+- command: sed -n "300,760p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取模型关系构建实现）
+- command: rg -n "relationship|oneHop|pathExplanation|entityPath|cohesion|coupling|panel:" src/app/(dashboard)/codesets/[id]/graph/cards src/messages src/__tests__/codesets（查找关系面板样式与文案）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/locales.ts（读取 Cards 文案类型与现有关系文案）
+- command: sed -n "5540,5720p" src/app/(dashboard)/codesets/[id]/graph/cards/cards.module.css（读取关系面板样式）
+- command: sed -n "1,180p" src/__tests__/codesets/ua-cards-explain-context.test.ts（读取解释上下文关系测试）
+- command: sed -n "1,170p" src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（读取 Cards parity 测试关系断言）
+- command: jq .cards.panel messages/en.json（读取英文 Cards panel 文案）
+- command: jq .cards.panel messages/zh.json（读取中文 Cards panel 文案）
+- command: ls agentic/tasks（查看任务文档目录，避免 task-id 冲突）
+- tool: update_plan（成功：Relationship 调研完成，进入实现）
+- tool: apply_patch（创建 Relationship Info Panel 任务文档）
+- command: rg -n "export function selectionLabel|function selectionLabel|packageCohesion" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（查找可复用 label 与内聚 helper）
+- command: sed -n "1,130p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 selectionLabel 与复杂度 helper）
+- command: rg -n "export function packageCohesion" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（确认 packageCohesion 导出）
+- command: sed -n "760,830p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 selectionLabel 实现）
+- command: sed -n "1518,1545p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 packageCohesion 实现）
+- command: rg -n "function aggregate|id:.*rel|sourceEntity|dependency" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（查看边 id 与聚合边数据）
+- command: sed -n "930,1035p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取关系聚合边构建）
+- command: sed -n "1108,1370p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 dependency/portal/detail 边构建）
+- command: ls messages（查看所有全局文案文件）
+- command: sed -n "1,160p" src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsPanelPrimitives.tsx（读取 MetricGrid 接口）
+- tool: apply_patch（新增 cardsRelationshipInfo builder、改面板消费 builder、补 locale 文案）
+- tool: apply_patch（新增 cardsRelationshipInfo 单测）
+- command: npm run typecheck（Relationship 切片类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-relationship-info.test.ts src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx（Relationship 重点测试）
+- tool: apply_patch（收敛 Relationship metrics 并更新受新关系行影响的测试查询）
+- tool: apply_patch（移除 cardsRelationshipInfo 未使用导入）
+- command: npm run typecheck（Relationship 修正后类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-relationship-info.test.ts src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx（Relationship 修正后重点测试）
+- command: git diff -- src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsRelationshipInfo.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsRelationshipPanel.tsx src/__tests__/codesets/ua-cards-relationship-info.test.ts src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx messages/en.json messages/zh.json messages/ja.json messages/ko.json messages/ru.json messages/zh-TW.json（查看 Relationship 切片 diff）
+- command: git status --short（查看 Relationship 切片工作区状态）
+- tool: apply_patch（修正 messages panel 新增键缩进）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Relationship 切片 Cards 子集回归）
+- command: npm run typecheck（Relationship 切片最终类型检查）
+- command: npm run test（Relationship 切片全量单元测试）
+- command: npm run lint（Relationship 切片 lint）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Relationship 切片生产构建）
+- tool: write_stdin（成功：等待 build session 9358 完成，build 退出码 0）
+- tool: apply_patch（新增 Relationship 切片验证与交付文档）
+- command: git status --short（Relationship 切片提交前状态）
+- command: git diff --stat（Relationship 切片提交前 diff 统计）
+- command: git add commands.md messages/en.json messages/ja.json messages/ko.json messages/ru.json messages/zh-TW.json messages/zh.json src/__tests__/codesets/ua-cards-selection-info-panel.test.tsx src/__tests__/codesets/ua-cards-relationship-info.test.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/panels/CardsRelationshipPanel.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsRelationshipInfo.ts agentic/tasks/202607071620-cards-relationship-info-panel（stage Relationship 切片文件）
+- command: git status --short（Relationship stage 后状态）
+- command: git diff --cached --stat（Relationship staged diff 统计）
+- command: git commit -m "refactor(cards): extract relationship info"（提交 Relationship 切片）
+- command: git push（推送 Relationship 切片）
+- tool: update_plan（成功：Relationship 切片完成并推送，进入 Theme/Keyboard/Export/Diff）
+- command: git status --short --branch（Relationship 推送后状态，准备下一切片）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme.ts（读取主题 hook）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeEngine.ts（读取主题 engine）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsKeyboardShortcuts.ts（读取快捷键 hook）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsShortcutRegistry.ts（读取快捷键 registry）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsExportMenu.tsx（读取导出 UI）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExportPayloads.ts（读取导出 payload）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsDiffToggle.tsx（读取 diff UI）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsDiffOverlay.ts（读取 diff hook）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay.ts（读取 diff model）
+- command: sed -n "260,620p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme.ts（读取主题 hook 剩余实现）
+- command: sed -n "300,760p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsExportPayloads.ts（读取导出 payload 剩余实现）
+- command: rg -n "useCardsTheme|useCardsKeyboardShortcuts|CardsExportMenu|CardsDiffToggle|diffMode|exportMenu|themeConfig|toggleDiff|toggleExport|toggleFilter" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components src/app/(dashboard)/codesets/[id]/graph/cards/lib src/__tests__/codesets（查找工具整合点与测试）
+- command: sed -n "1,140p" src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsDashboardChrome.ts（读取 Cards chrome 状态 hook）
+- command: sed -n "360,440p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取工具快捷键整合点）
+- command: sed -n "1,150p" src/__tests__/codesets/ua-cards-keyboard-shortcuts.test.tsx（读取快捷键测试）
+- command: sed -n "1,140p" src/__tests__/codesets/ua-cards-shortcut-registry.test.tsx（读取 registry 测试）
+- command: sed -n "1,180p" src/__tests__/codesets/ua-cards-export-menu.test.ts（读取 export payload 测试）
+- command: sed -n "1,180p" src/__tests__/codesets/ua-cards-diff-overlay.test.ts（读取 diff overlay 测试）
+- command: sed -n "1,130p" src/__tests__/codesets/ua-cards-diff-source-toggle.test.tsx（读取 diff toggle 测试）
+- command: sed -n "1,220p" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsCommandRegistry.tsx（读取 command registry 与工具 shortcut 重复点）
+- command: sed -n "1,360p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsCommandPalette.tsx（读取 command palette）
+- command: sed -n "200,330p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsHeader.tsx（读取 header 工具渲染）
+- tool: apply_patch（创建 Theme/Keyboard/Export/Diff 任务文档）
+- tool: apply_patch（新增 cardsThemeRegistry 并瘦身 useCardsTheme / cardsThemeEngine import）
+- tool: apply_patch（新增 resolveCardsShortcut 并改 useCardsKeyboardShortcuts 调度）
+- tool: apply_patch（新增 buildCardsDiffToggleState 并接入 CardsDiffToggle）
+- tool: apply_patch（CardsExportMenu 改用 item registry 渲染）
+- command: sed -n "1,220p" src/__tests__/codesets/ua-cards-theme-engine.test.ts（读取主题测试以追加 registry 断言）
+- tool: apply_patch（新增 theme registry / shortcut resolver / diff toggle state 测试）
+- tool: apply_patch（修正 shortcut resolver 测试事件对象）
+- command: npm run typecheck（Tooling 切片类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-theme-engine.test.ts src/__tests__/codesets/ua-cards-shortcut-registry.test.tsx src/__tests__/codesets/ua-cards-keyboard-shortcuts.test.tsx src/__tests__/codesets/ua-cards-export-menu.test.ts src/__tests__/codesets/ua-cards-diff-overlay.test.ts src/__tests__/codesets/ua-cards-diff-source-toggle.test.tsx（Tooling 重点测试）
+- command: git status --short（Tooling 切片状态复核）
+- command: git diff --stat（Tooling 切片 diff 统计）
+- command: git diff -- src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeRegistry.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsShortcutRegistry.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsKeyboardShortcuts.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsExportMenu.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsDiffToggle.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay.ts（查看 Tooling 核心 diff）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Tooling 切片 Cards 子集回归）
+- command: npm run typecheck（Tooling 切片最终类型检查）
+- command: npm run test（Tooling 切片全量单元测试）
+- command: npm run lint（Tooling 切片 lint）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Tooling 切片生产构建）
+- tool: write_stdin（成功：等待 build session 79310 完成，build 退出码 0）
+- tool: apply_patch（新增 Tooling 切片验证与交付文档）
+- command: git status --short（Tooling 提交前状态）
+- command: git diff --stat（Tooling 提交前 diff 统计）
+- command: git add commands.md src/__tests__/codesets/ua-cards-diff-overlay.test.ts src/__tests__/codesets/ua-cards-shortcut-registry.test.tsx src/__tests__/codesets/ua-cards-theme-engine.test.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsDiffToggle.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsExportMenu.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsKeyboardShortcuts.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsTheme.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsDiffOverlay.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsShortcutRegistry.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeEngine.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsThemeRegistry.ts agentic/tasks/202607071740-cards-tooling-registry（stage Tooling 切片文件）
+- command: git status --short（Tooling stage 后状态）
+- command: git diff --cached --stat（Tooling staged diff 统计）
+- command: git commit -m "refactor(cards): consolidate tooling registries"（提交 Tooling 切片）
+- command: git push（推送 Tooling 切片）
+- tool: update_plan（成功：Tooling 切片完成并推送，进入 Cards 状态真源）
+- command: git status --short --branch（Tooling 推送后状态，准备状态真源切片）
+- command: rg -n "useState|useReducer|set[A-Z]|selectedNodeId|activeLayerId|activePackageId|graphViewMode|detailLevel|personaMode|filterPanelOpen" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks src/app/(dashboard)/codesets/[id]/graph/cards/lib src/__tests__/codesets（盘点 Cards 状态来源）
+- command: sed -n "1,260p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView 前段状态）
+- command: sed -n "260,560p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView 中段状态与 handlers）
+- command: sed -n "560,920p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView 派生图状态）
+- command: sed -n "920,1160p" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView 渲染传参）
+- command: rg -n "状态真源|truth source|single source|state source|S-2|Cards 状态" code-scalpel/agentic code-scalpel/agentic code-scalpel/src/app/(dashboard)/codesets/[id]/graph/cards（查找评审中状态真源表述）
+- tool: apply_patch（创建 Cards workspace state 任务文档）
+- command: rg -n "renderHook" src/__tests__/codesets（查找 hook 测试模式）
+- tool: apply_patch（新增 useCardsWorkspaceState 并接入 CardsGraphView）
+- command: sed -n '1,220p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md（读取架构重构技能说明）
+- command: sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md（读取架构术语说明）
+- command: git status --short（检查 workspace state 补丁后状态）
+- command: sed -n '1,140p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView import 与前段状态）
+- command: sed -n '260,380p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView workspace state 接入）
+- command: sed -n '1,220p' src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts（读取新增 workspace state hook）
+- command: rg -n "CardsMobileTab|appendCardsRuntimeIssues|setFocusedNodeId|setShowFunctionsInSymbolView|setRuntimeIssues|clearPendingContainerFocus|toggleFocusedNode|useCardsWorkspaceState|setPendingPathReveal|null" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts（查找旧状态残留）
+- command: sed -n '820,920p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 path reveal 与 sidebar 传参）
+- command: sed -n '1000,1070p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 graph canvas 传参）
+- command: rg -n "setPendingPathReveal\(null\)|setFocusedNodeId\(|appendRuntimeIssues|appendCardsRuntimeIssues|clearPendingPathReveal|clearFocusedNode|onClearFocus|setPendingContainerFocusId\(null\)" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（查找旧 setter 与新 action 使用）
+- command: rg -n "function appendCardsRuntimeIssues|appendCardsRuntimeIssues|interface CardsGraphIssue|type CardsGraphIssue" src/app/(dashboard)/codesets/[id]/graph/cards/lib src/__tests__/codesets（读取 runtime issue helper 位置）
+- command: rg -n "renderHook|act\(" src/__tests__/codesets src/__tests__（查找 hook 测试写法）
+- command: sed -n '1,80p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 CardsGraphIssue 类型）
+- command: sed -n '1,120p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsRuntimeIssues.ts（读取 runtime issue 去重实现）
+- command: sed -n '1,120p' src/__tests__/codesets/ua-cards-runtime-issues.test.ts（读取 runtime issue 测试）
+- command: sed -n '1,70p' src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（读取 renderHook 测试模式）
+- command: sed -n '1,80p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsViewTypes.ts（读取 path reveal 类型）
+- tool: tool_search（查询 Explore 子代理可用性；因当前多代理工具要求用户显式授权，未派发子代理）
+- tool: apply_patch（清理 GraphView 旧 runtime issue import，并补齐新 workspace action 依赖）
+- command: rg -n "useState|appendCardsRuntimeIssues|setPendingContainerFocusId\(null\)|setPendingPathReveal\(null\)|setFocusedNodeId\(" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核旧状态残留）
+- command: find agentic/tasks/202607071820-cards-workspace-state -maxdepth 1 -type f -print | sort（查看 workspace state 任务文档）
+- command: sed -n '1,220p' agentic/tasks/202607071820-cards-workspace-state/01-requirements.md（读取 workspace state 需求）
+- command: sed -n '1,220p' agentic/tasks/202607071820-cards-workspace-state/02-current-state.md（读取 workspace state 现状）
+- command: sed -n '1,260p' agentic/tasks/202607071820-cards-workspace-state/03-design.md（读取 workspace state 设计）
+- command: rg -n "export type CardsMobileTab" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsMobileDashboardShell.tsx（确认 mobile tab 类型）
+- tool: apply_patch（新增 useCardsWorkspaceState hook 测试）
+- command: tail -n 80 commands.md（查看命令日志尾部）
+- command: npm run typecheck（Workspace state 初次类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-parity-smoke.test.tsx src/__tests__/codesets/ua-cards-dashboard-shell.test.tsx（Workspace state 聚焦测试）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Workspace state Cards 子集回归）
+- command: npm run test（Workspace state 全量测试，第一次通过）
+- command: npm run lint（Workspace state lint，发现本切片新增 GraphView hook 依赖 warning）
+- command: sed -n '430,480p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（定位 toggleLayerContainer 依赖 warning）
+- command: sed -n '525,560p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（定位 expandLayerContainerForSelection 依赖 warning）
+- command: sed -n '740,785p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（定位 handleLayerContainerZoom 依赖 warning）
+- tool: apply_patch（补齐 GraphView 新 workspace state setter 依赖）
+- command: npm run typecheck（依赖修正后类型检查）
+- command: npm run lint（依赖修正后 lint；CardsGraphView 新 warning 已清零）
+- command: npx vitest run src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-parity-smoke.test.tsx src/__tests__/codesets/ua-cards-dashboard-shell.test.tsx（依赖修正后聚焦测试）
+- command: npm run test（与 build 并行时非 Cards composer-browse-modal 测试出现一次波动失败）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Workspace state 生产构建）
+- tool: write_stdin（等待 build session 40573 完成，build 退出码 0）
+- command: sed -n '1,220p' /home/quboliu/.agents/skills/diagnose/SKILL.md（读取失败测试诊断技能说明）
+- command: npx vitest run src/__tests__/components/composer-browse-modal.test.tsx（单独复跑失败测试，通过）
+- command: npm run test（单独复跑全量测试，通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（最终 Cards 子集回归，通过）
+- tool: apply_patch（新增 Workspace state 验证与交付文档）
+- command: git status --short（Workspace state 提交前状态复核）
+- command: git diff --stat（Workspace state 提交前 diff 统计）
+- command: git diff -- src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx（查看 Workspace state 核心 diff）
+- command: git diff -- agentic/tasks/202607071820-cards-workspace-state（查看 Workspace state 文档 diff）
+- tool: apply_patch（移除 useCardsWorkspaceState 未使用的 focused node raw setter，收紧 hook Interface）
+- command: npm run typecheck（收紧 hook Interface 后类型检查）
+- command: npx vitest run src/__tests__/codesets/ua-cards-workspace-state.test.tsx（收紧 hook Interface 后 hook 测试）
+- tool: apply_patch（补记 Workspace state 提交前命令日志）
+- command: git status --short（Workspace state 最终工作区复核）
+- command: git diff --stat（Workspace state 最终 diff 统计）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts（复核 workspace state hook 最终内容）
+- command: sed -n '1,220p' src/__tests__/codesets/ua-cards-workspace-state.test.tsx（复核 workspace state hook 测试最终内容）
+- tool: apply_patch（补记 Workspace state 最终复核命令）
+- command: git add commands.md src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx agentic/tasks/202607071820-cards-workspace-state（stage Workspace state 切片文件）
+- command: git status --short（Workspace state stage 后状态）
+- command: git diff --cached --stat（Workspace state staged diff 统计）
+- command: git diff --cached --name-only（Workspace state staged 文件列表）
+- tool: apply_patch（补记 Workspace state stage 命令）
+- command: git add commands.md（重新 stage 命令日志）
+- command: git status --short（Workspace state 提交前最终状态）
+- command: git diff --cached --stat（Workspace state 提交前最终 staged diff 统计）
+- command: git diff --cached --name-only（Workspace state 提交前最终 staged 文件列表）
+- tool: apply_patch（预记 Workspace state commit/push 命令）
+- command: git add commands.md（stage 预记 commit/push 命令）
+- command: git commit -m "refactor(cards): extract workspace state" -m "集中 CardsGraphView 的 workspace UI 状态到 useCardsWorkspaceState，并补 hook 级回归测试。验证覆盖 typecheck、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Workspace state 切片）
+- command: git push（推送 Workspace state 切片）
+- command: sed -n '1,220p' /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md（读取架构重构技能说明）
+- command: sed -n '1,240p' /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md（读取架构术语说明）
+- command: git status --short --branch（继续推进前检查 frontend 工作区状态）
+- command: rg -n "评审|review|矩阵|matrix|TODO|下一步|状态真源|Cards|front|frontend|重构|refactor|P[0-9]|S-[0-9]|A-[0-9]" agentic docs src/app/(dashboard)/codesets/[id]/graph/cards -g '*.md' -g '*.tsx' -g '*.ts'（失败：路径含括号未加引号）
+- command: find . -path './node_modules' -prune -o -path './.next' -prune -o -path './.git' -prune -o \( -iname '*review*' -o -iname '*评审*' -o -iname '*matrix*' -o -iname '*audit*' \) -print（查找评审/矩阵文件名）
+- command: find agentic -maxdepth 4 -type f -name '*.md' | sort | tail -n 80（查看近期任务文档）
+- command: rg -n "评审|review|矩阵|matrix|TODO|下一步|状态真源|Cards|frontend|重构|refactor|P[0-9]|S-[0-9]|A-[0-9]" agentic docs src/app/(dashboard)/codesets/[id]/graph/cards -g '*.md' -g '*.tsx' -g '*.ts'（重跑评审/任务检索，输出较长）
+- command: find agentic docs -maxdepth 5 -type f -name '*.md' | sort（列出 agentic/docs 文档）
+- command: rg -n "评审|review|矩阵|matrix|前端|frontend|Cards|状态真源|下一步|待办|剩余|优化" agentic docs -g '*.md'（查找剩余前端重构线索）
+- command: find src/app/(dashboard)/codesets/[id]/graph/cards -maxdepth 4 -type f | sort（列出 Cards 模块文件）
+- tool: update_plan（创建 Cards layer container expansion 切片计划）
+- command: wc -l src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsLayerContainers.ts（统计 GraphView 与相关 lib 行数）
+- command: sed -n '430,820p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取结构图投影与 container expansion 段）
+- command: sed -n '1,260p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsLayerContainers.ts（读取 container slice builder）
+- command: sed -n '1,320p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsContainerViewport.ts（读取 container viewport helper）
+- command: rg -n "LayerContainer|layer container|container focus|buildCardsLayerContainerSlice|cardsContainerIdsInViewport|findCardsContainerForChildNode|toggleLayerContainer|handleLayerContainerZoom" src/__tests__/codesets src/app/(dashboard)/codesets/[id]/graph/cards（查找 container expansion 调用点与测试）
+- command: find src/__tests__/codesets -maxdepth 3 -type f | sort | sed -n '1,200p'（查看 Cards 测试文件）
+- command: sed -n '1,180p' src/__tests__/codesets/ua-cards-layer-containers.test.ts（读取 layer container builder 测试）
+- command: sed -n '1,160p' src/__tests__/codesets/ua-cards-navigation-history.test.ts（读取 hook 测试与 model fixture 模式）
+- command: rg -n "build.*Model|CardsGraphModel|mock.*model|fixture|model: CardsGraphModel" src/__tests__/codesets -g '*.ts' -g '*.tsx'（查找 CardsGraphModel fixture）
+- command: sed -n '220,380p' src/__tests__/codesets/ua-cards-navigation-history.test.ts（读取 modelFixture 结构）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts（读取 workspace state 当前接口）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsContainerSearch.ts（读取 container search helper）
+- command: sed -n '1,140p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（读取 Cards model 类型）
+- command: sed -n '1,220p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsContainers.ts（读取 container derive 规则）
+- command: sed -n '180,380p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsLayerContainers.ts（读取 container edge projection 后段）
+- tool: apply_patch（新增 Cards layer container expansion 任务需求/现状/设计文档）
+- tool: apply_patch（新增 useCardsLayerContainerExpansion hook）
+- tool: apply_patch（从 useCardsWorkspaceState 移除 container expansion state）
+- tool: apply_patch（CardsGraphView 接入 useCardsLayerContainerExpansion 并移除 container refs/callbacks）
+- command: sed -n '1,120p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView import）
+- command: sed -n '280,360p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 hooks 接入）
+- command: sed -n '430,570p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 visibleGraphSlice/reveal 接入）
+- command: sed -n '700,810p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 viewport move 接入）
+- command: rg -n "expandedLayerContainerIdsByLayer|setExpandedLayerContainerIdsByLayer|setPendingContainerFocusId|previousContainerZoomRef|containerZoomExpandTimeoutRef|autoExpandedLayerContainerIdsByLayerRef|manualCollapsedLayerContainerIdsByLayerRef|findCardsContainerForChildNode|cardsContainerIdsInViewport|handleLayerContainerZoom|useCardsWorkspaceState\(\)" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts（查找 GraphView 旧 container 逻辑残留）
+- tool: apply_patch（收紧 useCardsLayerContainerExpansion，不暴露 raw expansion state）
+- tool: apply_patch（调整 workspace state 测试边界，删除 container 断言）
+- command: rg -n "export type CardsGraphModel|type CardsGraphModel" src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts && sed -n '130,230p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsModel.ts（确认 CardsGraphModel 完整字段）
+- tool: apply_patch（新增 useCardsLayerContainerExpansion hook 测试）
+- tool: apply_patch（删除 hook 测试未使用 edge helper）
+- command: rg -n "expandedLayerContainerIdsByLayer|setExpandedLayerContainerIdsByLayer|setPendingContainerFocusId|previousContainerZoomRef|containerZoomExpandTimeoutRef|autoExpandedLayerContainerIdsByLayerRef|manualCollapsedLayerContainerIdsByLayerRef|findCardsContainerForChildNode|cardsContainerIdsInViewport|handleLayerContainerZoom" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx（复核旧逻辑残留）
+- command: npm run typecheck（Layer container expansion 首次类型检查，失败：测试 activePackageId 推断为 null 窄类型）
+- command: npx vitest run src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-containers.test.ts src/__tests__/codesets/ua-cards-container-viewport.test.ts src/__tests__/codesets/ua-cards-container-search.test.ts（Layer container 聚焦测试，通过）
+- tool: apply_patch（修正 hook 测试 renderHook props 类型）
+- command: npm run typecheck（类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-containers.test.ts src/__tests__/codesets/ua-cards-container-viewport.test.ts src/__tests__/codesets/ua-cards-container-search.test.ts（Layer container 聚焦测试通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Cards 子集回归通过）
+- command: npm run lint（lint 通过，仅既有非 Cards warning）
+- command: npm run test（全量测试通过）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Layer container 生产构建）
+- tool: write_stdin（等待 build session 63552 完成，build 退出码 0）
+- tool: apply_patch（新增 Layer container expansion 验证与交付文档）
+- command: tail -n 80 commands.md（查看命令日志尾部）
+- command: git status --short（Layer container 提交前状态复核）
+- command: git diff --stat（Layer container 提交前 diff 统计）
+- command: git diff -- src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx（查看 Layer container 核心 diff）
+- command: git diff -- agentic/tasks/202607071940-cards-layer-container-expansion（查看 Layer container 文档 diff）
+- command: sed -n '1,240p' src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts（复核新 hook 最终内容）
+- command: sed -n '1,280p' src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx（复核新 hook 测试最终内容）
+- command: find agentic/tasks/202607071940-cards-layer-container-expansion -maxdepth 1 -type f -print | sort（复核任务文档文件列表）
+- tool: apply_patch（补记 Layer container 提交前复核命令）
+- command: git add commands.md agentic/tasks/202607071940-cards-layer-container-expansion src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsLayerContainerExpansion.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-layer-container-expansion.test.tsx（stage Layer container 切片文件）
+- command: git status --short（Layer container stage 后状态）
+- command: git diff --cached --stat（Layer container staged diff 统计）
+- command: git diff --cached --name-only（Layer container staged 文件列表）
+- tool: apply_patch（预记 Layer container commit/push 命令）
+- command: git add commands.md（stage 预记 commit/push 命令）
+- command: git commit -m "refactor(cards): extract layer container expansion" -m "将 Cards layer container 的展开、pending focus、reveal 自动展开和 zoom 自动展开规则收进 useCardsLayerContainerExpansion，并从 workspace state 移除 container 杂项状态。验证覆盖 typecheck、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Layer container 切片）
+- command: git push（推送 Layer container 切片）
+- tool: update_plan（Layer container 完成，进入 structural visible projection 切片）
+- command: git status --short --branch（Structural projection 切片开始前状态）
+- command: sed -n '540,760p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 GraphView structural projection 段）
+- command: sed -n '1,220p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 visible graph helper 前段）
+- command: rg -n "focusVisibleGraph|buildVisibleEdges|decorateEdge|localSelectedNodes|localSelectedEdges|isNodeAllowedByFilters|isNodeVisibleInPackageDetail|expandedSymbolPosition|visibleNodeIds|baseNodes|displayGraphEdges" src/__tests__/codesets src/app/(dashboard)/codesets/[id]/graph/cards（查找 structural projection helper 与测试）
+- command: sed -n '500,660p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（读取 inline projection 完整段）
+- command: sed -n '219,390p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 edge projection/focus/decorate helper）
+- command: sed -n '800,840p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsVisibleGraph.ts（读取 adjacency helper）
+- command: sed -n '1,160p' src/__tests__/codesets/ua-cards-focus-mode.test.ts（读取 focus mode 测试）
+- command: sed -n '1,220p' src/__tests__/codesets/ua-cards-edge-category-filters.test.ts（读取 edge filter 测试）
+- tool: apply_patch（新增 Structural projection 任务需求/现状/设计文档）
+- tool: apply_patch（新增 cardsStructuralProjection 纯函数 Module）
+- tool: apply_patch（GraphView 接入 buildCardsStructuralProjection 并清理 inline helper imports）
+- command: sed -n '1,110p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView imports）
+- command: sed -n '500,650p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 projection 接入段）
+- command: sed -n '1010,1065p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx（复核 GraphView 尾段）
+- command: rg -n "CardsFlowEdge|CardsFlowNode|CardsNodeData|buildAdjacency|buildVisibleEdges|decorateEdge|expandedSymbolPosition|focusVisibleGraph|isEdgeAllowedByFilters|isNodeAllowedByFilters|isNodeVisibleInPackageDetail|localSelectedEdges|localSelectedNodes|localizedNodeData|isFunctionSymbolKind|selectionEdges|baseNodes|focusedGraph|edgeFilteredGraphEdges|displayGraphEdges|tourHighlightedNodeSet" src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsStructuralProjection.ts（检查 helper 残留）
+- command: sed -n '1,220p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsNodeLocalization.ts（读取 node localization 以设计测试 fixture）
+- tool: apply_patch（新增 structural projection 单测）
+- command: npm run typecheck（Structural projection 首次类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-structural-projection.test.ts src/__tests__/codesets/ua-cards-focus-mode.test.ts src/__tests__/codesets/ua-cards-edge-category-filters.test.ts src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（首次聚焦测试失败：PathFinder result 被 reset）
+- command: sed -n '90,145p' src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（读取失败路径断言）
+- command: sed -n '180,280p' src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（读取 smoke fixture）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsPathFinder.ts（读取 PathFinder source 构建）
+- command: sed -n '1,180p' src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsPathFinderModal.tsx（读取 Modal reset effect）
+- tool: apply_patch（将 cardsStructuralProjection 拆成 base projection 与 decoration projection）
+- command: sed -n '1,260p' src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsStructuralProjection.ts（复核拆分后的 projection Module）
+- tool: apply_patch（GraphView 改用 base projection + decoration projection 两段 memo）
+- command: npm run typecheck（Structural projection 修正后类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-structural-projection.test.ts src/__tests__/codesets/ua-cards-focus-mode.test.ts src/__tests__/codesets/ua-cards-edge-category-filters.test.ts src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（Structural projection 聚焦测试通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Structural projection Cards 子集回归通过）
+- command: npm run lint（Structural projection lint 通过，仅既有非 Cards warning）
+- command: npm run test（Structural projection 全量测试通过）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Structural projection 生产构建）
+- tool: write_stdin（等待 build session 88652 完成，build 退出码 0）
+- tool: apply_patch（新增 Structural projection 验证与交付文档）
+- command: git status --short（Structural projection 提交前状态复核）
+- command: git diff --stat -- 'src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsStructuralProjection.ts' src/__tests__/codesets/ua-cards-structural-projection.test.ts agentic/tasks/202607072030-cards-structural-projection commands.md（Structural projection diff 统计复核）
+- command: tail -80 commands.md（Structural projection 命令日志尾部复核）
+- tool: apply_patch（补记 Structural projection 提交前复核命令）
+- command: sed -n '1,280p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsStructuralProjection.ts（复核 Structural projection Module 最终内容）
+- command: sed -n '500,680p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 GraphView structural projection 接入段）
+- command: sed -n '1,280p' src/__tests__/codesets/ua-cards-structural-projection.test.ts（复核 Structural projection 测试最终内容）
+- command: find agentic/tasks/202607072030-cards-structural-projection -maxdepth 1 -type f -print | sort（复核 Structural projection 任务文档文件列表）
+- tool: apply_patch（补记 Structural projection 最终审阅命令）
+- tool: apply_patch（预记 Structural projection stage/commit/push 命令）
+- command: git add commands.md agentic/tasks/202607072030-cards-structural-projection src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsStructuralProjection.ts src/__tests__/codesets/ua-cards-structural-projection.test.ts（stage Structural projection 切片文件）
+- command: git status --short（Structural projection stage 后状态）
+- command: git diff --cached --stat（Structural projection staged diff 统计）
+- command: git diff --cached --name-only（Structural projection staged 文件列表）
+- command: git commit -m "refactor(cards): extract structural projection" -m "将 Cards structural graph 的 base projection 与 final decoration 收进 cardsStructuralProjection，GraphView 只消费 projection 输出，并保留 PathFinder source identity。验证覆盖 typecheck、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Structural projection 切片）
+- command: git push（推送 Structural projection 切片）
+- command: cat /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md && cat /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md（读取 improve-codebase-architecture skill 指令）
+- tool: apply_patch（记录本轮 skill 读取命令）
+- command: find . -path './node_modules' -prune -o -path './.next' -prune -o -path './dist' -prune -o \( -iname '*review*' -o -iname '*评审*' -o -iname '*architecture*' -o -iname '*架构*' -o -iname 'CONTEXT.md' -o -iname 'AGENTS.md' \) -print（检索正式前端评审/架构/上下文文档）
+- command: wc -l src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && rg -n "^\s*(const|function|useEffect|useMemo|useCallback)\b|PathFinder|pending|reveal|tour|drawer|overlay|selection|viewport|export|workspace|command|filter|search" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（量测 CardsGraphView 剩余职责热点）
+- command: find agentic/tasks -maxdepth 2 -type f -name '*.md' -print | sort | tail -80（查看最新 agentic 任务文档）
+- command: rg -n "CardsGraphView|Cards|review|评审|重构|下一步|todo|TODO|candidate|候选|deep|shallow|PathFinder|overlay|workspace" agentic docs src/app/'(dashboard)'/codesets/'[id]'/graph/cards -g '*.md' -g '*.tsx' -g '*.ts'（搜索 Cards 重构线索，输出过大被截断）
+- tool: apply_patch（记录 Cards 下一片调研命令）
+- tool: update_plan（建立 Cards PathFinder coordination 切片计划）
+- command: sed -n '1,240p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsPathFinder.ts（读取 PathFinder hook 现状）
+- command: sed -n '1,260p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsPathFinder.ts（读取 PathFinder lib 现状）
+- command: sed -n '650,710p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '980,1010p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（读取 GraphView PathFinder coordination 段）
+- command: rg -n "useCardsPathFinder|pathFinder|PathFinder|pendingPathReveal|handlePathFinderReveal|resetPathFinderView|PathFinderRevealRequest" src/__tests__/codesets src/app/'(dashboard)'/codesets/'[id]'/graph/cards -g '*.ts' -g '*.tsx'（检索 PathFinder 调用与测试覆盖）
+- command: sed -n '1,120p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsWorkspaceState.ts（读取 workspace state pending reveal 现状）
+- command: sed -n '1,130p' src/__tests__/codesets/ua-cards-workspace-state.test.tsx（读取 workspace state 测试）
+- command: sed -n '1,130p' src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（读取 PathFinder source-aware 测试）
+- command: sed -n '1,170p' src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（读取 parity smoke PathFinder 覆盖）
+- tool: apply_patch（记录 PathFinder coordination 调研命令）
+- tool: apply_patch（新增 Cards PathFinder coordination 任务需求/现状/设计文档）
+- command: sed -n '1,90p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（读取 GraphView import 块）
+- command: sed -n '150,190p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '270,290p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（读取 GraphView PathFinder/workspace hook 段）
+- command: sed -n '1,120p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsViewTypes.ts（读取 PathFinder 类型定义）
+- tool: apply_patch（新增 useCardsPathFinderController hook）
+- tool: apply_patch（收紧 controller reset effect 依赖，避免 session object 触发循环 reset）
+- tool: apply_patch（从 useCardsWorkspaceState 移除 pending path reveal state）
+- tool: apply_patch（GraphView import 第一次 patch，失败：上下文与当前 import 块不一致）
+- command: sed -n '24,72p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 GraphView import 实际内容）
+- tool: apply_patch（GraphView 接入 useCardsPathFinderController import 并移除 PathFinder builder imports）
+- tool: apply_patch（GraphView 保留 PathFinder session 供 filters reset，移除 workspace pending reveal destructuring）
+- tool: apply_patch（GraphView 用 PathFinder controller 替换 inline source/reset/reveal coordination）
+- tool: apply_patch（更新 workspace state 测试，删除 pending path reveal 断言）
+- tool: apply_patch（扩展 PathFinder source-aware 测试覆盖 controller source/reset/reveal）
+- tool: apply_patch（修正 PathFinder controller 测试 helper locale 作用域）
+- command: rg -n "pendingPathReveal|setPendingPathReveal|clearPendingPathReveal|PathFinderRevealRequest|buildDomainPathSource|buildKnowledgePathSource|buildStructuralPathSource|buildUnsupportedPathSource|resolveSelectedPathNodeId|CardsPathSource|resetPathFinderView" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（检查 GraphView 旧 PathFinder coordination 残留）
+- command: sed -n '1,180p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsPathFinder.ts（复核 PathFinder hook/controller）
+- command: sed -n '150,190p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '570,610p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '660,690p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 GraphView PathFinder 接入段）
+- tool: apply_patch（记录 PathFinder coordination 实施与静态复核命令）
+- command: npm run typecheck（PathFinder coordination 首次类型检查，失败：测试 focusedNodeId initialProps 推断为 null 窄类型）
+- command: nl -ba src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx | sed -n '64,86p'（定位 PathFinder controller 测试类型错误）
+- tool: apply_patch（修正 PathFinder controller 测试 focusedNodeId initialProps 类型）
+- command: npm run typecheck（PathFinder coordination 类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx src/__tests__/codesets/ua-cards-pathfinder-feature.test.ts src/__tests__/codesets/ua-cards-workspace-state.test.tsx src/__tests__/codesets/ua-cards-parity-smoke.test.tsx（PathFinder 聚焦测试通过）
+- tool: update_plan（PathFinder coordination 实施完成，进入回归验证）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Cards 子集回归通过）
+- command: npm run lint（lint 通过，仅既有非 Cards warning）
+- command: npm run test（全量测试通过）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（PathFinder coordination 生产构建）
+- tool: write_stdin（等待 build session 51923 完成，build 退出码 0）
+- tool: update_plan（PathFinder coordination 验证完成，进入提交阶段）
+- tool: apply_patch（新增 PathFinder coordination 验证与交付文档）
+- tool: apply_patch（记录 PathFinder coordination 验证命令）
+- command: git status --short（PathFinder coordination 提交前状态复核）
+- command: git diff --stat -- commands.md agentic/tasks/202607072145-cards-pathfinder-coordination src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsPathFinder.ts src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsWorkspaceState.ts src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx src/__tests__/codesets/ua-cards-workspace-state.test.tsx（PathFinder coordination diff 统计复核）
+- command: wc -l src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '1,180p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsPathFinder.ts（复核 GraphView 行数与 PathFinder controller）
+- command: sed -n '560,605p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '1,240p' src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（复核 GraphView 接入与 PathFinder controller 测试）
+- tool: apply_patch（修正 PathFinder coordination 交付文档 GraphView 行数）
+- tool: apply_patch（记录 PathFinder coordination 提交前复核命令）
+- command: git add commands.md agentic/tasks/202607072145-cards-pathfinder-coordination src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsPathFinder.ts src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsWorkspaceState.ts src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx src/__tests__/codesets/ua-cards-workspace-state.test.tsx（stage PathFinder coordination 切片文件）
+- command: git status --short（PathFinder coordination stage 后状态）
+- command: git diff --cached --stat（PathFinder coordination staged diff 统计）
+- command: git diff --cached --name-only（PathFinder coordination staged 文件列表）
+- command: git commit -m "refactor(cards): extract pathfinder coordination" -m "将 Cards PathFinder source、selected path node、reset 时机和跨视图 reveal request 收进 useCardsPathFinderController，GraphView 不再持有 pending reveal state。验证覆盖 typecheck、PathFinder 聚焦测试、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 PathFinder coordination 切片）
+- command: git push（推送 PathFinder coordination 切片）
+- tool: apply_patch（预记 PathFinder coordination 完成 plan 与命令日志收尾提交）
+- tool: update_plan（PathFinder coordination 提交并推送完成）
+- command: git add commands.md（stage PathFinder coordination 收尾命令日志）
+- command: git commit -m "docs(commands): record pathfinder completion" -m "补记 PathFinder coordination 切片完成后的 plan 更新与命令日志收尾提交。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 PathFinder coordination 收尾命令日志）
+- command: git push（推送 PathFinder coordination 收尾命令日志）
+- command: cat /home/quboliu/.agents/skills/improve-codebase-architecture/SKILL.md && cat /home/quboliu/.agents/skills/improve-codebase-architecture/LANGUAGE.md（读取 improve-codebase-architecture skill 指令）
+- tool: apply_patch（记录 Cards Reveal Coordination 本轮 skill 读取命令）
+- tool: update_plan（建立 Cards Reveal Coordination 切片计划）
+- command: find . -path './node_modules' -prune -o -path './.next' -prune -o \( -name 'CONTEXT.md' -o -path './docs/adr/*' -o -path './agentic/tasks/20260707*-cards-*/*.md' \) -print（查找 Cards 相关 CONTEXT/ADR/任务文档）
+- command: rg -n "reveal|Reveal|focusProjectNode|changeGraphViewMode|selectedSelection|onReveal|onKnowledgeReveal|onDomainReveal|onTourReveal|searchResults|PathFinder" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（定位 GraphView reveal/focus 分支）
+- command: rg -n "reveal|Reveal|focusProjectNode|PathFinder|search reveal|tour reveal|Knowledge|Domain" src/__tests__/codesets -g 'ua-cards-*.test.ts' -g 'ua-cards-*.test.tsx'（检索 Cards reveal 相关测试，输出被截断）
+- command: git status --short --branch（Cards Reveal Coordination 开始前状态复核）
+- tool: apply_patch（记录 Cards Reveal Coordination 初步调研命令）
+- command: sed -n '120,160p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '440,490p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '760,785p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（读取 GraphView navigation/reveal/search reveal 段）
+- command: sed -n '1,260p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsNavigation.ts（读取 navigation hook interface）
+- command: sed -n '1,170p' agentic/tasks/202607072145-cards-pathfinder-coordination/05-delivery.md && sed -n '1,170p' agentic/tasks/202607071430-cards-search-projection/05-delivery.md（读取前序 PathFinder/Search 重构交付约束）
+- command: sed -n '80,130p' src/__tests__/codesets/ua-cards-domain-mode.test.ts && sed -n '1,135p' src/__tests__/codesets/ua-cards-parity-smoke.test.tsx && sed -n '180,245p' src/__tests__/codesets/ua-cards-domain-info-panel.test.tsx（读取 reveal 相关测试覆盖）
+- command: rg -n "shouldPromoteRevealToSymbolDetailLevel|type CardsSearchResult|CardsTourReference" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components -g '*.ts' -g '*.tsx'（定位 reveal 相关类型/规则）
+- command: sed -n '1,140p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsDetailLevel.ts（读取 detail-level reveal 提升规则）
+- command: sed -n '1,70p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsTour.ts && sed -n '1,45p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsViewTypes.ts（读取 Tour/Search result 类型）
+- command: sed -n '1,180p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsModel.ts（读取 Cards selection/model 类型）
+- command: sed -n '1,220p' src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx（读取 hook 测试 fixture 风格）
+- command: rg -n "function .*ModelFixture|CardsGraphModel \{|emptyModel\(|modelFixture\(" src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx | head -80（查找 CardsGraphModel fixture）
+- tool: apply_patch（记录 Cards Reveal Coordination 深入调研命令）
+- tool: apply_patch（新增 Cards Reveal Coordination 任务需求/现状/设计文档）
+- tool: apply_patch（新增 useCardsRevealCoordinator hook）
+- tool: apply_patch（CardsGraphView 接入 useCardsRevealCoordinator import 并移除 reveal 相关旧 imports）
+- tool: apply_patch（CardsGraphView 用 reveal coordinator 替换 inline reveal helpers/search reveal/pathfinder revealProjectNode）
+- command: sed -n '180,250p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/lib/cardsModel.ts（读取 CardsGraphModel 剩余字段）
+- tool: apply_patch（新增 ua-cards-reveal-coordinator hook 测试）
+- command: rg -n "revealSelectionWithDetail|revealNodeWithDetail|revealTourReference|revealSearchResult|shouldPromoteRevealToSymbolDetailLevel|CardsSelection|CardsTourReference|focusProjectNode\(|onReveal=\{\(result\)" src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsRevealCoordinator.ts src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx（检查 GraphView reveal 旧逻辑残留）
+- command: sed -n '24,68p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '440,585p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx && sed -n '760,780p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 GraphView reveal coordinator 接入段）
+- command: sed -n '1,220p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsRevealCoordinator.ts && sed -n '1,260p' src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx（复核 reveal coordinator hook 与测试）
+- command: npm run typecheck（Reveal coordination 首次类型检查，失败：测试 nodeToSelection Map 推断为 package selection 窄类型）
+- tool: apply_patch（修正 reveal coordinator 测试 nodeToSelection Map 显式类型）
+- command: npm run typecheck（Reveal coordination 类型检查通过）
+- command: npx vitest run src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx src/__tests__/codesets/ua-cards-search-mode.test.ts src/__tests__/codesets/ua-cards-pathfinder-source-aware.test.tsx src/__tests__/codesets/ua-cards-parity-smoke.test.tsx src/__tests__/codesets/ua-cards-domain-info-panel.test.tsx（Reveal coordination 聚焦测试通过）
+- tool: update_plan（Reveal coordination 实施完成，进入回归验证）
+- command: npx vitest run src/__tests__/codesets/ua-cards-*.test.ts src/__tests__/codesets/ua-cards-*.test.tsx（Cards 子集回归通过）
+- command: npm run lint（lint 通过，仅既有非 Cards warning）
+- command: npm run test（全量测试通过）
+- command: NEXT_TELEMETRY_DISABLED=1 npm run build（Reveal coordination 生产构建）
+- tool: write_stdin（等待 build session 64954 完成，build 退出码 0）
+- tool: update_plan（Reveal coordination 验证完成，进入提交阶段）
+- command: wc -l src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（量测 Reveal coordination 后 GraphView 行数）
+- command: git diff --stat -- src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsRevealCoordinator.ts src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx agentic/tasks/202607072230-cards-reveal-coordination commands.md（Reveal coordination diff 统计复核；新文件未纳入未暂存 diff stat）
+- tool: apply_patch（新增 Reveal coordination 验证与交付文档）
+- tool: apply_patch（记录 Reveal coordination 实施与验证命令）
+- command: git status --short（Reveal coordination 提交前状态复核）
+- command: find agentic/tasks/202607072230-cards-reveal-coordination -maxdepth 1 -type f -print | sort（复核 Reveal coordination 任务文档文件列表）
+- command: sed -n '1,140p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/hooks/useCardsRevealCoordinator.ts && sed -n '440,585p' src/app/'(dashboard)'/codesets/'[id]'/graph/cards/components/CardsGraphView.tsx（复核 reveal coordinator 与 GraphView 接入）
+- command: sed -n '1,340p' src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx（复核 reveal coordinator 测试）
+- tool: apply_patch（记录 Reveal coordination 最终审阅命令）
+- command: git add commands.md agentic/tasks/202607072230-cards-reveal-coordination src/app/(dashboard)/codesets/[id]/graph/cards/components/CardsGraphView.tsx src/app/(dashboard)/codesets/[id]/graph/cards/components/hooks/useCardsRevealCoordinator.ts src/__tests__/codesets/ua-cards-reveal-coordinator.test.tsx（stage Reveal coordination 切片文件）
+- command: git status --short（Reveal coordination stage 后状态）
+- command: git diff --cached --stat（Reveal coordination staged diff 统计）
+- command: git diff --cached --name-only（Reveal coordination staged 文件列表）
+- command: git commit -m "refactor(cards): extract reveal coordination" -m "将 Cards structural、knowledge、domain、search、tour reveal ordering 收进 useCardsRevealCoordinator，GraphView 不再持有 inline reveal 分支。验证覆盖 typecheck、reveal 聚焦测试、Cards 子集、全量测试、lint 和生产构建。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Reveal coordination 切片）
+- command: git push（推送 Reveal coordination 切片）
+- tool: apply_patch（预记 Reveal coordination 完成 plan 与命令日志收尾提交）
+- tool: update_plan（Reveal coordination 提交并推送完成）
+- command: git add commands.md（stage Reveal coordination 收尾命令日志）
+- command: git commit -m "docs(commands): record reveal completion" -m "补记 Reveal coordination 切片完成后的 plan 更新与命令日志收尾提交。" -m "Co-Authored-By: OpenAI Codex <codex@openai.com>"（提交 Reveal coordination 收尾命令日志）
+- command: git push（推送 Reveal coordination 收尾命令日志）

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  echo "pre-push: must run inside a Git worktree." >&2
+  exit 1
+}
+
+cd "$repo_root"
+
+echo "pre-push: running npm run gate"
+
+if ! npm run gate; then
+  cat >&2 <<'MSG'
+pre-push: npm run gate failed; push rejected.
+如确需绕过：git push --no-verify，但这违反工程纪律。
+MSG
+  exit 1
+fi

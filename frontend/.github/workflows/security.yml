@@ -1,0 +1,20 @@
+name: Security Scan
+
+"on":
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    runs-on: [self-hosted, linux, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # A5 安全基线：high 及以上漏洞阻断（低危不断），与后端 Trivy 阻断策略对齐
+      - run: npm audit --omit=dev --audit-level=high

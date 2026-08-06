@@ -1,0 +1,61 @@
+# Commands
+
+- `sed improve-codebase-architecture/SKILL.md && sed LANGUAGE.md`
+- `git status --short --branch`（前后端）
+- `find . -name AGENTS.md -print`：前端仓库无额外输出。
+- `rg localStorage/token/auth/cookie/api-cs ...`：首次命令因包含不存在的 `tests`、`__tests__` 参数返回错误且输出过大；后续改用精确读取。
+- `find src/app/api -maxdepth 5 -type f -print`
+- `find src -maxdepth 3 -iname '*auth*' -o -iname '*client*' -o -iname '*cookie*'`
+- `sed src/stores/useAuthStore.ts`
+- `sed src/app/api/cs/[...path]/route.ts`
+- `sed src/lib/server/backend.ts`
+- `sed src/lib/api/_client.ts`
+- `rg auth.login/register/me/logout`
+- `find src/lib/api -maxdepth 3 -type f -print`
+- `sed src/__tests__/stores/auth-store.test.ts`
+- `sed src/__tests__/studio/real-store-auth.test.ts`
+- `cat package.json`
+- `sed src/lib/authConstants.ts`
+- `rg CS_BACKEND_URL/NEXT_PUBLIC_API_URL/runtime-config`
+- `rg backend auth/login`
+- `sed backend pkg/api/auth/dto.go && sed handler login`
+- `sed src/app/login/page.tsx`
+- `sed src/app/(dashboard)/layout.tsx`：第一次未转义括号失败；加引号后成功。
+- `sed src/lib/studio/realStore.ts`
+- `rg checkAuth/useAuthStore/isAuthenticated/logout`
+- `find src/__tests__ -maxdepth 3 -type f`
+- `sed src/__tests__/app/session-expiry.test.ts`
+- `sed src/components/layout/top-navbar.tsx`
+- `sed src/__tests__/components/top-navbar.test.tsx`
+- `sed src/__tests__/lib/api.test.ts`
+- `date +%Y%m%d%H%M`
+- `mkdir -p agentic/tasks/202607080359-httponly-session-bff`
+- `apply_patch`：新增本任务 01/02/03/commands。
+- `apply_patch`：新增 `src/lib/server/session.ts`、`authSessionProxy.ts`、`/api/auth/login|register|logout` routes，并把 `/api/cs` 改成默认 cookie-only。
+- `apply_patch`：调整 `useAuthStore`、`authApi`、`projectsApi`、`fetchCsApi`、`realStore`、TopNavbar logout。
+- `apply_patch`：新增 session、auth BFF route、auth store、realStore 和 API header 相关测试。
+- `npx vitest run ...`：5 个测试文件通过，19 个测试通过。
+- `npm run typecheck`：通过。
+- `ss -ltnp '( sport = :3001 or sport = :3002 or sport = :3003 or sport = :3004 )'`：确认 3002 空闲，3001/3003 已被其他进程占用。
+- `sed playwright.config.ts` / `sed e2e smoke` / `docker compose ... ps server`：确认 E2E base URL、测试用例和后端 healthy。
+- `CS_BACKEND_URL=http://127.0.0.1:8080 npx next dev -H 127.0.0.1 -p 3002`：启动临时前端，不触碰正式 3000。
+- `node -e "...Playwright 登录并检查 session/token 行为..."`：首次因脚本点到导航 submit 超时；改 form-scoped selector 后通过。
+- `apply_patch`：修正 `e2e/helpers/auth.ts` 登录按钮 selector。
+- `E2E_BASE_URL=http://127.0.0.1:3002 npx playwright test ...`：首次 Codesets 列表用例因 `main` strict mode 两个匹配失败；修正后通过。
+- `apply_patch`：修正 `e2e/smoke.spec.ts` 错误文案断言范围。
+- `npm run build`：通过，只有既有 lint warnings。
+- `rm -rf test-results` / `ss -ltnp '( sport = :3002 )'`：清理测试产物并确认端口释放。
+- `rg localStorage token / Authorization Bearer`：发现 `_client`、agent、cody、graph 仍有默认 localStorage bearer 读取。
+- `apply_patch`：新增 `allowLocalBearer` runtime flag，默认关闭 direct bearer；手写 SSE 域统一走 `legacyLocalBearerToken()`。
+- `npx vitest run ...`：6 个测试文件通过，26 个测试通过。
+- `npm run typecheck`：首次因 Vitest mock calls 类型推断失败，修正后通过。
+- `npm run build`：通过，只有既有 lint warnings。
+- `CS_BACKEND_URL=http://127.0.0.1:8080 npx next dev -H 127.0.0.1 -p 3002`：重启临时前端复验。
+- `node -e "...Playwright 登录、/api/cs/auth/me、logout 后 401..."`：并行首轮受 cold-start 干扰失败；串行复跑通过。
+- `E2E_BASE_URL=http://127.0.0.1:3002 npx playwright test ...`：并行首轮 1 次 retry 后通过；warm server 复跑 3/3 无重试通过。
+- `Ctrl-C` 停止临时前端，`rm -rf test-results` 清理产物。
+- `ss -ltnp '( sport = :3002 )'` / `git status --short` / `git diff --stat`：确认端口释放和变更范围。
+- `git diff --check` / `npx vitest run ...`：提交前最终检查通过。
+- `git add <TODO-020 文件清单>`：精确暂存本次文件，排除既有 `CLAUDE.md`、`package*.json`、`openapi`、`vitest.config.ts` 和旧 task 目录。
+- `git diff --cached --check`：首次因任务 markdown 末尾多余空行失败；修正后通过。
+- `git diff --cached --name-only`：确认暂存区只包含 TODO-020 文件。

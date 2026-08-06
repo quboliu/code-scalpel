@@ -1,0 +1,32 @@
+# Commands
+
+- `sed -n '1,240p' code-scalpel/src/lib/api/types/market.ts`
+- `sed -n '1,320p' code-scalpel/src/components/market/MarketQuickLook.tsx`
+- `sed -n '1,280p' code-scalpel/src/app/(dashboard)/market/_components/use-market-assets.ts`
+- `rg -n "MarketAssetResponse|actions|capabilities|kind:|owner_id:" code-scalpel/openapi/openapi.yaml`
+- `sed -n '10340,10440p' code-scalpel/openapi/openapi.yaml`
+- `sed -n '4560,4610p' code-scalpel/src/lib/api-types.gen.ts`
+- `git diff -- openapi/openapi.yaml`
+- `node -e "const p=require('./package.json'); console.log(JSON.stringify(p.scripts,null,2))"`
+- `apply_patch`：OpenAPI `MarketAssetResponse` 增加动作/能力字段。
+- `apply_patch`：手写 Market 类型增加动作/能力和 helper。
+- `apply_patch`：Quick-look 按后端 `actions` 控制按钮。
+- `apply_patch`：Market handler 执行路径增加动作门禁。
+- `npm run gen:api`
+- `npm run typecheck`
+- `rg ...`：第一次命令包含不存在的 `__tests__` / `tests` 路径，返回 2；随后用实际 `src/__tests__` 路径继续取证。
+- `node -e "const p=require('./package.json'); console.log(Boolean(p.devDependencies['@testing-library/react']), Boolean(p.devDependencies['@testing-library/jest-dom']), Boolean(p.devDependencies['@testing-library/user-event']))"`
+- `apply_patch`：新增 MarketQuickLook 动作契约组件测试。
+- `npx vitest run src/__tests__/components/market-quicklook-actions.test.tsx`
+- `npm run typecheck`
+- `apply_patch`：商业 e2e 增加 `diagram_paradigm.actions/capabilities` 断言。
+- `npm run build`
+- `curl -sS --max-time 10 -D .codex-scratch/20260708-market-actions.headers 'http://192.168.67.3:8000/api/v1/market/assets?type=diagram_paradigm&page_size=1' -o .codex-scratch/20260708-market-actions.json`
+- `cat .codex-scratch/20260708-market-actions.headers`
+- `node -e "...检查部署端 Market 响应字段形状..."`
+- `apply_patch`：商业 e2e doc 用例增加 `actions/capabilities` 与 Quick-look fork/borrow 按钮断言。
+- `ss -ltnp '( sport = :3001 or sport = :3002 or sport = :3003 )' || true`
+- `npx next dev -H 127.0.0.1 -p 3002`
+- `E2E_BASE_URL=http://127.0.0.1:3002 E2E_API_BASE_URL=http://192.168.67.3:8000 npx playwright test e2e/commercial-smoke.spec.ts --project=chromium -g "Market doc"`
+- `Ctrl-C`：停止本地 `3002` dev server。
+- `ss -ltnp '( sport = :3002 )' || true`

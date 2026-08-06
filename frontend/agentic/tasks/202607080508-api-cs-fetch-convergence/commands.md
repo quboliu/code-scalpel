@@ -1,0 +1,66 @@
+# TODO-021 commands
+
+> 记录本任务内所有命令 / 工具调用。输出摘要只保留关键事实，失败照样记录。
+
+- `pwd`：确认工作区为 `00-代码手术刀`。
+- `git status --short --branch`（frontend）：确认当前分支 `main...origin/main`，存在本任务外的脏文件与旧任务未跟踪文件。
+- `sed -n '1,240p' src/lib/api/_client.ts`：读取 API client 当前 direct/BFF helper。
+- `sed -n '1,220p' src/lib/server/backend.ts`：读取服务端后端转发器。
+- `sed -n '1,220p' src/app/api/cs/[...path]/route.ts`：读取 `/api/cs` route。
+- `rg -n "fetchRaw\\(|fetchApiBlob\\(|fetchApi<|fetchCsApi\\(|resolveApiBase\\(|legacyLocalBearerToken\\(|Authorization.*Bearer|localStorage\\.getItem\\(['\\\"]token['\\\"]\\)" src/lib src/app src/components src/modules e2e`：审计 direct fetch / localStorage token 调用点。
+- `find src/lib/api/domains -maxdepth 1 -type f -name '*.ts' -print`：列出 domain API 文件。
+- `sed -n '1,260p' src/lib/api/domains/agent.ts`：读取 agent JSON/SSE 调用。
+- `sed -n '1,260p' src/lib/api/domains/graph.ts`：读取 graph JSON/SSE 调用。
+- `sed -n '1,220p' src/__tests__/lib/api.test.ts`：读取 API client 单测。
+- `sed -n '1,200p' src/lib/api/index.ts`：读取 API re-export。
+- `sed -n '1,180p' e2e/helpers/commercial.ts`：读取 e2e helper 的 `/api/v1` 和 token 逻辑。
+- `sed -n '1,220p' src/lib/api/domains/cody.ts`：读取 Cody public/private 通道。
+- `sed -n '1,140p' src/lib/api/domains/space.ts`：读取 Space upload。
+- `sed -n '1,240p' src/app/(dashboard)/workbench/draw/hooks/useDiagramSets.ts`：失败，shell 未引用括号路径。
+- `sed -n '1,220p' src/app/(dashboard)/workbench/draw/hooks/useDrawAgentChat.ts`：失败，shell 未引用括号路径。
+- `sed -n '1,160p' src/app/(dashboard)/codesets/[id]/graph/map/_map/lib/geojsonApi.ts`：失败，shell 未引用括号路径。
+- `rg -n "TODO-021|TODO-020|收敛核心业务 fetch" 深度整改TODO计划-20260708.md`：定位 TODO-021。
+- `sed -n '1,240p' 'src/app/(dashboard)/workbench/draw/hooks/useDiagramSets.ts'`：读取 draw diagram hook。
+- `sed -n '1,220p' 'src/app/(dashboard)/workbench/draw/hooks/useDrawAgentChat.ts'`：读取 draw agent SSE hook。
+- `sed -n '1,160p' 'src/app/(dashboard)/codesets/[id]/graph/map/_map/lib/geojsonApi.ts'`：读取 map geojson 调用。
+- `sed -n '1,320p' src/components/graph-renderer/index.tsx`：读取 d2/plantuml render 调用。
+- `sed -n '544,576p' 深度整改TODO计划-20260708.md`：读取 TODO-021 正文。
+- `sed -n '80,160p' src/components/file-browser/codemirror-viewer.tsx`：读取 file-browser graph catalog 查询。
+- `sed -n '1,130p' 'src/app/(dashboard)/codesets/[id]/space/_hooks/use-space-collab.ts'`：读取 collab-token 获取逻辑。
+- `sed -n '180,230p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaDomainApi.ts'`：读取 cards domain endpoint 组装。
+- `sed -n '180,230p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaCodeApi.ts'`：读取 cards code endpoint 组装。
+- `sed -n '180,235p' 'src/app/(dashboard)/codesets/[id]/graph/cards/lib/cardsUaKnowledgeApi.ts'`：读取 cards knowledge endpoint 组装。
+- `rg -n "fetch\\(|resolve.*Endpoint|authHeaders|localStorage|getItem\\('token'\\)|getItem\\(\\\"token\\\"\\)" cardsUa*.ts`：定位 cards fetch/header 用法。
+- `sed -n '80,130p' src/modules/diagram-sets/pages/_components/DiagramMasonryGrid.tsx`：读取缩略图 blob fetch。
+- `sed -n '40,70p' src/modules/diagram-sets/pages/_components/diagram-sets-model.ts`：读取缩略图 URL 组装。
+- `mkdir -p agentic/tasks/202607080508-api-cs-fetch-convergence`：创建任务目录。
+- `apply_patch`：新增任务 01/02/03/commands。
+- `apply_patch`：修改 `src/lib/api/_client.ts`，新增 `/api/cs` raw/json/blob/SSE/public helpers。
+- `apply_patch`：修改 `src/lib/server/backend.ts` 与 `src/app/api/cs/[...path]/route.ts`，把 BFF 改为 raw passthrough，保留请求 content-type 与响应关键 header。
+- `apply_patch`：修改 `src/lib/api/index.ts`，导出新的 BFF helper。
+- `apply_patch`：迁移 `cody`、`agent`、`graph`、`space` domain 中的 private JSON/SSE/upload；`cody/public` 保持 direct anonymous。
+- `apply_patch`：迁移 draw hooks、GeoJSON、GraphRenderer、file-browser、space collab token、cards 三套 optional source、diagram thumbnail URL/blob fetch。
+- `apply_patch`：更新 API 单测、cards 单测、commercial e2e helper 和 Market response wait 条件。
+- `rg -n "localStorage\\.getItem\\(['\\\"]token['\\\"]\\)|Authorization.*Bearer|resolveApiBase\\(" src e2e`：复核剩余命中；业务调用已移除，剩余为 `_client.ts` legacy allowlist、server-side BFF bearer 转发、测试断言和匿名/Market direct URL。
+- `npx vitest run src/__tests__/lib/api.test.ts src/__tests__/codesets/ua-cards-domain-source-api.test.ts src/__tests__/codesets/ua-cards-code-source-api.test.ts src/__tests__/codesets/ua-cards-knowledge-source-api.test.ts`：4 个测试文件、32 个测试通过。
+- `npm run typecheck`：通过。
+- `npm run build`：通过，只有既有 lint warnings。
+- `npm run test`：118 个测试文件、594 个测试通过。
+- `sed -n '1,120p' e2e/commercial-smoke.spec.ts` / `sed -n '1,120p' e2e/helpers/auth.ts`：读取 e2e 登录与商业 smoke。
+- `ss -ltnp | rg ':3002|:8080|:3000'`：确认正式 3000 与后端 8080 在监听，3002 未占用。
+- `curl -sS -o /dev/null -w '%{http_code}\\n' http://localhost:8080/api/v1/health`：返回 404；该后端无此 health 路径。
+- `npm run dev -- -p 3002`：启动临时前端，不触碰正式 3000。
+- `npx playwright test e2e/commercial-smoke.spec.ts --project=chromium`：失败，未设置 `E2E_BASE_URL`，误打默认 3000，登录等待 `/codesets` 超时。
+- `E2E_BASE_URL=http://localhost:3002 npx playwright test e2e/commercial-smoke.spec.ts --project=chromium`：首轮全量受 dev 冷编译/登录等待影响，中断后定位。
+- `curl -sS -i -X POST http://localhost:3002/api/auth/login ...`：登录 200，响应写 HttpOnly session cookie。
+- `curl -sS -b <cookie> http://localhost:3002/api/cs/auth/me`、`/api/cs/projects?page_size=1`、`/api/cs/market/assets?...`：同 cookie 下 BFF session 与核心 API 200。
+- `E2E_BASE_URL=http://localhost:3002 npx playwright test e2e/commercial-smoke.spec.ts --project=chromium -g 'Market doc asset' --retries=0`：warm server 单条通过。
+- `E2E_BASE_URL=http://localhost:3002 npx playwright test e2e/commercial-smoke.spec.ts --project=chromium --retries=0`：4/4 通过。
+- `node - <<'NODE' ... Playwright 登录并检查 localStorage/cookie/API URLs ... NODE`：确认 `localStorage.token` 和 `auth-storage` 为 `null`，`document.cookie` 不含 `cs_token`，核心请求为 `/api/cs/auth/me`、`/api/cs/projects`，无 API failure。
+- `Ctrl-C`：停止临时 3002 dev server。
+- `rm -rf test-results agentic/tasks/202607080508-api-cs-fetch-convergence/cookies.txt`：删除 Playwright 产物和含 session token 的临时 cookie 文件。
+- `git status --short --branch` / `git diff --stat`：提交前复核，确认仍有本任务外脏文件，后续只暂存 TODO-021 文件。
+- `git add <TODO-021 文件清单>`：精确暂存本任务文件，排除既有无关脏文件。
+- `git diff --cached --name-only` / `git diff --cached --check` / `git diff --cached --stat`：暂存范围与 whitespace 复核通过。
+- `git commit -m "feat(api): converge fetch through session bff"`：提交 `7285269`。
+- `git push`：推送 `main`，`c5aca82..7285269`。

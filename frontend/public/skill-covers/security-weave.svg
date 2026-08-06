@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Security weave skill cover">
+  <rect width="640" height="360" fill="#F8FAFC"/>
+  <circle cx="112" cy="106" r="78" fill="#ECFDF5"/>
+  <circle cx="536" cy="262" r="88" fill="#FEF3C7"/>
+  <g fill="none" stroke-linecap="round" stroke-width="8" opacity=".9">
+    <path d="M64 124 C154 186 218 186 320 124 S486 62 576 124" stroke="#0EA5E9"/>
+    <path d="M64 180 C154 118 218 118 320 180 S486 242 576 180" stroke="#14B8A6"/>
+    <path d="M64 236 C154 174 218 174 320 236 S486 298 576 236" stroke="#A78BFA"/>
+  </g>
+  <path d="M320 86 L398 120 V184 C398 234 366 266 320 282 C274 266 242 234 242 184 V120Z" fill="#FFFFFF" stroke="#475569" stroke-width="3"/>
+  <path d="M288 184 L312 208 L354 152" fill="none" stroke="#14B8A6" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <g stroke="#CBD5E1" stroke-width="2" opacity=".8">
+    <path d="M110 70 V286 M530 70 V286 M158 70 V286 M482 70 V286"/>
+  </g>
+  <g fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2">
+    <circle cx="110" cy="124" r="10"/>
+    <circle cx="530" cy="180" r="10"/>
+    <circle cx="158" cy="236" r="10"/>
+    <circle cx="482" cy="124" r="10"/>
+  </g>
+</svg>

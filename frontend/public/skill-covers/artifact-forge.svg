@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Artifact forge skill cover">
+  <rect width="640" height="360" fill="#F8FAF9"/>
+  <path d="M0 272 C92 240 160 262 240 230 C332 194 410 216 494 246 C552 266 596 250 640 224 V360 H0Z" fill="#FEF3C7"/>
+  <g transform="translate(184 70)">
+    <path d="M136 0 L256 70 L136 140 L16 70Z" fill="#FFFFFF" stroke="#475569" stroke-width="3"/>
+    <path d="M136 0 V140 M16 70 H256" stroke="#CBD5E1" stroke-width="2.5"/>
+    <path d="M74 70 L136 34 L198 70 L136 106Z" fill="#E0F2FE" stroke="#0EA5E9" stroke-width="3"/>
+    <path d="M136 34 V106 M74 70 H198" stroke="#0EA5E9" stroke-width="2.5" opacity=".55"/>
+  </g>
+  <path d="M104 96 H162 M124 124 H196 M456 96 H536 M426 128 H506" stroke="#F59E0B" stroke-width="6" stroke-linecap="round"/>
+  <g fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2.5">
+    <rect x="78" y="198" width="122" height="56" rx="16"/>
+    <rect x="440" y="198" width="122" height="56" rx="16"/>
+  </g>
+  <path d="M108 226 H142 M154 226 H174 M470 226 H504 M516 226 H536" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
+  <path d="M226 232 C270 278 374 278 416 232" fill="none" stroke="#14B8A6" stroke-width="6" stroke-linecap="round"/>
+  <path d="M404 218 L424 234 L398 246" fill="none" stroke="#14B8A6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#F59E0B">
+    <circle cx="208" cy="158" r="6"/>
+    <circle cx="432" cy="158" r="6"/>
+    <circle cx="468" cy="174" r="5"/>
+    <circle cx="170" cy="174" r="5"/>
+  </g>
+</svg>
