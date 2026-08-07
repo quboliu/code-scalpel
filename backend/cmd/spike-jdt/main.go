@@ -19,11 +19,15 @@ func main() {
 
 func run() int {
 	var (
-		rootDir = flag.String("root", "/workspace/example/testdata/java-spike", "java source root")
+		rootDir = flag.String("root", "", "java source root (required; supply a repository-external fixture)")
 		outFile = flag.String("out", "", "snapshot output path (empty = stdout)")
 		timeout = flag.Duration("timeout", 5*time.Minute, "analysis timeout")
 	)
 	flag.Parse()
+	if *rootDir == "" {
+		log.Printf("-root is required; sample payloads are not stored in this repository")
+		return 2
+	}
 
 	cfg := javajdt.DefaultConfig()
 	if lsHome := os.Getenv("JDT_LS_HOME"); lsHome != "" {

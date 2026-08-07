@@ -261,12 +261,12 @@ docker-build:
 
 # ===== Quick analysis commands =====
 analyze-go:
-	@echo "Analyzing Go sample project..."
-	go run ./cmd/cli -lang=go -dir=./example/sample_project -pattern=./... -format=text
+	@test -n "$(SOURCE_DIR)" || (echo "SOURCE_DIR is required and must point outside the repository" >&2; exit 1)
+	go run ./cmd/cli -lang=go -dir="$(SOURCE_DIR)" -pattern=./... -format=text
 
 analyze-java:
-	@echo "Analyzing Java test data..."
-	go run ./cmd/cli -lang=java -dir=./example/testdata/java -format=text
+	@test -n "$(SOURCE_DIR)" || (echo "SOURCE_DIR is required and must point outside the repository" >&2; exit 1)
+	go run ./cmd/cli -lang=java -dir="$(SOURCE_DIR)" -format=text
 
 # Development server (web visualizer)
 serve-visualizer:

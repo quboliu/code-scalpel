@@ -13,6 +13,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_SEED_ASSETS_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/data/code-scalpel-seed-assets"
+WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+SYNTHETIC_FIXTURE_DIR="$WORKSPACE_ROOT/.scratchpad/space-acceptance-fixtures"
 
 API_BASE=${API_BASE:-http://localhost:8080/api/v1}
 EMAIL=${EMAIL:-admin@codescalpel.local}
@@ -27,6 +29,23 @@ HTTP_BODY=""
 PASS_COUNT=0
 FAIL_COUNT=0
 LAST_ERROR=""
+
+create_synthetic_image_fixtures() {
+  mkdir -p "$SYNTHETIC_FIXTURE_DIR"
+  python3 - "$SYNTHETIC_FIXTURE_DIR" <<'PY'
+import base64
+import pathlib
+import sys
+
+target = pathlib.Path(sys.argv[1])
+target.joinpath("pixel.png").write_bytes(base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+))
+target.joinpath("pixel.jpg").write_bytes(base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAEf/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oADAMBAAIAAwAAABAf/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPxB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPxB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxB//9k="
+))
+PY
+}
 
 url_encode() {
   local value=$1
@@ -545,12 +564,12 @@ test_upload_svg() {
 }
 
 test_upload_png() {
-  upload_and_check_kind "scripts/testdata/space-1x1.png" \
+  upload_and_check_kind "$SYNTHETIC_FIXTURE_DIR/pixel.png" \
     "$ACCEPTANCE_ROOT/upload/space-1x1.png" "image"
 }
 
 test_upload_jpg() {
-  upload_and_check_kind "scripts/testdata/space-1x1.jpg" \
+  upload_and_check_kind "$SYNTHETIC_FIXTURE_DIR/pixel.jpg" \
     "$ACCEPTANCE_ROOT/upload/space-1x1.jpg" "image"
 }
 
@@ -972,6 +991,7 @@ test_create_excalidraw() {
 }
 
 main() {
+  create_synthetic_image_fixtures
   if ! login; then
     echo "[FAIL] login: $LAST_ERROR"
     return 1

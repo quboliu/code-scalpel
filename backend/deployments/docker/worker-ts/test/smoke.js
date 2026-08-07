@@ -1,13 +1,15 @@
 const { execFileSync } = require("child_process");
-const fs = require("fs");
 const path = require("path");
 const protobuf = require("protobufjs");
+const { createCallsFixture } = require("./synthetic-fixture");
 
 const workerRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(workerRoot, "../../..");
 const protoPath = path.join(repoRoot, "proto/ir/v1/analysis.proto");
-const fixture = path.join(workerRoot, "testdata/calls");
 const dist = path.join(workerRoot, "dist/index.js");
+const fixture = createCallsFixture();
+
+process.on("exit", fixture.cleanup);
 
 const root = new protobuf.Root();
 const protobufRoot = path.dirname(require.resolve("protobufjs/package.json"));
@@ -19,7 +21,7 @@ root.resolvePath = (origin, target) => {
 };
 root.loadSync(protoPath, { keepCase: false }).resolveAll();
 
-const bytes = execFileSync(process.execPath, [dist, "--source", fixture, "--emit", "proto"], {
+const bytes = execFileSync(process.execPath, [dist, "--source", fixture.sourceRoot, "--emit", "proto"], {
   env: { ...process.env, TS_WORKER_PROTO: protoPath },
 });
 
@@ -37,6 +39,5 @@ if (nodes.length < 2) {
 }
 const calls = edges.filter((edge) => edge.type === "EDGE_TYPE_CALLS");
 if (calls.length < 1) {
-  fs.writeFileSync(path.join(workerRoot, "testdata/calls/out.pb"), bytes);
   throw new Error(`expected at least 1 CALLS edge, got ${calls.length}`);
 }

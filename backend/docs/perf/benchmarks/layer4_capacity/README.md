@@ -19,7 +19,6 @@
 docs/perf/benchmarks/layer4_capacity/
 ├── README.md                       本文件
 ├── config/
-│   ├── corpus.json                 5 个真实开源仓库描述
 │   └── criteria.json               4 准则阈值 + 拐点参数
 └── scripts/
     ├── fetch-corpus.sh             下载并打包语料
@@ -51,9 +50,9 @@ docs/perf/benchmarks/layer4_capacity/
 ### 1. 拉语料
 
 ```bash
-make fetch-corpus
-# 或带过滤
-CORPUS_DIR=$HOME/cache/corpus bash benchmarks/layer4_capacity/scripts/fetch-corpus.sh --only urfave-cli
+CONFIG=/path/outside/repository/corpus.json \
+CORPUS_DIR=/path/outside/repository/corpus-cache \
+bash benchmarks/layer4_capacity/scripts/fetch-corpus.sh
 ```
 
 ### 2. 起服务 + 创建测试 project
@@ -69,7 +68,7 @@ export AUTH_TOKEN=$(curl -sX POST http://localhost:8080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"...","password":"..."}' | jq -r .token)
 
-# 为每个语言创建若干 project（脚本由你按 corpus.json 写循环）
+# 为每个语言创建若干 project（语料清单由仓库外配置提供）
 # 输出 PROJECT_IDS_GO / _JAVA / _RUST 三个逗号分隔的 UUID 列表
 ```
 

@@ -62,7 +62,7 @@ func parseWorkerConfig() workerConfig {
 	flag.StringVar(&cfg.scenario, "scenario", "gin", "benchmark scenario")
 	flag.IntVar(&cfg.runs, "runs", 3, "number of fingerprint runs")
 	flag.StringVar(&cfg.output, "output", "", "output JSON path")
-	flag.StringVar(&cfg.fixture, "fixture", "", "source zip path; defaults to internal/bootstrap/assets/gin-v1.10.0.zip")
+	flag.StringVar(&cfg.fixture, "fixture", "", "source zip path (required; keep benchmark payloads outside the repository)")
 	flag.DurationVar(&cfg.timeout, "timeout", 10*time.Minute, "analyze timeout")
 	flag.Parse()
 	return cfg
@@ -82,9 +82,9 @@ func runWorkerBench(cfg workerConfig) error {
 		return err
 	}
 
-	fixture := cfg.fixture
+	fixture := strings.TrimSpace(cfg.fixture)
 	if fixture == "" {
-		fixture = filepath.Join(repoRoot, "internal", "bootstrap", "assets", "gin-v1.10.0.zip")
+		return errors.New("--fixture is required; benchmark payloads must be supplied from outside the repository")
 	}
 	if !filepath.IsAbs(fixture) {
 		fixture = filepath.Join(repoRoot, fixture)

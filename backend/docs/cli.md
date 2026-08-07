@@ -203,8 +203,8 @@ code-scalpel jobs get <job-id> --json
 原有 CLI 参数保持不变：
 
 ```bash
-code-scalpel -lang=go -dir=./example/sample_project -format=text
-code-scalpel -lang=java -dir=./example/testdata/java -format=ir-json
+code-scalpel -lang=go -dir=/path/to/go/source -format=text
+code-scalpel -lang=java -dir=/path/to/java/source -format=ir-json
 ```
 
 也就是说，新增平台 CLI 后，不影响当前基于 `-lang/-dir/-format` 的本地分析流程。

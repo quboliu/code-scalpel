@@ -6,12 +6,15 @@
 const { execFileSync } = require("child_process");
 const path = require("path");
 const protobuf = require("protobufjs");
+const { createMonorepoFixture } = require("./synthetic-fixture");
 
 const workerRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(workerRoot, "../../..");
 const protoPath = path.join(repoRoot, "proto/ir/v1/analysis.proto");
-const fixture = path.join(workerRoot, "testdata/monorepo");
 const dist = path.join(workerRoot, "dist/index.js");
+const fixture = createMonorepoFixture();
+
+process.on("exit", fixture.cleanup);
 
 const root = new protobuf.Root();
 const protobufRoot = path.dirname(require.resolve("protobufjs/package.json"));
@@ -23,7 +26,7 @@ root.resolvePath = (origin, target) => {
 };
 root.loadSync(protoPath, { keepCase: false }).resolveAll();
 
-const bytes = execFileSync(process.execPath, [dist, "--source", fixture, "--emit", "proto"], {
+const bytes = execFileSync(process.execPath, [dist, "--source", fixture.sourceRoot, "--emit", "proto"], {
   env: { ...process.env, TS_WORKER_PROTO: protoPath },
 });
 

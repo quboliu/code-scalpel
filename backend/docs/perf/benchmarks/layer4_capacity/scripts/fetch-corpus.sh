@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch real OSS repos described in config/corpus.json and bundle each as a ZIP
+# Fetch real OSS repos described by an external corpus file and bundle each as a ZIP
 # under ${CORPUS_DIR}. Idempotent: skips entries whose ZIP already exists.
 #
 # Usage:
@@ -8,12 +8,12 @@
 #
 # Env:
 #   CORPUS_DIR  default: ./.cache/corpus
-#   CONFIG      default: $(dirname $0)/../config/corpus.json
+#   CONFIG      required: repository-external corpus JSON
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CONFIG="${CONFIG:-${SCRIPT_DIR}/../config/corpus.json}"
+CONFIG="${CONFIG:-}"
 CORPUS_DIR="${CORPUS_DIR:-$(pwd)/.cache/corpus}"
 ONLY=""
 
@@ -26,6 +26,11 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown arg: $1" >&2; exit 2;;
   esac
 done
+
+if [[ -z "$CONFIG" ]]; then
+  echo "CONFIG is required and must point to a repository-external corpus JSON" >&2
+  exit 1
+fi
 
 if [[ ! -f "$CONFIG" ]]; then
   echo "Config not found: $CONFIG" >&2

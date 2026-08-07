@@ -19,11 +19,15 @@ func main() {
 
 func run() int {
 	var (
-		rootDir = flag.String("root", "/workspace/example/testdata/rust-spike", "rust source root")
+		rootDir = flag.String("root", "", "rust source root (required; supply a repository-external fixture)")
 		outFile = flag.String("out", "", "snapshot output path (empty = stdout)")
 		timeout = flag.Duration("timeout", 5*time.Minute, "analysis timeout")
 	)
 	flag.Parse()
+	if *rootDir == "" {
+		log.Printf("-root is required; sample payloads are not stored in this repository")
+		return 2
+	}
 
 	cfg := rustanalyzer.DefaultConfig()
 	if raCmd := os.Getenv("RUST_ANALYZER_CMD"); raCmd != "" {

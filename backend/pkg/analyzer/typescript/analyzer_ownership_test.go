@@ -11,8 +11,8 @@ import (
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
 )
 
-// TestPackageOwnershipMonorepo drives the real Node worker against the committed
-// testdata/monorepo fixture and asserts the package-ownership contract that the zod
+// TestPackageOwnershipMonorepo drives the real Node worker against a runtime-generated
+// monorepo fixture and asserts the package-ownership contract that the zod
 // production bug violated:
 //
 //   - files are grouped into per-directory packages (packages/alpha, packages/beta,
@@ -32,7 +32,7 @@ func TestPackageOwnershipMonorepo(t *testing.T) {
 	workerIndex := envOr("CS_TS_WORKER_INDEX", filepath.Join(repoRoot, "deployments", "docker", "worker-ts", "dist", "index.js"))
 	workerDir := filepath.Dir(filepath.Dir(workerIndex)) // .../worker-ts
 	protoPath := filepath.Join(repoRoot, "proto", "ir", "v1", "analysis.proto")
-	fixture := filepath.Join(workerDir, "testdata", "monorepo")
+	fixture := syntheticMonorepoFixture(t)
 
 	nodeCmd := envOr("CS_TS_WORKER_NODE", "node")
 	if reason := workerUnavailable(nodeCmd, workerIndex, workerDir, protoPath, fixture); reason != "" {
@@ -132,6 +132,26 @@ func TestPackageOwnershipMonorepo(t *testing.T) {
 			t.Fatalf("file %q contained by package %q, want %q", rel, owner.GetQualifiedName(), want)
 		}
 	}
+}
+
+func syntheticMonorepoFixture(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "monorepo")
+	files := map[string]string{
+		"index.ts":                `export const rootVersion = "1.0.0";`,
+		"packages/alpha/index.ts": `export const alpha = (value: number) => parseInt(String(value), 10) + 1;`,
+		"packages/beta/index.ts":  `export const beta = (name: string) => { console.log(name); return name; };`,
+	}
+	for relativePath, content := range files {
+		path := filepath.Join(root, filepath.FromSlash(relativePath))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("create synthetic fixture directory: %v", err)
+		}
+		if err := os.WriteFile(path, []byte(content+"\n"), 0o644); err != nil {
+			t.Fatalf("write synthetic fixture: %v", err)
+		}
+	}
+	return root
 }
 
 func repoRootForTest(t *testing.T) string {

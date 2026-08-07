@@ -22,6 +22,7 @@ DATE="${DATE:-$(date +%Y-%m-%d)}"
 RUNS_DIR="${RUNS_DIR:-runs}"
 GIT_SHA="$(git rev-parse --short HEAD)"
 GIN_PROJECT_ID="${GIN_PROJECT_ID:-d90cc154-53cc-4693-809b-94d201f26af0}"
+WORKER_BENCH_FIXTURE="${WORKER_BENCH_FIXTURE:-}"
 NEO4J_PASSWORD="${NEO4J_PASSWORD:-Admin123456!}"
 API_BASE="${API_BASE:-http://localhost:8080}"
 LOGIN_EMAIL="${LOGIN_EMAIL:-admin@codescalpel.local}"
@@ -43,9 +44,13 @@ ensure_bench() {
 }
 
 run_bench_worker() {
+  if [[ -z "$WORKER_BENCH_FIXTURE" ]]; then
+    echo "WORKER_BENCH_FIXTURE must point to a repository-external source ZIP" >&2
+    return 1
+  fi
   echo "[nightly] bench-worker (gin, 3 runs)..."
   ensure_bench bench-worker
-  /tmp/bench-worker --fixture=internal/bootstrap/assets/gin-v1.10.0.zip --runs=3 \
+  /tmp/bench-worker --fixture="$WORKER_BENCH_FIXTURE" --runs=3 \
     --output="$RUNS_DIR/nightly-$DATE-worker.json"
 }
 

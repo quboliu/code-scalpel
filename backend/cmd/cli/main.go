@@ -81,6 +81,6 @@ Examples:
   code-scalpel projects graph <project-id> --output graph.json --json
 
 Legacy offline analysis examples:
-  code-scalpel -lang=go -dir=./example/sample_project -format=text
-  code-scalpel -lang=java -dir=./example/testdata/java -format=ir-json`)
+  code-scalpel -lang=go -dir=/path/to/go/source -format=text
+  code-scalpel -lang=java -dir=/path/to/java/source -format=ir-json`)
 }

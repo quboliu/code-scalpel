@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-FIXTURES_FILE="${SCRIPT_DIR}/fixtures.yaml"
+FIXTURES_FILE="${AGENT_EVAL_FIXTURES_FILE:-}"
 RUNS_DIR="${AGENT_EVAL_RUNS_DIR:-${SCRIPT_DIR}/runs}"
 RUNS="${RUNS:-2}"
 RETRY_LIMIT="${AGENT_EVAL_RETRY_LIMIT:-1}"
@@ -36,6 +36,7 @@ usage() {
 环境变量（可覆盖）：
   RUNS                             默认 2
   AGENT_EVAL_RETRY_LIMIT           默认 1
+  AGENT_EVAL_FIXTURES_FILE         必填；仓库外 fixture/question YAML 路径
   AGENT_EVAL_RUNS_DIR              默认 scripts/agent-eval/runs
   CODE_SCALPEL_API_BASE            默认 http://localhost:8080/api/v1
   CODE_SCALPEL_EMAIL/PASSWORD       登录凭据
@@ -553,6 +554,10 @@ PY
 }
 
 main() {
+  if [[ -z "$FIXTURES_FILE" ]]; then
+    echo "AGENT_EVAL_FIXTURES_FILE 未设置；评估样例必须从仓库外提供" >&2
+    exit 1
+  fi
   if [[ "${1-}" == "--help" || "${1-}" == "-h" ]]; then
     usage
     exit 0

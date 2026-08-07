@@ -13,8 +13,7 @@
 #   PASSWORD             default capacity-test-pw-12345
 #   DISPLAY_NAME         default Capacity Test
 #   PROJECTS_PER_LANG    default 4
-#   ZIP_PATH             default ${CORPUS_DIR}/urfave-cli.zip
-#   CORPUS_DIR           default $(pwd)/.cache/corpus
+#   ZIP_PATH             required: repository-external source ZIP
 #   OUT_ENV              default .env.capacity
 #
 # Output: .env.capacity (sourceable)
@@ -32,17 +31,21 @@ PROJECTS_PER_LANG="${PROJECTS_PER_LANG:-4}"
 # Note: the ZIP_PATH below is single — using a Go ZIP for Java/Rust projects
 # will yield analyze failures, so override LANGUAGES when corpora aren't matched.
 LANGUAGES="${LANGUAGES:-go java rust}"
-CORPUS_DIR="${CORPUS_DIR:-$(pwd)/.cache/corpus}"
-ZIP_PATH="${ZIP_PATH:-${CORPUS_DIR}/urfave-cli.zip}"
+ZIP_PATH="${ZIP_PATH:-}"
 OUT_ENV="${OUT_ENV:-.env.capacity}"
 
 for cmd in curl jq; do
   command -v "$cmd" >/dev/null || { echo "Missing: $cmd" >&2; exit 1; }
 done
 
+if [[ -z "$ZIP_PATH" ]]; then
+  echo "ZIP_PATH is required and must point to a repository-external source ZIP" >&2
+  exit 1
+fi
+
 if [[ ! -f "$ZIP_PATH" ]]; then
   echo "ZIP not found: $ZIP_PATH" >&2
-  echo "Run 'make fetch-corpus' first (or set ZIP_PATH to an existing file)." >&2
+  echo "Set ZIP_PATH to an existing repository-external source ZIP." >&2
   exit 1
 fi
 ZIP_SIZE=$(stat -c %s "$ZIP_PATH" 2>/dev/null || stat -f %z "$ZIP_PATH")

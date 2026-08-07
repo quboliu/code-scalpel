@@ -3,12 +3,12 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${SPIKE_IMAGE:-cs-spike-rust:v1.2}"
-SNAPSHOT_REL="${SPIKE_SNAPSHOT:-agentic/tasks/202605262134-v1.2-W11-rust-e2e-docker/baseline/sample.ir.json}"
+SNAPSHOT_REL="${SPIKE_SNAPSHOT:-.scratchpad/spike-rust/sample.ir.json}"
 SNAPSHOT="$REPO_ROOT/$SNAPSHOT_REL"
 ROOT_IN_CONTAINER="/workspace"
 OUT_IN_CONTAINER="$ROOT_IN_CONTAINER/$SNAPSHOT_REL"
 TIMEOUT="${SPIKE_TIMEOUT:-5m}"
-TARGET_ROOT="${SPIKE_RUST_ROOT:-$ROOT_IN_CONTAINER/example/testdata/rust-spike}"
+TARGET_ROOT="${SPIKE_RUST_ROOT:-}"
 SCRIPT_TIMEOUT="${SPIKE_SCRIPT_TIMEOUT:-5m}"
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -18,6 +18,11 @@ fi
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "missing dependency: jq" >&2
+  exit 1
+fi
+
+if [[ -z "$TARGET_ROOT" ]]; then
+  echo "SPIKE_RUST_ROOT must point to a repository-external source tree mounted in the container" >&2
   exit 1
 fi
 

@@ -45,7 +45,7 @@
       `OwnerController` / `PetController` / `VisitController` 等真实
       `@GetMapping`/`@PostMapping` 控制器）作为 Java 样例（替换或新增），让生产
       图谱真实展示 Java route→handler 边。仓库已有源码
-      `internal/bootstrap/assets/spring-petclinic-main.zip`（47 个 .java，含路由）。
+      由调用者通过仓库外 fixture 路径提供 Java 源码归档。
     - **blocker**：v1.3.1 起 Java 分析只吃 **bytecode (.class)**，petclinic 是
       **源码**，需先 Maven 编译成 .class 再打包 seed（参照 spring-core 的预解包
       .class 树做法）。codex 已试，但**离线环境 Maven 下不到
