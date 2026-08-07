@@ -1,7 +1,7 @@
 import { Code2 } from 'lucide-react'
 
 import type { HomeLandingCopy } from '@/components/home/copy'
-import { Blob, BulletList, FONT_DISPLAY, IconBlock, ScreenshotFrame } from '@/components/home/shared'
+import { Blob, BulletList, FONT_DISPLAY, IconBlock, ProductPreviewFrame } from '@/components/home/shared'
 
 export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilities'] }) {
     return (
@@ -45,7 +45,7 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
                             opacity: 0.7,
                         }}
                     />
-                    <ScreenshotFrame src="/homepage-design/profile.png" alt="Project profile" withBar />
+                    <ProductPreviewFrame label="Project profile preview" withBar accent="#FFD23F" />
                 </div>
             </div>
 
@@ -62,7 +62,7 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
                             opacity: 0.7,
                         }}
                     />
-                    <ScreenshotFrame src="/homepage-design/graph.png" alt="Knowledge graph" withBar />
+                    <ProductPreviewFrame label="Knowledge graph preview" withBar accent="#22B8FF" />
                 </div>
                 <div className="order-2 max-[900px]:order-none">
                     <div className="mb-4 text-sm font-bold tracking-[0.08em] text-[#22B8FF]">
@@ -105,7 +105,7 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
                             opacity: 0.7,
                         }}
                     />
-                    <ScreenshotFrame src="/homepage-design/studio.png" alt="Studio workbench" withBar />
+                    <ProductPreviewFrame label="Studio workbench preview" withBar accent="#34D07A" />
                 </div>
             </div>
         </section>

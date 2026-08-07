@@ -21,6 +21,8 @@ Thumbs.db
 /backend/internal/bootstrap/templates/
 /frontend/e2e/fixtures/
 /frontend/src/lib/studio/__fixtures__/
+/frontend/public/homepage-design/
+/public/homepage-design/
 /backend/deployments/docker/worker-ts/testdata/
 /backend/deployments/docker/worker-ts/dist/
 /backend/scripts/testdata/

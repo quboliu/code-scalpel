@@ -1,7 +1,7 @@
 import { Network } from 'lucide-react'
 
 import type { HomeLandingCopy } from '@/components/home/copy'
-import { Blob, FONT_DISPLAY, IconBlock, ScreenshotFrame } from '@/components/home/shared'
+import { Blob, FONT_DISPLAY, IconBlock, ProductPreviewFrame } from '@/components/home/shared'
 
 const DIAGRAM_ENGINES = ['Mermaid', 'PlantUML', 'D2', 'Graphviz', 'Markmap', 'Excalidraw', 'draw.io'] as const
 
@@ -25,7 +25,7 @@ export function DiagramsSection({ copy }: { copy: HomeLandingCopy['diagrams'] })
                             opacity: 0.7,
                         }}
                     />
-                    <ScreenshotFrame src="/homepage-design/diagram.png" alt="Diagrams" />
+                    <ProductPreviewFrame label="Diagram workspace preview" accent="#8B5CF6" />
                 </div>
                 <div>
                     <div className="mb-4 flex items-center gap-3">

@@ -1,7 +1,7 @@
 import { Zap } from 'lucide-react'
 
 import type { HomeLandingCopy } from '@/components/home/copy'
-import { Blob, FONT_DISPLAY, IconBlock, ScreenshotFrame } from '@/components/home/shared'
+import { Blob, FONT_DISPLAY, IconBlock, ProductPreviewFrame } from '@/components/home/shared'
 
 export function TackSection({ copy }: { copy: HomeLandingCopy['tack'] }) {
     return (
@@ -38,7 +38,7 @@ export function TackSection({ copy }: { copy: HomeLandingCopy['tack'] }) {
                         opacity: 0.7,
                     }}
                 />
-                <ScreenshotFrame src="/homepage-design/skills.png" alt="Agent skills" />
+                <ProductPreviewFrame label="Agent skills preview" accent="#F43F5E" />
             </div>
         </section>
     )

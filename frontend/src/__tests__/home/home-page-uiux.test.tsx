@@ -7,8 +7,7 @@
  * - Hero 导航 href 集合收敛于四个真实锚点，无外部 docs 假链接；次 CTA 为
  *   #capabilities，主 CTA 保留 /codesets；
  * - HomeStyles 输出不含远端 @import，且含 prefers-reduced-motion 动画关闭规则；
- * - ScreenshotFrame 迁移 next/image 后的可观察结构/尺寸契约（真实 intrinsic
- *   width/height、sizes、保持 w-full h-auto 与 alt）；
+ * - ProductPreviewFrame 保持可访问标签，并且不依赖样例截图或图片 payload；
  * - homeTokens 为稳定导出；首页 main 维持亮色基调；
  * - 字体经 next/font/google 在 server 边界自托管，不经客户端 effect/运行时注入。
  */
@@ -28,7 +27,7 @@ vi.mock('@/lib/i18n', () => ({
 }))
 
 import Home from '@/app/page'
-import { FONT_BODY, FONT_DISPLAY, FONT_MONO, HomeStyles, homeTokens, ScreenshotFrame } from '@/components/home/shared'
+import { FONT_BODY, FONT_DISPLAY, FONT_MONO, HomeStyles, homeTokens, ProductPreviewFrame } from '@/components/home/shared'
 
 const REAL_ANCHORS = ['capabilities', 'diagrams', 'tack', 'platform'] as const
 
@@ -107,34 +106,18 @@ describe('P01 #2/#3 HomeStyles 全局 CSS', () => {
     })
 })
 
-describe('P01 #6 ScreenshotFrame → next/image', () => {
-    it('graph.png 按真实 intrinsic 尺寸 2934×1708 渲染，保留 alt/sizes/响应式类', () => {
-        render(<ScreenshotFrame src="/homepage-design/graph.png" alt="Knowledge graph" withBar />)
-        const img = screen.getByAltText('Knowledge graph')
-        expect(img.getAttribute('width')).toBe('2934')
-        expect(img.getAttribute('height')).toBe('1708')
-        expect(img.getAttribute('sizes')).toBeTruthy()
-        expect(img.className).toContain('w-full')
-        expect(img.className).toContain('h-auto')
+describe('P01 #6 repository-neutral product preview', () => {
+    it('渲染具可访问标签的抽象预览，不包含图片 payload', () => {
+        render(<ProductPreviewFrame label="Knowledge graph preview" withBar accent="#22B8FF" />)
+        const preview = screen.getByRole('img', { name: 'Knowledge graph preview' })
+        expect(preview.getAttribute('data-product-preview')).toBe('abstract')
+        expect(preview.querySelector('img')).toBeNull()
     })
 
-    it('1440×1000 档资产（diagram/skills/studio/market/monitor）渲染正确尺寸', () => {
-        render(<ScreenshotFrame src="/homepage-design/diagram.png" alt="Diagrams" />)
-        const img = screen.getByAltText('Diagrams')
-        expect(img.getAttribute('width')).toBe('1440')
-        expect(img.getAttribute('height')).toBe('1000')
-    })
-
-    it('profile.png 按 2934×1726 渲染', () => {
-        render(<ScreenshotFrame src="/homepage-design/profile.png" alt="Project profile" withBar />)
-        const img = screen.getByAltText('Project profile')
-        expect(img.getAttribute('width')).toBe('2934')
-        expect(img.getAttribute('height')).toBe('1726')
-    })
-
-    it('shared.tsx 经 next/image 实现截图（源码静态契约）', () => {
+    it('shared.tsx 不引用首页样例目录或 next/image（源码静态契约）', () => {
         const src = readFileSync(path.resolve(process.cwd(), 'src/components/home/shared.tsx'), 'utf8')
-        expect(src).toContain("from 'next/image'")
+        expect(src).not.toContain('homepage-design')
+        expect(src).not.toContain("from 'next/image'")
     })
 })
 

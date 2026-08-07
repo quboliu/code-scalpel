@@ -1,6 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
 
-import Image from 'next/image'
 import type { CSSProperties, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -171,39 +170,55 @@ export function BrowserChrome({ withBar = false }: { withBar?: boolean }) {
 }
 
 /**
- * 首页截图资产的真实 intrinsic 尺寸（public/homepage-design/*，已逐一核实）。
- * next/image 需要明确的 width/height 以保持纵横比并避免 CLS。
+ * Data-free product preview used by the public landing page. The abstract
+ * surfaces preserve the visual rhythm without embedding repository payloads,
+ * generated documents, task statistics, or user-created content.
  */
-const SCREENSHOT_DIMENSIONS: Record<string, { width: number; height: number }> = {
-    '/homepage-design/diagram.png': { width: 1440, height: 1000 },
-    '/homepage-design/skills.png': { width: 1440, height: 1000 },
-    '/homepage-design/studio.png': { width: 1440, height: 1000 },
-    '/homepage-design/market.png': { width: 1440, height: 1000 },
-    '/homepage-design/monitor.png': { width: 1440, height: 1000 },
-    '/homepage-design/graph.png': { width: 2934, height: 1708 },
-    '/homepage-design/profile.png': { width: 2934, height: 1726 },
-}
-
-/** 截图在 ≤900px 断点近全宽；桌面下位于 max-w 1240 容器的半栏（≈620px）。 */
-const SCREENSHOT_SIZES = '(max-width: 900px) 100vw, 620px'
-
-export function ScreenshotFrame({
-    src,
-    alt,
+export function ProductPreviewFrame({
+    label,
     withBar = false,
+    accent = homeTokens.color.accentBlue,
 }: {
-    src: string
-    alt: string
+    label: string
     withBar?: boolean
+    accent?: string
 }) {
-    const { width, height } = SCREENSHOT_DIMENSIONS[src] ?? { width: 1440, height: 1000 }
     return (
         <div
             className="relative z-[1] overflow-hidden border border-[#E7E9EC] bg-white"
             style={{ borderRadius: homeTokens.radius.screenshot, boxShadow: homeTokens.shadow.screenshot }}
+            role="img"
+            aria-label={label}
+            data-product-preview="abstract"
         >
             <BrowserChrome withBar={withBar} />
-            <Image src={src} alt={alt} width={width} height={height} sizes={SCREENSHOT_SIZES} className="block h-auto w-full" />
+            <div className="grid aspect-[36/25] grid-cols-[0.3fr_1fr] bg-[#FBFCFD]" aria-hidden="true">
+                <div className="border-r border-[#E7E9EC] bg-white p-[7%]">
+                    <span className="mb-[12%] block aspect-square w-[22%] rounded-[30%]" style={{ background: accent }} />
+                    {[72, 88, 64, 79, 56].map((width) => (
+                        <span
+                            key={width}
+                            className="mb-[9%] block h-[3.5%] min-h-1 rounded-full bg-[#E7E9EC]"
+                            style={{ width: `${width}%` }}
+                        />
+                    ))}
+                </div>
+                <div className="grid grid-rows-[auto_1fr] gap-[5%] p-[6%]">
+                    <div className="flex items-center justify-between">
+                        <span className="block h-2.5 w-[38%] rounded-full bg-[#DCE1E7]" />
+                        <span className="block h-5 w-[18%] rounded-full" style={{ background: `${accent}22` }} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-[5%]">
+                        {[0, 1, 2, 3].map((index) => (
+                            <span
+                                key={index}
+                                className="rounded-[10px] border border-[#E7E9EC] bg-white"
+                                style={index === 0 ? { borderColor: `${accent}66`, background: `${accent}0D` } : undefined}
+                            />
+                        ))}
+                    </div>
+                </div>
+            </div>
         </div>
     )
 }
