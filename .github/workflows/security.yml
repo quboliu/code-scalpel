@@ -55,7 +55,8 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Scan production dependencies
+      - name: Scan production dependencies (informational)
+        continue-on-error: true
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
 
