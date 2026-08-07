@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
+	driverneo4j "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
 	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 	irv1 "github.com/quboliu/code-scalpel/backend/proto/ir/v1"
-	driverneo4j "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 type relationCount struct {

@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm run test",
     "gate": "bash scripts/gate.sh",
-    "hooks:install": "git config core.hooksPath scripts/hooks",
+    "hooks:install": "make -C .. hooks",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:st": "playwright test e2e/studio-st --workers=2",

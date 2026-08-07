@@ -25,9 +25,6 @@ const DefaultEmail = "admin@codescalpel.local"
 // DefaultPassword is the default admin password.
 const DefaultPassword = "Admin123456!"
 
-// DefaultSeedAssetsRoot is the canonical external seed asset root used by dev compose.
-const DefaultSeedAssetsRoot = "/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets"
-
 // APIBase returns the API base URL, preferring the TEST_API_BASE env var.
 func APIBase() string {
 	if v := os.Getenv("TEST_API_BASE"); v != "" {
@@ -46,7 +43,7 @@ func SampleZIPPath(t *testing.T) string {
 	}
 	sourceDir := os.Getenv("TEST_SAMPLE_CODESET_DIR")
 	if sourceDir == "" {
-		sourceDir = filepath.Join(DefaultSeedAssetsRoot, "codesets", "pd")
+		t.Skip("set TEST_SAMPLE_CODESET_DIR or TEST_SAMPLE_ZIP to an external seed fixture")
 	}
 	if info, err := os.Stat(sourceDir); err != nil || !info.IsDir() {
 		t.Skipf("sample codeset dir not found at %s; set TEST_SAMPLE_CODESET_DIR or TEST_SAMPLE_ZIP", sourceDir)

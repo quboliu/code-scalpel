@@ -131,7 +131,7 @@ services:
       - DEEPSEEK_API_KEY=perf-dummy-key-route-registration-only
       - DEEPSEEK_BASE_URL=http://127.0.0.1:1
     volumes:
-      - "${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}:/app/seed-assets:ro"
+      - "${CS_SEED_ASSETS_HOST_DIR:-../../data/code-scalpel-seed-assets}:/app/seed-assets:ro"
     tmpfs:
       - /app/.code-scalpel/memories
     deploy:

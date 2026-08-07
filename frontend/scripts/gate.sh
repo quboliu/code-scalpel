@@ -8,7 +8,9 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   exit 1
 }
 
-cd "$repo_root"
+frontend_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+cd "$frontend_root"
 
 run_step() {
   local name="$1"
@@ -66,9 +68,20 @@ MSG
 run_studio_st_gate() {
   local studio_paths='^(src/components/studio/|src/lib/studio/|src/lib/mermaid/|src/components/composer/|e2e/studio-st/)'
   local base changed
-  base="$(git merge-base HEAD '@{upstream}' 2>/dev/null || git merge-base HEAD origin/main 2>/dev/null || echo '')"
-  changed="$( { [[ -n "$base" ]] && git diff --name-only "$base" HEAD; git status --porcelain | awk '{print $NF}'; } 2>/dev/null )"
-  if [[ -n "$base" ]] && ! grep -qE "$studio_paths" <<<"$changed"; then
+  base="${CS_GATE_BASE_SHA:-}"
+  if [[ -n "$base" ]] && ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+    base=""
+  fi
+  if [[ -z "$base" ]]; then
+    base="$(git merge-base HEAD '@{upstream}' 2>/dev/null || git merge-base HEAD origin/main 2>/dev/null || echo '')"
+  fi
+  changed="$(
+    {
+      [[ -n "$base" ]] && git diff --name-only "$base" HEAD -- .
+      git status --porcelain -- . | cut -c4-
+    } 2>/dev/null | sed 's#^frontend/##'
+  )"
+  if ! grep -qE "$studio_paths" <<<"$changed"; then
     echo
     echo "==> gate: studio-st smoke（跳过——本次改动不涉及 studio 相关路径）"
     return 0

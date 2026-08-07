@@ -836,9 +836,9 @@ func (s *Service) collectGenerationMetricSnapshots(ctx context.Context) []Metric
 	queries := []MetricSnapshot{
 		{Key: "generation_in_progress", Label: "Generation runs in progress", Unit: "runs", Query: "sum(codescalpel_generation_runs_in_progress)"},
 		{Key: "generation_queue_depth", Label: "Generation queue depth", Unit: "runs", Query: "sum(codescalpel_generation_run_queue_depth)"},
-		{Key: "generation_success_1h", Label: "Successful generation runs (1h)", Unit: "runs", Query: "sum(increase(codescalpel_generation_runs_processed_total{status=\"success\"}[1h]))"},
+		{Key: "generation_success_1h", Label: "Successful generation runs (1h)", Unit: "runs", Query: "sum(increase(codescalpel_generation_runs_processed_total{status=\"success\"}[1h]))"}, // gitleaks:allow -- Prometheus query, not a credential.
 		{Key: "generation_failed_1h", Label: "Failed generation runs (1h)", Unit: "runs", Query: "sum(increase(codescalpel_generation_runs_processed_total{status=\"failed\"}[1h]))"},
-		{Key: "generation_p95", Label: "Generation p95 latency", Unit: "s", Query: "histogram_quantile(0.95, sum(rate(codescalpel_generation_run_duration_seconds_bucket[5m])) by (le))"},
+		{Key: "generation_p95", Label: "Generation p95 latency", Unit: "s", Query: "histogram_quantile(0.95, sum(rate(codescalpel_generation_run_duration_seconds_bucket[5m])) by (le))"}, // gitleaks:allow -- Prometheus query, not a credential.
 	}
 
 	for idx := range queries {

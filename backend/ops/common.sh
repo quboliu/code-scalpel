@@ -16,7 +16,7 @@ REPO_ROOT="$(cd "$OPS_DIR/.." && pwd)"
 COMPOSE_DIR="$REPO_ROOT/deployments"
 WORKSPACE_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
 DATA_DIR="${CS_DATA_DIR:-$WORKSPACE_ROOT/data/code-scalpel}"
-SEED_ASSETS_ROOT="${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}"
+SEED_ASSETS_ROOT="${CS_SEED_ASSETS_HOST_DIR:-$WORKSPACE_ROOT/data/code-scalpel-seed-assets}"
 
 # ---- 容器名（docker-compose 里写死的 container_name）-------------------------
 PG_CONTAINER="codescalpel-postgres"

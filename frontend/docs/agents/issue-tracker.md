@@ -1,6 +1,6 @@
 # Issue tracker：GitHub
 
-本仓的 Issue 与 PRD 存放在 `quboliu/code-scalpel` 的 GitHub Issues。所有操作使用 `gh` CLI，并在本仓目录内执行，让 `gh` 从 Git remote 自动识别仓库。
+本仓的 Issue 与 PRD 存放在 `quboliu/code-scalpel` 的 GitHub Issues。所有操作使用 `gh` CLI，并在 monorepo 内执行，让 `gh` 从 Git remote 自动识别仓库。
 
 ## 约定
 

@@ -34,9 +34,7 @@ gate:
 
 # Install versioned Git hooks for this clone.
 hooks:
-	@git config core.hooksPath scripts/hooks
-	@chmod +x scripts/hooks/pre-push
-	@echo "Installed Git hooks: core.hooksPath=scripts/hooks"
+	@$(MAKE) -C .. hooks
 
 # Build CLI tool
 build-cli:

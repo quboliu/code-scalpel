@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	"github.com/quboliu/code-scalpel/backend/internal/database"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
@@ -52,7 +53,6 @@ import (
 	"github.com/quboliu/code-scalpel/backend/pkg/scripts"
 	s3client "github.com/quboliu/code-scalpel/backend/pkg/storage/s3"
 	"github.com/quboliu/code-scalpel/backend/pkg/worker"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

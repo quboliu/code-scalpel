@@ -1,0 +1,13 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public upstream archives and deliberate DLP test fixtures"
+paths = [
+  '''backend/internal/bootstrap/assets/.*\.zip''',
+  '''backend/pkg/dlp/dlp_test\.go''',
+  '''pkg/dlp/dlp_test\.go''',
+    '''pkg/api/observability/service\.go''',
+    '''agentic/tasks/202605300300-doc-creation-mvp-foundation/02-current-state\.md''',
+    '''agentic/tasks/202605300946-workbench-doc-status-review/05-delivery\.md''',
+  ]

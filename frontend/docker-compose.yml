@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: code-scalpel:latest
+    image: code-scalpel-web:latest
     container_name: codescalpel-frontend
     ports:
       - "${FRONTEND_PORT:-3000}:3000"

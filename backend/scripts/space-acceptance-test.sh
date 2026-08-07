@@ -11,6 +11,9 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEFAULT_SEED_ASSETS_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/data/code-scalpel-seed-assets"
+
 API_BASE=${API_BASE:-http://localhost:8080/api/v1}
 EMAIL=${EMAIL:-admin@codescalpel.local}
 PASSWORD=${PASSWORD:-Admin123456!}
@@ -596,7 +599,7 @@ test_create_drawio_empty() {
 
 test_create_d2() {
   local path="$ACCEPTANCE_ROOT/schema.d2"
-  local template="${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}/diagrams/node-edge.d2"
+  local template="${CS_SEED_ASSETS_HOST_DIR:-$DEFAULT_SEED_ASSETS_DIR}/diagrams/node-edge.d2"
   local payload
   local encoded
 

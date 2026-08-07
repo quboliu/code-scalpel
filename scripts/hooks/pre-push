@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  echo "pre-push: must run inside a Git worktree." >&2
+  exit 1
+}
+
+echo "pre-push: running the monorepo quality gate"
+
+if ! make -C "$repo_root" gate; then
+  cat >&2 <<'MSG'
+pre-push: monorepo gate failed; push rejected.
+If an emergency bypass is required, use git push --no-verify and document the reason.
+MSG
+  exit 1
+fi

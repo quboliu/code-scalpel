@@ -169,7 +169,7 @@ services:
         bind:
           create_host_path: false
       - "${CS_CSUI_DATA_DIR:-../../data/code-scalpel-csui}/server-memories:/app/.code-scalpel/memories"
-      - "${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}:/app/seed-assets:ro"
+      - "${CS_SEED_ASSETS_HOST_DIR:-../../data/code-scalpel-seed-assets}:/app/seed-assets:ro"
     depends_on:
       postgres:
         condition: service_healthy

@@ -17,7 +17,7 @@
 - Skill 模型: `internal/models/skill.go`
 - Skill seed: `internal/bootstrap/seed_skills.go`
 - System document template seed: 本次新增 `internal/bootstrap/seed_doc_templates.go`
-- Doc Collections API: `pkg/api/doccollection`
+- Doc Collections routes: `pkg/api/doccollection`
 - Tack Skills/Workflows: `web/app/src/app/(dashboard)/tack/*`
 - 前端 API 类型: `web/app/src/lib/api.ts`
 

@@ -1,0 +1,19 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Workspace-only files
+.scratchpad/
+/data/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Generic build and test output
+coverage.out
+*.prof
+*.trace
+*.log

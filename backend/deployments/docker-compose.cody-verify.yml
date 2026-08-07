@@ -112,7 +112,7 @@ services:
     networks: [cody-verify]
 
   frontend:
-    image: code-scalpel:cody
+    image: code-scalpel-web:cody
     container_name: cody-frontend
     ports:
       - "3300:3000"

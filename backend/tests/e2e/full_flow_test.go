@@ -4,7 +4,7 @@
 //
 // Prerequisites:
 //   - All services running via docker compose
-//   - external seed assets available at /home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets
+//   - external seed assets provided through TEST_SAMPLE_CODESET_DIR or TEST_SAMPLE_ZIP
 //
 // Environment variables:
 //   - TEST_API_BASE: API base URL (default: http://localhost:8080/api/v1)

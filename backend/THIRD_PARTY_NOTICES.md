@@ -1,10 +1,10 @@
 # Third Party Notices
 
-本文件列出 `code-scalpel` 仓库（含 `web/app` Next.js 前端、`internal/` & `pkg/` Go 后端、`deployments/` 部署脚本）所使用的核心三方依赖、视觉模仿来源与其许可证。
+本文件列出 `code-scalpel` 仓库（含 `frontend/` Next.js 前端、`backend/internal/` 与 `backend/pkg/` Go 后端、`backend/deployments/` 部署脚本）所使用的核心三方依赖、视觉模仿来源与其许可证。
 
 本文件维护原则：
 - 仅列**核心、用户可感知、或视觉/架构上有借鉴**的三方组件
-- 完整依赖列表见 `web/app/package.json`、`go.mod`、`deployments/`
+- 完整依赖列表见 `frontend/package.json`、`backend/go.mod`、`backend/deployments/`
 - 视觉模仿来源单独列出（非源码引入，但需透明声明）
 
 最近更新：2026-05-18（Draw V3 任务 U3 落地）。
@@ -18,7 +18,7 @@
 - 站点：`https://ai-draw-nexus.aizhi.site/`
 - 作者：刘俊涛（liujuntao123，微信 `liujuntaoljt`）
 - 状态：部署后 Vite SPA + minified bundle，**无公开源码**（旧版 `liujuntao123/smart-excalidraw-next` 在 GitHub 留有但已弃用；新版 `liujuntao123/ai-draw-nexus` GitHub 404）
-- 引用方式：本仓库 `web/app/src/app/(dashboard)/draw/` 模块视觉对齐其 UI（两栏布局 + Source 浮窗 + 引擎 chip + 圆形 send button + 模板库 modal 等）
+- 引用方式：本仓库 `frontend/src/app/(dashboard)/draw/` 模块视觉对齐其 UI（两栏布局 + Source 浮窗 + 引擎 chip + 圆形 send button + 模板库 modal 等）
 - 合规路径：仅通过公开 HTML / CSS bundle 与浏览器截图提取 design tokens（色板、字号、间距、圆角、阴影），用我方自有 React + Tailwind 代码重写；**不反编译 minified JS、不复制对方图片资产、不抄袭品牌资料**
 - 授权：repo owner 已通过作者微信取得授权
 - 视觉调研留档：`docs/change/202605180029-draw-ui-port-from-smart-excalidraw-next/ref-shots/`
@@ -31,7 +31,7 @@
 
 ---
 
-## 2. 前端核心依赖（`web/app/package.json`）
+## 2. 前端核心依赖（`frontend/package.json`）
 
 ### 2.1 绘图引擎（Draw 模块直接依赖）
 
@@ -141,7 +141,7 @@ LLM 接入：前端通过 Vercel AI SDK（§2.3）直连 OpenAI / SiliconFlow �
 
 ## 6. 设计 token 灵感
 
-`web/app/tailwind.config.ts` 中的 `brand-soft / brand-hover / brand-active`、`surface-{lowest,low,high}`、`shadow-soft / shadow-strong / shadow-float` 等 token 提取自 §1.1 ai-draw-nexus 公开 CSS bundle，用于视觉对齐。提取的是数值（色值、阴影偏移），不构成源码引用。
+`frontend/tailwind.config.ts` 中的 `brand-soft / brand-hover / brand-active`、`surface-{lowest,low,high}`、`shadow-soft / shadow-strong / shadow-float` 等 token 提取自 §1.1 ai-draw-nexus 公开 CSS bundle，用于视觉对齐。提取的是数值（色值、阴影偏移），不构成源码引用。
 
 shadcn/ui 主题（`--primary`、`--background`、`--radius` 等）保留默认值，license 跟随 shadcn/ui（MIT）。
 
@@ -157,4 +157,4 @@ shadcn/ui 主题（`--primary`、`--background`、`--radius` 等）保留默认�
 
 ## 8. 投诉 / 修正
 
-若发现本文件 attribution 遗漏或错误，请提 issue 到 `github.com/quboliu/code-scalpel`。
+若发现本文件 attribution 遗漏或错误，请在 `github.com/quboliu/code-scalpel` 提交 issue。

@@ -1,0 +1,25 @@
+name: Nightly Full-Stack E2E
+
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-e2e:
+    name: Backend full-stack E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Run isolated full-stack tests
+        run: make -C backend test-stack-e2e
+      - name: Tear down isolated stack
+        if: always()
+        run: backend/scripts/test-stack.sh down

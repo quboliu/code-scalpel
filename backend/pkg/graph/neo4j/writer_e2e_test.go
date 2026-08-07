@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/ircontract"
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	goanalyzer "github.com/quboliu/code-scalpel/backend/pkg/analyzer/golang"
@@ -94,7 +94,7 @@ func findGoSampleZipOrSkip(t *testing.T) string {
 	}
 	sourceDir := os.Getenv("TEST_GO_CODESET_DIR")
 	if sourceDir == "" {
-		sourceDir = "/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets/codesets/pd"
+		t.Skip("requires external Go seed codeset; set TEST_GO_CODESET_DIR or TEST_GIN_ZIP")
 	}
 	if info, err := os.Stat(sourceDir); err != nil || !info.IsDir() {
 		t.Skip("requires external Go seed codeset; set TEST_GO_CODESET_DIR or TEST_GIN_ZIP")

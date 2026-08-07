@@ -103,7 +103,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - "${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}:/app/seed-assets:ro"
+      - "${CS_SEED_ASSETS_HOST_DIR:-../../data/code-scalpel-seed-assets}:/app/seed-assets:ro"
     depends_on:
       postgres:
         condition: service_healthy
@@ -121,7 +121,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: http://192.168.67.3:8480/api/v1
-    image: code-scalpel:doctmpl
+    image: code-scalpel-web:doctmpl
     container_name: doctmpl-frontend
     ports:
       - "3400:3000"

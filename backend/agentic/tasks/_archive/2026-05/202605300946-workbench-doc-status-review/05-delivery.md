@@ -15,7 +15,7 @@
 ## 已实现能力摘要
 
 - 后端地基: `internal/models/doc_creation.go` 已定义 `document_templates`、`document_template_versions`、`document_revisions`、`document_change_proposals`、`document_collaborators`、`doc_creation_plans`；`internal/models/document.go` 已扩展 `current_revision_id` 与 fork 来源字段。
-- API: `pkg/api/doccreation` 已注册 `/doc-creation/drafts` 主路径，并保留 `/doc-creation/documents` 兼容别名；覆盖草稿、plan、proposal、revision、recover、fork、templates。
+- Routes: `pkg/api/doccreation` 已注册 `/doc-creation/drafts` 主路径，并保留 `/doc-creation/documents` 兼容别名；覆盖草稿、plan、proposal、revision、recover、fork、templates。
 - 草稿落点: `pkg/api/doccreation/service.go` 已确保每个用户的 `creation-drafts` / `创作草稿` collection，并把新草稿和 revision 写入该集合。
 - 前端: `/workbench/doc` 已是三栏创作页，接入草稿列表/创建/保存、plan JSON、confirm/auto、项目来源、文档模板、图表模板、proposal 预览/接受/拒绝、revision 恢复/fork、证据与过程面板。
 - 模板: `internal/bootstrap/seed_doc_templates.go` 已 seed 两个系统模板：技术设计文档、项目导读文档。

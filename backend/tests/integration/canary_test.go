@@ -7,10 +7,11 @@
 // 它不验证任何业务语义——业务级 contract 测试是后续切片。
 //
 // 运行：
-//   scripts/test-stack.sh up
-//   eval "$(scripts/test-stack.sh env)"
-//   go test -tags=integration -run Canary ./tests/integration/...
-//   scripts/test-stack.sh down
+//
+//	scripts/test-stack.sh up
+//	eval "$(scripts/test-stack.sh env)"
+//	go test -tags=integration -run Canary ./tests/integration/...
+//	scripts/test-stack.sh down
 package integration
 
 import (

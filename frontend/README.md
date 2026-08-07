@@ -1,6 +1,6 @@
 # Code Scalpel Frontend
 
-Code Scalpel 的 Web 前端（Next.js 14 App Router，单 SPA 容纳全部模块）。后端与整体产品说明见 [code-scalpel](https://github.com/quboliu/code-scalpel#readme)（含产品截图与 10 分钟 Quickstart）。
+Code Scalpel 的 Web 前端（Next.js 14 App Router，单 SPA 容纳全部模块）。整体产品说明与统一 Quickstart 见 [monorepo README](../README.md)，后端说明见 [`../backend`](../backend/README.md)。
 
 ## 快速开始
 
@@ -9,7 +9,7 @@ npm ci
 npm run dev          # http://localhost:3000，默认以同源相对路径 /api/v1 调后端
 ```
 
-开发环境推荐走后端仓的同源边缘反代（Caddy `:8000` 把前端 / 后端 / 协同 WS 收敛到单一 origin，天然免 CORS，见后端仓 `deployments/reverse-proxy/dev/Caddyfile`）；跨 origin 场景用 `CS_API_URL` 运行时注入（`public/__cs-config.js` + `docker-entrypoint.sh`，不烧编译期变量）。
+开发环境推荐走后端目录的同源边缘反代（Caddy `:8000` 把前端 / 后端 / 协同 WS 收敛到单一 origin，天然免 CORS，见 [`../backend/deployments/reverse-proxy/dev/Caddyfile`](../backend/deployments/reverse-proxy/dev/Caddyfile)）；跨 origin 场景用 `CS_API_URL` 运行时注入（`public/__cs-config.js` + `docker-entrypoint.sh`，不烧编译期变量）。
 
 ```bash
 # Docker 部署（standalone 输出）

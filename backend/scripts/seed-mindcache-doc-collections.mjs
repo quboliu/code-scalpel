@@ -12,9 +12,9 @@ const WORKSPACE_ROOT = path.resolve(BACKEND_ROOT, '..')
 const API_BASE = trimSlash(process.env.CODE_SCALPEL_API_BASE ?? 'http://localhost:8080/api/v1')
 const EMAIL = process.env.CODE_SCALPEL_EMAIL ?? 'admin@codescalpel.local'
 const PASSWORD = process.env.CODE_SCALPEL_PASSWORD ?? 'Admin123456!'
-const MINDCACHE_ROOT = path.resolve(process.env.MINDCACHE_ROOT ?? '/home/quboliu/WorkSpace/Aranya/MindCache')
+const MINDCACHE_ROOT = path.resolve(process.env.MINDCACHE_ROOT ?? path.join(WORKSPACE_ROOT, 'data', 'MindCache'))
 const FRONTEND_PUBLIC_DIR = path.resolve(
-  process.env.FRONTEND_PUBLIC_DIR ?? path.join(WORKSPACE_ROOT, 'code-scalpel', 'public'),
+  process.env.FRONTEND_PUBLIC_DIR ?? path.join(WORKSPACE_ROOT, 'frontend', 'public'),
 )
 const ASSET_PUBLIC_PREFIX = '/mindcache-doc-assets'
 const ASSET_ROOT = path.join(FRONTEND_PUBLIC_DIR, ASSET_PUBLIC_PREFIX.slice(1))

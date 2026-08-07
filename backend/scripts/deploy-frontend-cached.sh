@@ -16,7 +16,7 @@ hash_input() {
 }
 
 LOCK_HASH="$(hash_input | sha256sum | awk '{print substr($1, 1, 16)}')"
-DEPS_IMAGE="${FRONTEND_DEPS_IMAGE:-code-scalpel-deps:${LOCK_HASH}}"
+DEPS_IMAGE="${FRONTEND_DEPS_IMAGE:-code-scalpel-web-deps:${LOCK_HASH}}"
 
 if docker image inspect "${DEPS_IMAGE}" >/dev/null 2>&1; then
   echo "Using cached frontend deps image: ${DEPS_IMAGE}"

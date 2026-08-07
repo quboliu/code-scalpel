@@ -120,7 +120,7 @@ S 级仅需 `01` 和 `05`。
 - 默认在当前分支工作；feature 类用 `feat/<task-slug>` worktree，fix 类用 `fix/<task-slug>` worktree
 - worktree 必须创建在**仓库父目录**，**禁止在仓库内部创建 worktree**
 - **worktree 内绝不跑会落 root 卷的 compose**：隔离/验证栈数据卷必须 named volume / worktree 外绝对路径 / tmpfs，绝不仓库相对 `./.data*`（详见「Docker 资源约束」第四条）；删 worktree 前先 `docker compose -p <proj> -f <verify.yml> down -v` 停栈带卷，再 `git worktree remove`
-- **拆仓 / 新建仓库硬纪律**：保留当前 `code-scalpel` 本地仓库和远端仓库不变。拆分前端/后端仓库时，只允许执行新建目录、复制文件、初始化 Git、创建远端、设置 remote、提交和推送等增量操作；**禁止执行任何会删除当前仓库、待拆前端仓库、待拆后端仓库或其 Git 历史的命令**。
+- **仓库结构硬纪律**：`backend/` 与 `frontend/` 是同一 monorepo 的两个应用边界；任何拆分、历史改写或远程变更都必须先取得用户明确授权并建立可恢复备份。
 - 合并策略优先 `rebase`
 
 ### Commit Message 格式
@@ -250,7 +250,7 @@ P 级（数据库结构 / 公共接口 / 鉴权 / 支付订单 / 生产配置 / 
 - 跳过交付总结和闭环文档
 - 同一 bug 修两次仍未解决，却继续在原层猜测式打补丁
 - 用 `build 通过 / curl 200 / 单测通过` 之类"代码能跑"证据替代症状级验证
-- 拆仓或新建仓库任务中，执行任何删除仓库目录、删除 `.git`、清空仓库历史、`rm -rf <repo>`、`git reset --hard` 破坏仓库状态、`git clean -fdx` 清仓式清理、删除远端仓库或删除当前保留仓库的命令
+- 未经用户明确授权，执行删除仓库目录、删除 `.git`、清空仓库历史、`rm -rf <repo>`、`git reset --hard`、`git clean -fdx`、删除远端仓库等破坏性操作
 
 ---
 

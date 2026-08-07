@@ -8,7 +8,7 @@ info:
     字段形状证据驱动：本 spec 的 schema 对齐真实运行端点的响应（采集自部署实例）。
 servers:
   - url: /api/v1
-    description: API base（前端经 NEXT*PUBLIC*/运行时配置解析，见 code-scalpel）
+    description: API base（前端经 NEXT*PUBLIC*/运行时配置解析，见 frontend/）
 paths:
   /auth/login:
     post:

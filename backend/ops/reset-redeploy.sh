@@ -48,7 +48,7 @@ cd "$REPO_ROOT"
 COMPOSE_DIR="$REPO_ROOT/deployments"
 WORKSPACE_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
 DATA_DIR="${CS_DATA_DIR:-$WORKSPACE_ROOT/data/code-scalpel}"
-SEED_ASSETS_ROOT="${CS_SEED_ASSETS_HOST_DIR:-/home/quboliu/WorkSpace/Aranya/Data/code-scalpel-seed-assets}"
+SEED_ASSETS_ROOT="${CS_SEED_ASSETS_HOST_DIR:-$WORKSPACE_ROOT/data/code-scalpel-seed-assets}"
 
 # Joern 本地缓存目录（worker-joern 构建用）。存在则用本地缓存加速，
 # 不存在则用一个空目录占位，触发 Dockerfile 内部 curl 在线下载 Joern。

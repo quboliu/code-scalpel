@@ -1,6 +1,6 @@
-# Code Scalpel
+# Code Scalpel Backend
 
-> 拆分说明：本仓库是 Code Scalpel 后端拆分仓库，来源为原单体仓库 `code-scalpel` 在拆分时的快照，并排除了 `web/app` 前端目录。主部署文件只启动 API、worker、协同、渲染、存储与观测服务；前端由 `code-scalpel` 仓库独立构建和部署。
+本目录是 Code Scalpel monorepo 的后端，包含 API、分析与生成 worker、CLI、基础设施及可观测性配置。项目总览与统一开发入口见[仓库根 README](../README.md)。
 
 Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分析与图谱为底，向上扩展出文档协同、图表创作、技能与代理、任务编排等能力，提供给团队一个统一的"读代码、写文档、做图、跑流程"的平台。
 
@@ -36,17 +36,18 @@ Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分�
 ## 2) 10 分钟 Quickstart
 
 ```bash
-# 1. 克隆 + 启动后端栈
+# 1. 克隆 monorepo + 启动后端栈
 git clone git@github.com:quboliu/code-scalpel.git
 cd code-scalpel
-docker compose -f deployments/docker-compose.yml up -d
+cp backend/deployments/.env.example backend/deployments/.env
+docker compose -f backend/deployments/docker-compose.yml up -d
 # 等待 API 健康（约 30 秒）
 
 # 2. 验证后端
 curl http://localhost:8080/health
 
-# 3. 启动前端（独立仓库，默认同源相对路径 /api/v1 调后端）
-cd ../code-scalpel && docker compose up -d --build
+# 3. 启动 monorepo 内的前端（默认同源相对路径 /api/v1 调后端）
+docker compose -f frontend/docker-compose.yml up -d --build
 # 开发环境推荐同源边缘反代（Caddy :8000 收敛前后端到单一 origin，天然免 CORS）：
 #   deployments/reverse-proxy/dev/Caddyfile，浏览器只访问 http://<host>:8000
 
@@ -71,7 +72,7 @@ cd ../code-scalpel && docker compose up -d --build
 
 **核心组件**
 
-- **Frontend (Next.js 14)**：位于独立仓库 `code-scalpel`，单 SPA 容纳全部模块
+- **Frontend (Next.js 14)**：位于 [`../frontend`](../frontend)，单 SPA 容纳全部模块
 - **API Server (Go / Gin)**：认证 / Codeset / Space / Diagram / Skills / Agent / Generation / 任务观测 等 15+ 模块
 - **Worker (Go)**：多语言代码分析执行器（`LANGUAGE=go|java|rust` 切换运行时）
 - **Generation Worker (Go)**：异步生成任务（Profile Card / 文档汇总等），独立 metrics 端口 9094
@@ -221,24 +222,24 @@ EMBEDDING_API_KEY=...
 ## 7) 本地开发与构建
 
 ```bash
-# 构建全部镜像
-docker compose -f deployments/docker-compose.yml build
+# 以下命令从仓库根运行。
+# 构建全部后端镜像
+docker compose -f backend/deployments/docker-compose.yml build
 
 # 首次构建 C/C++/Python/Rust worker 会下载 Joern CLI v4.0.548（约 2GB）。
 # 下载完成后由 BuildKit cache 复用，后续重建通常不再重新下载。
 
 # 启动后端服务
-docker compose -f deployments/docker-compose.yml up -d
+docker compose -f backend/deployments/docker-compose.yml up -d
 
-# 前端独立部署（默认同源相对路径 /api/v1；跨 origin 场景用 CS_API_URL 运行时注入）
-cd ../code-scalpel
-docker compose up -d --build
+# 前端部署（默认同源相对路径 /api/v1；跨 origin 场景用 CS_API_URL 运行时注入）
+docker compose -f frontend/docker-compose.yml up -d --build
 
 # 仅构建 CLI 二进制
-make build-cli
+make -C backend build-cli
 
 # 启动中间产物可视化页（独立静态站）
-make serve-visualizer    # 或 cd web/visualizer && python3 -m http.server 8000
+make -C backend serve-visualizer    # 或 cd backend/web/visualizer && python3 -m http.server 8000
 ```
 
 ---

@@ -6,14 +6,12 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   exit 1
 }
 
-cd "$repo_root"
+echo "pre-push: running the monorepo quality gate"
 
-echo "pre-push: running npm run gate"
-
-if ! npm run gate; then
+if ! make -C "$repo_root" gate; then
   cat >&2 <<'MSG'
-pre-push: npm run gate failed; push rejected.
-如确需绕过：git push --no-verify，但这违反工程纪律。
+pre-push: monorepo gate failed; push rejected.
+If an emergency bypass is required, use git push --no-verify and document the reason.
 MSG
   exit 1
 fi
