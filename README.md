@@ -1,17 +1,244 @@
-# Code Scalpel
+<p align="center">
+  <img src="frontend/public/brand-icon.png" width="112" alt="Code Scalpel logo">
+</p>
 
-Code Scalpel 是一个面向工程师的代码理解与创作平台。它以多语言静态分析、知识图谱与检索为基础，把代码探索、文档协作、图表创作、AI 助手和任务观测收进同一个工作台。
+<h1 align="center">Code Scalpel</h1>
 
-本仓库采用 monorepo：
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-| 目录 | 技术栈 | 职责 |
+<p align="center">
+  <strong>Read · Evaluate · Refactor every code repository.</strong><br>
+  Turn multilingual source code into one engineering workbench for static analysis, knowledge graphs, project profiles, document and diagram authoring, AI agents, and task observability.
+</p>
+
+<p align="center">
+  <a href="#product-tour">Product Tour</a> ·
+  <a href="#core-capabilities">Core Capabilities</a> ·
+  <a href="#system-design">System Design</a> ·
+  <a href="#run-locally">Run Locally</a> ·
+  <a href="#quality-gates">Quality Gates</a>
+</p>
+
+<p align="center">
+  <img alt="Go 1.25" src="https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white">
+  <img alt="Gin" src="https://img.shields.io/badge/API-Gin-008ECF">
+  <img alt="Next.js 14" src="https://img.shields.io/badge/Next.js-14-111111?logo=nextdotjs&logoColor=white">
+  <img alt="React 18" src="https://img.shields.io/badge/React-18-149ECA?logo=react&logoColor=white">
+  <img alt="PostgreSQL and Neo4j" src="https://img.shields.io/badge/Data-PostgreSQL_%2B_Neo4j-336791">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0-blue"></a>
+</p>
+
+## What Code Scalpel Solves
+
+Knowledge in a mature codebase is usually scattered across source files, dependency relationships, commit history, personal notes, architecture diagrams, and the minds of a few engineers who know the system well. Traditional code browsers can open files, but they struggle to answer these questions together:
+
+- What problem does this repository solve, and where are its core boundaries and major modules?
+- Who calls a symbol, how do dependencies propagate across packages, and what could a change affect?
+- How can analysis become readable, reusable, and editable profiles, documents, and diagrams?
+- What context is AI reading, which tools is it running, and what tasks and artifacts has it produced?
+- Are multilingual analysis workers, generation jobs, and supporting services healthy?
+
+Code Scalpel treats a **Codeset** as the boundary of a code asset. Multilingual workers analyze source code into structured semantic data and a Neo4j graph. Project Profile, File Browser, Graph Explorer, Cody, Studio, Articles, Diagrams, Paradigms, and agent workflows all consume that shared knowledge. Product pages are not a collection of disconnected tools; they are different views of the same engineering knowledge for different jobs.
+
+| Product principle | How Code Scalpel delivers it |
+| --- | --- |
+| A code repository is the fundamental unit of work | A Codeset unifies source, analysis jobs, files, graphs, profiles, artifacts, and project spaces |
+| Human-readable and machine-readable outputs matter equally | Long-form profiles, code views, and diagrams serve people; OpenAPI, graph queries, and structured artifacts serve automation |
+| Semantics come before text matching | Types, symbols, calls, imports, packages, control flow, and domain relationships enter a shared graph and query layer |
+| Understanding and authoring form a closed loop | Analysis can continue into Studio, document collections, diagram sets, paradigms, and the Market instead of ending as a disposable report |
+| AI must be observable | Sessions, steps, tools, Memory, asynchronous tasks, and service health all have explicit inspection points |
+| Dependency failures must be visible | Health checks, task states, and quality gates fail closed instead of presenting silent degradation as success |
+
+## Product Tour
+
+Every screen below comes from locally running Code Scalpel Web and API services. None is a static mockup assembled for this README.
+
+### Start with a Code Repository
+
+#### Landing: One Entry Point for Understanding, Evaluation, and Refactoring
+
+The landing page establishes the central idea behind Code Scalpel: the same code knowledge should be readable by engineers and reliably consumable by agents, automation, and other systems.
+
+![Code Scalpel landing page](docs/assets/screenshots/readme-en/landing.png)
+
+#### Codesets: Manage and Filter Code Assets
+
+Codesets collect connected repositories and filter them by type, language, framework, source, license, visibility, and analysis status. Projects enter the analysis pipeline through ZIP upload or a Git source, while the inventory shows progress, scale, and update time.
+
+![Code Scalpel codeset inventory with filters and repository cards](docs/assets/screenshots/readme-en/codesets.png)
+
+#### Project Profile: Turn Source Code into a Navigable, In-Depth Project Profile
+
+A project profile is more than a summary. It organizes purpose, use cases, architecture, modules, interfaces, runtime flows, risks, and a reading path into a long-form analysis while preserving source-file navigation so every conclusion can lead back to code evidence.
+
+![Code Scalpel project profile with outline, generated analysis, and source files](docs/assets/screenshots/readme-en/project-profile.png)
+
+#### File Browser: Read Code and Documentation in Repository Context
+
+File Browser places the directory tree, source and Markdown reading, search, Outline, analysis views, annotations, and Cody conversations on one page. Engineers can move from a file into symbols and graphs or carry the current context into later authoring work.
+
+![Code Scalpel file browser with repository tree and source viewer](docs/assets/screenshots/readme-en/file-browser.png)
+
+#### Graph Explorer: See System Structure through Symbol Relationships
+
+Graph Explorer provides Graph, Map, and Card projections, with entity filters and inspection for files, packages, classes, interfaces, methods, calls, and dependencies. The backend query layer also addresses engineering questions such as neighbors, subgraphs, call paths, impact analysis, dependency cycles, complexity, hotspots, implementation relationships, field access, and snapshot differences.
+
+![Code Scalpel knowledge graph explorer with entity filters and relationship canvas](docs/assets/screenshots/readme-en/knowledge-graph.png)
+
+### Move from Understanding to Authoring
+
+#### Studio: A Typed Canvas for Documents, Diagrams, and AI Collaboration
+
+Studio switches between personal and Codeset project spaces. Document, Mermaid, D2, Graphviz, PlantUML, Markmap, draw.io, and Excalidraw assets use editors and previewers suited to their formats. The AI panel shares file context, selection references, quick edits, and task feedback.
+
+![Code Scalpel Studio with asset tree, document canvas, and AI assistant](docs/assets/screenshots/readme-en/studio.png)
+
+#### Diagram Sets: A Multi-Engine Diagram Library
+
+Diagram Sets manage source, rendered output, tags, versions, visibility, and publication state across multiple diagram engines. A diagram can save checkpoints, publish to the Market, fork, reindex, continue editing in Studio, or become a Paradigm.
+
+![Code Scalpel diagram library with multi-engine previews and filters](docs/assets/screenshots/readme-en/diagram-sets.png)
+
+#### Articles: Organize Engineering Material into Searchable Document Collections
+
+Articles organize content by collection, topic, tag, source, and visibility. They support Markdown preview, publishing, pinning, forking, automatic tagging, and structure extraction. Documents and Codeset notes share search and filter entry points and can also be refined into paradigms.
+
+![Code Scalpel article collection with topics, filters, document list, and preview](docs/assets/screenshots/readme-en/articles.png)
+
+#### Paradigms: Turn One-Off Results into Reusable Patterns
+
+Paradigms connect Codesets, Documents, and Diagrams. Users can derive patterns from existing assets, maintain versions and relationships, or combine multiple paradigms into a new draft so project experience becomes discoverable and composable knowledge instead of a one-time deliverable.
+
+![Code Scalpel paradigm shelf with reusable knowledge cards and filters](docs/assets/screenshots/readme-en/paradigms.png)
+
+### Sharing, Agents, and Runtime Observability
+
+#### Market: A Shared Shelf across Asset Types
+
+Market brings published Codesets, Diagrams, Documents, and Skills into one search, filtering, and sorting experience. Public assets can be viewed, copied, or forked and then evolved in a personal workspace.
+
+![Code Scalpel market with published codesets, diagrams, documents, and skills](docs/assets/screenshots/readme-en/market.png)
+
+#### Tack: The Agent Control Plane
+
+Tack is the overview for the agent runtime. It brings together Skills, Tools, Memory, Hooks, model and Provider bindings, tool routing, and recent changes. The control plane makes both what an agent can do and what it actually depends on inspectable.
+
+![Code Scalpel Tack overview with skill, tool, memory, and provider statistics](docs/assets/screenshots/readme-en/tack-overview.png)
+
+#### Skills: Discoverable, Copyable, and Executable Agent Capabilities
+
+A Skill describes a reusable capability through a role prompt, allowed tools, and behavioral boundaries. The catalog supports categories, search, details, copying, and execution. Together with Tools, Memory, model configuration, and Agent Sessions, it forms the runtime.
+
+![Code Scalpel skill catalog with categories and capability cards](docs/assets/screenshots/readme-en/skills.png)
+
+#### Tasks: Observe Analysis, Generation, and Agent Work in One Place
+
+Tasks aggregates Analysis, Generation, Agent, Profile Card, Routine, and other task types with filters for state, time, Codeset, language, and Worker. Failed, queued, running, and completed work remains explicit instead of collapsing into an ambiguous status.
+
+![Code Scalpel task monitor with status filters and task records](docs/assets/screenshots/readme-en/tasks.png)
+
+#### Services: Health from the API to Worker Pools
+
+Services reports the health of the API, PostgreSQL, Redis, Neo4j, MinIO, renderers, the generation Worker, and multilingual analysis Workers. It also provides operational entry points for Prometheus, Grafana, Neo4j Browser, object storage, and related services.
+
+![Code Scalpel service health page with runtime dependencies and worker pools](docs/assets/screenshots/readme-en/services.png)
+
+## Core Capabilities
+
+| Domain | Delivered capabilities |
+| --- | --- |
+| Codeset lifecycle | Creation, ZIP/Git ingestion, upload, analysis triggers, task queries, visibility, and metadata management |
+| Multilingual static analysis | Go, Java, Rust, TypeScript/JavaScript, C, C++, Python, and multilingual Workers; symbols, types, calls, imports, control flow, and extended analysis |
+| Project understanding | Project Profile, file tree, source and Markdown reading, Outline, code annotations, Cody Q&A, generated artifacts, and revision chains |
+| Knowledge graph | Graph/Map/Card, search, neighbors, subgraphs, communities, call paths, impact, complexity, coupling, dead code, hotspots, snapshots, and diffs |
+| Studio | Personal/project spaces, typed document and diagram Canvas, source/Live views, AI edits, annotations, collaborative snapshots, and revisions |
+| Diagrams | Mermaid, D2, Graphviz, PlantUML, Markmap, draw.io, and Excalidraw; versions, thumbnails, publication, forking, and search |
+| Documents | Collections, topics, tags, preview, publication, pinning, forking, extraction, automatic tagging, comments, collaborators, and revisions |
+| Paradigms | Derivation from assets, version management, relationships, merged drafts, confirmation, and publication |
+| Agent platform | Sessions, steps, streaming output, cancellation, Skills, Tools, Memory, Providers, model bindings, policies, and tool routing |
+| Routines | Scheduled/manual triggers, Handlers, run records, forking, and recent execution history |
+| Market | Unified publication, discovery, and reuse of Codesets, Diagrams, Documents, and Skills |
+| Observability | Global task center, service health, Worker Pools, Prometheus metrics, Grafana, and structured logs |
+| API and CLI | JWT-protected `/api/v1` API; CLI coverage for authentication, Codesets, uploads, analysis, graph, and Job workflows |
+| Internationalization | UI resources for Simplified Chinese, Traditional Chinese, English, Japanese, Korean, and Russian |
+
+## Data, AI, and Security Boundaries
+
+| Data layer | Storage and purpose | Default boundary |
 | --- | --- | --- |
-| [`backend/`](backend/) | Go、Gin、PostgreSQL、Neo4j、Redis、MinIO | API、代码分析 worker、生成任务、CLI 与部署设施 |
-| [`frontend/`](frontend/) | Next.js 14、React、TypeScript | Web 工作台、Studio、图谱与各业务模块 |
+| Business and task state | PostgreSQL | Accessed through JWT-protected domain APIs, never directly from the frontend |
+| Code and uploaded objects | MinIO or S3-compatible storage | Object-storage credentials stay on the server; browsers use controlled upload and download paths |
+| Semantic relationships | Neo4j | Written and queried through Graph APIs and analysis Workers |
+| Cache and lightweight queues | Redis | Used only by server-side components |
+| Agent Memory and Sessions | PostgreSQL + Agent API | Memory, steps, tool calls, and artifacts can be inspected and deleted independently |
+| LLM Providers | OpenAI-compatible / Claude / Qwen / GLM / MiniMax / custom endpoints | AI features clearly report unavailability when unconfigured; ordinary code and content modules do not depend on Provider success |
+| Web authentication | Bearer JWT | All APIs use the `/api/v1` prefix; cross-origin cookie credentials are not used |
+| Local configuration | `.env` (excluded from Git) | Deployers must supply database, JWT, object storage, internal token, and model secrets |
 
-## 快速开始
+## System Design
 
-### 1. 获取代码与依赖
+Code Scalpel is a modular Go + Next.js monorepo. The Gin API handles authentication, domain services, and task orchestration. Workers for different languages and workloads process analysis and generation asynchronously. PostgreSQL, Neo4j, Redis, and MinIO store business facts, relationship graphs, caches/queues, and object data respectively.
+
+```mermaid
+flowchart LR
+    Browser[Next.js Web :3000]
+    API[Gin API :8080]
+    PG[(PostgreSQL)]
+    Neo4j[(Neo4j)]
+    Redis[(Redis)]
+    S3[(MinIO / S3)]
+    Analysis[Language Workers]
+    Generation[Generation Worker]
+    Render[Diagram Renderers]
+    Collab[Hocuspocus]
+
+    Browser -->|Bearer JWT /api/v1| API
+    Browser <-->|Yjs WebSocket| Collab
+    API --> PG
+    API --> Neo4j
+    API --> Redis
+    API --> S3
+    API --> Analysis
+    API --> Generation
+    API --> Render
+    Analysis --> Neo4j
+    Analysis --> S3
+    Generation --> PG
+```
+
+### Technology Stack
+
+| Layer | Primary technologies |
+| --- | --- |
+| Web | Next.js 14 App Router, React 18, TypeScript, Tailwind CSS, React Query, and Zustand |
+| Editing and rendering | CodeMirror 6, Monaco, Plate, Excalidraw, Mermaid, D2, Graphviz, PlantUML, Markmap, and draw.io |
+| Graphs and visualization | Neo4j, G6, MapLibre, and React Flow |
+| API | Go 1.25, Gin, GORM, JWT, and OpenAPI |
+| Workers | Go plus independent containers for Java, Rust, TypeScript, C/C++, Python, and multilingual analysis |
+| Data | PostgreSQL, Neo4j, Redis, and MinIO/S3 |
+| Collaboration and operations | Hocuspocus/Yjs, Prometheus, Grafana, and Docker Compose |
+
+### Monorepo Layout
+
+| Directory | Responsibility |
+| --- | --- |
+| [`backend/`](backend/) | Gin API, domain services, analysis/generation Workers, CLI, databases, and deployment infrastructure |
+| [`frontend/`](frontend/) | Next.js Web, Studio, Codeset, Graph, Articles, Diagrams, Tack, Tasks, and Market |
+| [`.github/`](.github/) | CI and repository automation |
+| [`scripts/`](scripts/) | Monorepo-level maintenance and validation scripts |
+
+## Run Locally
+
+### Requirements
+
+- Docker Engine + Docker Compose v2;
+- Go 1.25.11 for local backend development;
+- Node.js 22 and npm for local frontend development;
+- Sufficient disk and network capacity for the first full build of all multilingual Workers.
+
+### Get the Source
 
 ```bash
 git clone git@github.com:quboliu/code-scalpel.git
@@ -20,70 +247,78 @@ make setup
 make hooks
 ```
 
-### 2. 启动后端依赖与 API
+### Start the Backend and Dependencies
 
 ```bash
 cp backend/deployments/.env.example backend/deployments/.env
 make backend-stack-up
 ```
 
-后端 API 默认监听 `http://localhost:8080`，健康检查为：
+The backend API is available at `http://localhost:8080` by default:
 
 ```bash
 curl http://localhost:8080/health
 curl http://localhost:8080/ready
 ```
 
-compose 内的示例密码只用于本机开发。对外部署前必须在 `backend/deployments/.env` 中覆盖数据库、对象存储、JWT、内部令牌和模型密钥。
+### Start the Frontend
 
-### 3. 启动前端开发服务器
+Development mode:
 
 ```bash
 make frontend-dev
 ```
 
-前端固定使用 `http://localhost:3000`。默认以同源相对路径访问 `/api/v1`；跨 origin 调试可参考 [`frontend/.env.example`](frontend/.env.example)。
-
-## 常用命令
+Container mode:
 
 ```bash
-make check          # 两端快速静态检查与单元测试
-make gate           # 本地完整质量门
-make test           # 两端单元测试
-make build          # 构建后端二进制与前端生产包
-make backend-gate   # 仅运行 Go 完整质量门
-make frontend-gate  # 仅运行 Web 完整质量门
+docker compose -f frontend/docker-compose.yml up -d --build
 ```
 
-`frontend-gate` 会在 Studio 相关代码变更时运行真实栈的 Studio ST 冒烟测试；依赖不可达时按 fail-closed 处理。测试矩阵见 [`frontend/e2e/studio-st/COVERAGE.md`](frontend/e2e/studio-st/COVERAGE.md)。
+The frontend always uses `http://localhost:3000`. For local development, the recommended setup uses the Caddy edge proxy on `:8000` to place Web, API, and the collaborative WebSocket on one origin.
 
-## 架构
+### Default Local Ports
 
-```text
-Browser (:3000)
-    │
-    ├── Next.js Web (frontend/)
-    │
-    └── /api/v1 → Gin API (:8080, backend/)
-                         │
-                         ├── PostgreSQL / Redis / MinIO
-                         ├── Neo4j knowledge graph
-                         ├── analysis and generation workers
-                         └── collaboration and render sidecars
+| Service | Port |
+| --- | --- |
+| Web | `3000` |
+| API | `8080` |
+| Edge proxy | `8000` |
+| PostgreSQL | `5433` |
+| Neo4j Browser / Bolt | `7474` / `7687` |
+| Redis | `6379` |
+| MinIO API / Console | `9000` / `9001` |
+| Prometheus / Grafana | `9090` / `3001` |
+
+See [`backend/README.md`](backend/README.md) and [`frontend/README.md`](frontend/README.md) for complete deployment and configuration guidance.
+
+## Quality Gates
+
+```bash
+make check          # Fast static checks and unit tests for both applications
+make test           # Go and frontend unit tests
+make build          # Backend binaries and frontend production build
+make gate           # Complete monorepo pre-push gate
+make backend-gate   # Go vet, lint, build, test, and coverage threshold
+make frontend-gate  # Lint, typecheck, OpenAPI drift, Vitest, build, and conditional Studio ST
 ```
 
-详细说明：
+Key constraints:
 
-- 后端能力、API、CLI 与部署：[backend/README.md](backend/README.md)
-- 前端模块与开发约定：[frontend/README.md](frontend/README.md)
-- 第三方组件声明：[backend/THIRD_PARTY_NOTICES.md](backend/THIRD_PARTY_NOTICES.md)
+- OpenAPI routes and generated types are checked for drift;
+- Backend coverage has a hard threshold;
+- Enabled dependency-backed tests must fail when they cannot reach a real dependency; they may not silently skip;
+- Studio-related changes trigger a real-stack smoke test, and full acceptance can run `npm --prefix frontend run test:st`;
+- The Git pre-push hook runs the monorepo gate by default.
 
-## 安全
+## Security and Privacy
 
-- 不要提交真实 `.env`、私钥、访问令牌或生产数据。
-- 使用 Bearer token 调用 API；不要启用 cookie credentials 方式的跨域鉴权。
-- 发现漏洞时请通过 GitHub Security Advisories 私下报告，不要在公开 Issue 中披露利用细节。
+- Never commit real `.env` files, private keys, access tokens, Provider keys, production databases, or raw user payloads;
+- All external APIs use Bearer tokens, and CORS does not enable cookie credentials;
+- Replace example Compose passwords, JWT secrets, internal tokens, and object-storage credentials before any external deployment;
+- Report vulnerabilities privately through GitHub Security Advisories instead of disclosing exploit details in a public Issue;
+- See [`backend/THIRD_PARTY_NOTICES.md`](backend/THIRD_PARTY_NOTICES.md) for third-party component and asset notices.
 
-## 许可证
+## License
 
-本项目采用 [Apache License 2.0](LICENSE)。第三方依赖仍适用各自许可证。
+Code Scalpel is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you modify this project and make it available to users over a network, the AGPLv3 requires you to offer those users the complete corresponding source code for that version. Third-party dependencies and assets remain subject to their respective licenses.

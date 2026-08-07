@@ -32,6 +32,17 @@ Thumbs.db
 /backend/scripts/graph-screenshot.mjs
 /backend/docs/perf/benchmarks/layer4_capacity/config/corpus.json
 
+# Local infrastructure and benchmark evidence
+/backend/docs/perf/capacity-baseline.md
+/backend/docs/perf/reports/api-baseline-*.md
+/docs/perf-capacity-baseline.md
+/backend/agentic/tasks/*self-hosted-runner*/
+/backend/agentic/tasks/*ci-rail-repair*/
+/backend/agentic/tasks/*cpu-background-task-analysis*/
+/backend/agentic/tasks/*ua-cards-desktop-layout-parity*/
+/frontend/agentic/tasks/*ci-rail-repair*/
+/agentic/tasks/*self-hosted-runner*/
+
 # Legacy or locally generated analysis payloads
 /testdata/
 /_output/
