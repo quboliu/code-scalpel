@@ -171,7 +171,7 @@ Services 页面展示 API、PostgreSQL、Redis、Neo4j、MinIO、渲染器、生
 | 业务与任务状态 | PostgreSQL | 通过 JWT 与领域 API 访问，不由前端直连 |
 | 代码与上传对象 | MinIO 或兼容 S3 | 对象存储凭证仅在服务端；浏览器使用受控上传/下载路径 |
 | 语义关系 | Neo4j | 由 Graph API 与分析 Worker 写入和查询 |
-| 缓存与轻量队列 | Redis | 仅供服务端组件使用 |
+| 缓存与限流 | Redis | 仅供服务端组件使用；持久任务与事件仍由 PostgreSQL 承载 |
 | Agent Memory 与 Session | PostgreSQL + Agent API | Memory、步骤、工具调用和产物可独立检查与删除 |
 | LLM Provider | OpenAI-compatible / Claude / Qwen / GLM / MiniMax / custom endpoints | 未配置时 AI 能力明确提示不可用，普通代码与内容模块不依赖 Provider 成功 |
 | Web 鉴权 | Bearer JWT | API 前缀统一为 `/api/v1`，不使用跨域 cookie credentials |
@@ -179,34 +179,9 @@ Services 页面展示 API、PostgreSQL、Redis、Neo4j、MinIO、渲染器、生
 
 ## 系统设计
 
-Code Scalpel 是一个 Go + Next.js 的模块化 monorepo。Gin API 承担认证、领域服务与任务编排；不同语言和用途的 Worker 异步处理代码分析与生成任务；PostgreSQL、Neo4j、Redis 和 MinIO 分别保存业务事实、关系图谱、缓存/队列和对象数据。
+Code Scalpel 是一个 Go + Next.js 的模块化 monorepo。Caddy 或等价 L7 Edge 把 Web、API、SSE 与协同流量分别路由到 Next.js BFF、Gin API 和 Hocuspocus。Gin 负责认证与领域编排；PostgreSQL 同时作为分析与生成 Worker 的持久任务/事件总线。Neo4j 保存语义图谱，MinIO/S3 保存源码与产物，Redis 服务于 API 侧缓存和限流。
 
-```mermaid
-flowchart LR
-    Browser[Next.js Web :3000]
-    API[Gin API :8080]
-    PG[(PostgreSQL)]
-    Neo4j[(Neo4j)]
-    Redis[(Redis)]
-    S3[(MinIO / S3)]
-    Analysis[Language Workers]
-    Generation[Generation Worker]
-    Render[Diagram Renderers]
-    Collab[Hocuspocus]
-
-    Browser -->|Bearer JWT /api/v1| API
-    Browser <-->|Yjs WebSocket| Collab
-    API --> PG
-    API --> Neo4j
-    API --> Redis
-    API --> S3
-    API --> Analysis
-    API --> Generation
-    API --> Render
-    Analysis --> Neo4j
-    Analysis --> S3
-    Generation --> PG
-```
+![代码手术刀基于源码的系统架构](docs/assets/architecture/system-architecture-zh-CN.png)
 
 ### 技术栈
 

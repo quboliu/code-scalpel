@@ -171,7 +171,7 @@ Services reports the health of the API, PostgreSQL, Redis, Neo4j, MinIO, rendere
 | Business and task state | PostgreSQL | Accessed through JWT-protected domain APIs, never directly from the frontend |
 | Code and uploaded objects | MinIO or S3-compatible storage | Object-storage credentials stay on the server; browsers use controlled upload and download paths |
 | Semantic relationships | Neo4j | Written and queried through Graph APIs and analysis Workers |
-| Cache and lightweight queues | Redis | Used only by server-side components |
+| Cache and rate limits | Redis | Used by server-side components; durable jobs and events remain in PostgreSQL |
 | Agent Memory and Sessions | PostgreSQL + Agent API | Memory, steps, tool calls, and artifacts can be inspected and deleted independently |
 | LLM Providers | OpenAI-compatible / Claude / Qwen / GLM / MiniMax / custom endpoints | AI features clearly report unavailability when unconfigured; ordinary code and content modules do not depend on Provider success |
 | Web authentication | Bearer JWT | All APIs use the `/api/v1` prefix; cross-origin cookie credentials are not used |
@@ -179,34 +179,9 @@ Services reports the health of the API, PostgreSQL, Redis, Neo4j, MinIO, rendere
 
 ## System Design
 
-Code Scalpel is a modular Go + Next.js monorepo. The Gin API handles authentication, domain services, and task orchestration. Workers for different languages and workloads process analysis and generation asynchronously. PostgreSQL, Neo4j, Redis, and MinIO store business facts, relationship graphs, caches/queues, and object data respectively.
+Code Scalpel is a modular Go + Next.js monorepo. Caddy or an equivalent L7 edge routes Web, API, SSE, and collaboration traffic to the Next.js BFF, Gin API, and Hocuspocus. Gin owns authentication and domain orchestration; PostgreSQL also acts as the durable job and event bus for analysis and generation Workers. Neo4j stores semantic graphs, MinIO/S3 stores source and artifacts, and Redis serves API-side caching and rate limiting.
 
-```mermaid
-flowchart LR
-    Browser[Next.js Web :3000]
-    API[Gin API :8080]
-    PG[(PostgreSQL)]
-    Neo4j[(Neo4j)]
-    Redis[(Redis)]
-    S3[(MinIO / S3)]
-    Analysis[Language Workers]
-    Generation[Generation Worker]
-    Render[Diagram Renderers]
-    Collab[Hocuspocus]
-
-    Browser -->|Bearer JWT /api/v1| API
-    Browser <-->|Yjs WebSocket| Collab
-    API --> PG
-    API --> Neo4j
-    API --> Redis
-    API --> S3
-    API --> Analysis
-    API --> Generation
-    API --> Render
-    Analysis --> Neo4j
-    Analysis --> S3
-    Generation --> PG
-```
+![Code Scalpel source-backed system architecture](docs/assets/architecture/system-architecture-en.png)
 
 ### Technology Stack
 
