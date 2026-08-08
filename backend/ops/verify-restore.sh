@@ -22,11 +22,11 @@ usage() {
 }
 
 latest_pg_dump() {
-  ls -t "$OPS_DIR"/backups/pg-*.sql.gz 2>/dev/null | head -n 1 || true
+  ls -t "$BACKUP_DIR"/pg-*.sql.gz 2>/dev/null | head -n 1 || true
 }
 
 latest_minio_archive() {
-  ls -t "$OPS_DIR"/backups/minio-*.tar.gz 2>/dev/null | head -n 1 || true
+  ls -t "$BACKUP_DIR"/minio-*.tar.gz 2>/dev/null | head -n 1 || true
 }
 
 random_high_port() {

@@ -2,10 +2,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-WEB_APP_DIR="${ROOT_DIR}/web/app"
-COMPOSE_FILE="${ROOT_DIR}/deployments/docker-compose.yml"
-CACHE_COMPOSE_FILE="${ROOT_DIR}/deployments/docker-compose.frontend-cache.yml"
+BACKEND_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+MONOREPO_ROOT="$(cd "${BACKEND_ROOT}/.." && pwd)"
+# shellcheck source=../../scripts/deployment-paths.sh
+source "$MONOREPO_ROOT/scripts/deployment-paths.sh"
+WEB_APP_DIR="$(cs_require_workspace_path CS_FRONTEND_DIR "${CS_FRONTEND_DIR:-$MONOREPO_ROOT/frontend}")"
+COMPOSE_FILE="${BACKEND_ROOT}/deployments/docker-compose.yml"
+CACHE_COMPOSE_FILE="${BACKEND_ROOT}/deployments/docker-compose.frontend-cache.yml"
 
 hash_input() {
   sha256sum \
@@ -25,7 +28,7 @@ else
   docker build --progress=plain --target deps -t "${DEPS_IMAGE}" "${WEB_APP_DIR}"
 fi
 
-FRONTEND_DEPS_IMAGE="${DEPS_IMAGE}" docker compose --progress=plain \
+FRONTEND_DEPS_IMAGE="${DEPS_IMAGE}" "$MONOREPO_ROOT/scripts/compose.sh" --progress=plain \
   -f "${COMPOSE_FILE}" \
   -f "${CACHE_COMPOSE_FILE}" \
   up -d --no-deps --build frontend

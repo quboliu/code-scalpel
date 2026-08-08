@@ -1,6 +1,7 @@
 services:
   frontend:
     build:
+      context: ${CS_FRONTEND_DIR:-../../frontend}
       dockerfile: Dockerfile.cached
       args:
         FRONTEND_DEPS_IMAGE: ${FRONTEND_DEPS_IMAGE:?FRONTEND_DEPS_IMAGE is required}

@@ -58,7 +58,7 @@ ops/backup.sh
 ops/backup-minio.sh
 ```
 
-产物默认写入 `ops/backups/`：
+产物默认写入工作区 `data/code-scalpel-backups/`：
 
 - `pg-<时间戳>.sql.gz`：Postgres `pg_dump`；
 - `minio-<时间戳>.tar.gz`：MinIO `codescalpel` 桶源码归档；
@@ -74,7 +74,7 @@ manifest 或其它文件。
 ops/verify-restore.sh
 
 # 显式指定备份
-ops/verify-restore.sh ops/backups/pg-YYYYmmdd-HHMMSS.sql.gz ops/backups/minio-YYYYmmdd-HHMMSS.tar.gz
+ops/verify-restore.sh ../data/code-scalpel-backups/pg-YYYYmmdd-HHMMSS.sql.gz ../data/code-scalpel-backups/minio-YYYYmmdd-HHMMSS.tar.gz
 ```
 
 `verify-restore.sh` 会起一次性 `postgres:16` 容器，使用 `--rm`、随机高端口与独立容器名。
@@ -87,15 +87,16 @@ ops/verify-restore.sh ops/backups/pg-YYYYmmdd-HHMMSS.sql.gz ops/backups/minio-YY
 2. 恢复 PG 元数据：
 
    ```bash
-   ops/restore.sh ops/backups/pg-YYYYmmdd-HHMMSS.sql.gz --yes
+   ops/restore.sh ../data/code-scalpel-backups/pg-YYYYmmdd-HHMMSS.sql.gz --yes
    ```
 
 3. 恢复 MinIO 源码归档到新的空桶或灾后桶：
 
    ```bash
    source ops/common.sh
-   restore_dir="$(mktemp -d)"
-   tar -xzf ops/backups/minio-YYYYmmdd-HHMMSS.tar.gz -C "$restore_dir"
+   mkdir -p .scratchpad
+   restore_dir="$(mktemp -d -p .scratchpad minio-restore.XXXXXX)"
+   tar -xzf ../data/code-scalpel-backups/minio-YYYYmmdd-HHMMSS.tar.gz -C "$restore_dir"
    docker cp "$restore_dir/$MINIO_BUCKET" "$MINIO_CONTAINER:/tmp/cs-minio-restore-$MINIO_BUCKET"
    docker exec "$MINIO_CONTAINER" mc alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" >/dev/null
    docker exec "$MINIO_CONTAINER" mc mirror --overwrite "/tmp/cs-minio-restore-$MINIO_BUCKET" "$MINIO_ALIAS/$MINIO_BUCKET"
@@ -112,14 +113,18 @@ ops/verify-restore.sh ops/backups/pg-YYYYmmdd-HHMMSS.sql.gz ops/backups/minio-YY
 
 ### 定时备份（opt-in）
 
-仓库只提供 systemd unit，不自动安装。安装前先编辑 `deployments/systemd/cs-backup.service`
-中的 `CS_REPO_ROOT`，指向当前仓库绝对路径；也可在 drop-in 里覆盖 `BACKUP_KEEP`。
+仓库只提供 systemd unit，不自动安装。不要修改 unit 写死 checkout 路径；
+复制 `cs-backup.env.example` 为 systemd `%E/code-scalpel/backup.env`，再在本地 env 文件中设置
+`CS_REPO_ROOT`。用户级 `%E` 为 `~/.config`，系统级 `%E` 为 `/etc`。
 
 用户级安装：
 
 ```bash
 mkdir -p ~/.config/systemd/user
 cp deployments/systemd/cs-backup.service deployments/systemd/cs-backup.timer ~/.config/systemd/user/
+mkdir -p ~/.config/code-scalpel
+cp deployments/systemd/cs-backup.env.example ~/.config/code-scalpel/backup.env
+# 编辑 ~/.config/code-scalpel/backup.env，填写 CS_REPO_ROOT
 systemctl --user daemon-reload
 systemctl --user enable --now cs-backup.timer
 systemctl --user list-timers cs-backup.timer
@@ -129,6 +134,9 @@ systemctl --user list-timers cs-backup.timer
 
 ```bash
 sudo cp deployments/systemd/cs-backup.service deployments/systemd/cs-backup.timer /etc/systemd/system/
+sudo install -d -m 0755 /etc/code-scalpel
+sudo install -m 0600 deployments/systemd/cs-backup.env.example /etc/code-scalpel/backup.env
+# 编辑 /etc/code-scalpel/backup.env，填写 CS_REPO_ROOT
 sudo systemctl daemon-reload
 sudo systemctl enable --now cs-backup.timer
 sudo systemctl list-timers cs-backup.timer
@@ -172,7 +180,7 @@ ops/reset-redeploy.sh
 - **worker-joern 构建**必须 buildx `--build-context joern_cache=...`（Dockerfile 用
   `--mount=from=joern_cache`），`rebuild.sh` / `reset-redeploy.sh` 已封装，无本地缓存时
   用空目录占位触发在线下载。
-- 样例 seed **完全本地化**：源自仓库根 `example/`（7 个 zip），不依赖 github、不走
-  go:embed；每次 reset 都从 example/ 自动重 seed + 重分析。
-- 主栈持久化数据默认落在后端/前端仓库外的 `../data/code-scalpel/`；需要换盘或换目录时，
-  统一设置 `CS_DATA_DIR=/absolute/path` 后再运行 compose 或 ops 脚本。
+- 样例 seed **完全本地化**：源自工作区 `data/code-scalpel-seed-assets/`，不依赖 GitHub、
+  不进 Git；每次 reset 都从该受控目录重 seed + 重分析。
+- 主栈持久化数据默认落在当前工作区 `data/code-scalpel/`。需要变更目录时，
+  在 shell 中设置 `CS_DATA_DIR`；`scripts/compose.sh` 会规范化并拒绝工作区外路径。

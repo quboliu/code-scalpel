@@ -16,7 +16,11 @@ services:
       context: ../..
       dockerfile: deployments/docker/worker-rust/Dockerfile
     volumes:
-      - ../..:/workspace
+      - type: bind
+        source: ../..
+        target: /workspace
+        bind:
+          create_host_path: false
     working_dir: /workspace
     command: ["bash"]
 
@@ -27,6 +31,10 @@ services:
       context: ../..
       dockerfile: deployments/docker/worker-java/Dockerfile
     volumes:
-      - ../..:/workspace
+      - type: bind
+        source: ../..
+        target: /workspace
+        bind:
+          create_host_path: false
     working_dir: /workspace
     command: ["bash"]

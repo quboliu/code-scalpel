@@ -6,7 +6,7 @@
 # 与主 docker-compose.yml / cody-verify 完全隔离：
 #   - container_name 前缀 doctmpl-*
 #   - host 端口 5733 / 9300 / 9301 / 8480 / 3400（错开主栈 5433/9000/8080/3000 与 cody 5633/9200/8380/3300）
-#   - 数据卷 ../../data/code-scalpel-doctmpl/*（绝不碰主栈 data/code-scalpel / cody data/code-scalpel-cody）
+#   - 数据卷在工作区 data/code-scalpel-doctmpl/*（绝不碰主栈或 cody 栈）
 #   - image tag :doctmpl（不覆盖 :latest / :cody）
 #   - network doctmpl-verify
 #   - restart: "no"
@@ -30,7 +30,11 @@ services:
     ports:
       - "5733:5432"
     volumes:
-      - "${CS_DOCTMPL_DATA_DIR:-../../data/code-scalpel-doctmpl}/postgres:/var/lib/postgresql/data"
+      - type: bind
+        source: ${CS_DOCTMPL_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-doctmpl}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -50,7 +54,11 @@ services:
       - "9300:9000"
       - "9301:9001"
     volumes:
-      - "${CS_DOCTMPL_DATA_DIR:-../../data/code-scalpel-doctmpl}/minio:/data"
+      - type: bind
+        source: ${CS_DOCTMPL_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-doctmpl}/minio
+        target: /data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s
@@ -103,7 +111,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - "${CS_SEED_ASSETS_HOST_DIR:-../../data/code-scalpel-seed-assets}:/app/seed-assets:ro"
+      - type: bind
+        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-seed-assets}
+        target: /app/seed-assets
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       postgres:
         condition: service_healthy
@@ -117,7 +130,7 @@ services:
     # 隔离栈后端在 8480，必须把 API base 作为 build arg 烤进镜像，否则 resolveApiBase()
     # 只会把 localhost 默认值改写为当前主机名、端口仍停在 8080，前端会打到 main 栈。
     build:
-      context: ../web/app
+      context: ${CS_FRONTEND_DIR:-../../frontend}
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: http://192.168.67.3:8480/api/v1

@@ -20,11 +20,13 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MONOREPO_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
+COMPOSE_WRAPPER="$MONOREPO_ROOT/scripts/compose.sh"
 DEPS_FILE="$REPO_ROOT/deployments/docker-compose.test-deps.yml"
 STACK_FILE="$REPO_ROOT/deployments/docker-compose.test-stack.yml"
 PROJECT="cs-test-deps"
-COMPOSE_DEPS=(docker compose -f "$DEPS_FILE" -p "$PROJECT")
-COMPOSE_FULL=(docker compose -f "$DEPS_FILE" -f "$STACK_FILE" -p "$PROJECT")
+COMPOSE_DEPS=("$COMPOSE_WRAPPER" -f "$DEPS_FILE" -p "$PROJECT")
+COMPOSE_FULL=("$COMPOSE_WRAPPER" -f "$DEPS_FILE" -f "$STACK_FILE" -p "$PROJECT")
 
 wait_minio() {
   echo "waiting for minio health..." >&2

@@ -18,7 +18,6 @@ if ! [[ "$BACKUP_KEEP" =~ ^[1-9][0-9]*$ ]]; then
   exit 2
 fi
 
-BACKUP_DIR="$OPS_DIR/backups"
 mkdir -p "$BACKUP_DIR"
 
 TS="$(date +%Y%m%d-%H%M%S)"

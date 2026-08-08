@@ -5,7 +5,8 @@ SHELL := /bin/bash
 .PHONY: help setup hooks check gate test build \
 	backend-check frontend-check backend-gate frontend-gate \
 	backend-test frontend-test backend-build frontend-build \
-	backend-dev frontend-dev backend-stack-up backend-stack-down
+	backend-dev frontend-dev backend-stack-up backend-stack-down \
+	deployment-path-check deployment-path-test
 
 help:
 	@echo "Code Scalpel monorepo"
@@ -15,6 +16,8 @@ help:
 	@echo "  make test           Run unit tests for both applications"
 	@echo "  make build          Build backend binaries and frontend bundle"
 	@echo "  make hooks          Install the repository pre-push hook"
+	@echo "  make deployment-path-check  Audit all Compose host paths"
+	@echo "  make deployment-path-test   Test path guard fail-closed behavior"
 
 setup:
 	cd backend && go mod download
@@ -67,7 +70,13 @@ frontend-dev:
 	npm --prefix frontend run dev
 
 backend-stack-up:
-	docker compose -f backend/deployments/docker-compose.yml up -d
+	./scripts/compose.sh -f backend/deployments/docker-compose.yml up -d
 
 backend-stack-down:
-	docker compose -f backend/deployments/docker-compose.yml down
+	./scripts/compose.sh -f backend/deployments/docker-compose.yml down
+
+deployment-path-check:
+	./scripts/check-deployment-paths.sh
+
+deployment-path-test:
+	./scripts/test-deployment-paths.sh

@@ -26,8 +26,16 @@ services:
       MINIO_ROOT_USER: admin
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio1-data1:/data1"
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio1-data2:/data2"
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio1-data1
+        target: /data1
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio1-data2
+        target: /data2
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -46,8 +54,16 @@ services:
       MINIO_ROOT_USER: admin
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio2-data1:/data1"
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio2-data2:/data2"
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio2-data1
+        target: /data1
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio2-data2
+        target: /data2
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -66,8 +82,16 @@ services:
       MINIO_ROOT_USER: admin
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio3-data1:/data1"
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio3-data2:/data2"
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio3-data1
+        target: /data1
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio3-data2
+        target: /data2
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -86,8 +110,16 @@ services:
       MINIO_ROOT_USER: admin
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio4-data1:/data1"
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/minio/minio4-data2:/data2"
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio4-data1
+        target: /data1
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio4-data2
+        target: /data2
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -180,7 +212,11 @@ services:
     ports:
       - "6379:6379"
     volumes:
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/redis/master:/data"
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/redis/master
+        target: /data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -199,7 +235,11 @@ services:
       redis-master:
         condition: service_healthy
     volumes:
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/redis/replica1:/data"
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/redis/replica1
+        target: /data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -218,7 +258,11 @@ services:
       redis-master:
         condition: service_healthy
     volumes:
-      - "${CS_HA_DATA_DIR:-../../data/code-scalpel-ha}/redis/replica2:/data"
+      - type: bind
+        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/redis/replica2
+        target: /data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

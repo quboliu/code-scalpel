@@ -10,13 +10,22 @@
 # 严格模式由各调用脚本自行设置（set -euo pipefail）；此文件只定义变量与函数。
 
 # ---- 路径 --------------------------------------------------------------------
-# OPS_DIR 指向 ops/，REPO_ROOT 指向仓库根，COMPOSE_DIR 指向 deployments/
+# 保留历史变量 REPO_ROOT=后端根；MONOREPO_ROOT 是合并后的仓库根。
 OPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$OPS_DIR/.." && pwd)"
+MONOREPO_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
+# shellcheck source=../../scripts/deployment-paths.sh
+source "$MONOREPO_ROOT/scripts/deployment-paths.sh"
 COMPOSE_DIR="$REPO_ROOT/deployments"
-WORKSPACE_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
-DATA_DIR="${CS_DATA_DIR:-$WORKSPACE_ROOT/data/code-scalpel}"
-SEED_ASSETS_ROOT="${CS_SEED_ASSETS_HOST_DIR:-$WORKSPACE_ROOT/data/code-scalpel-seed-assets}"
+WORKSPACE_ROOT="$CS_WORKSPACE_ROOT"
+DATA_DIR="$(cs_require_workspace_path CS_DATA_DIR "${CS_DATA_DIR:-$WORKSPACE_ROOT/data/code-scalpel}")"
+SEED_ASSETS_ROOT="$(cs_require_workspace_path CS_SEED_ASSETS_HOST_DIR "${CS_SEED_ASSETS_HOST_DIR:-$WORKSPACE_ROOT/data/code-scalpel-seed-assets}")"
+BACKUP_DIR="$(cs_require_workspace_path CS_BACKUP_DIR "${CS_BACKUP_DIR:-$WORKSPACE_ROOT/data/code-scalpel-backups}")"
+COMPOSE_WRAPPER="$MONOREPO_ROOT/scripts/compose.sh"
+
+compose() {
+  "$COMPOSE_WRAPPER" -f "$COMPOSE_DIR/docker-compose.yml" "$@"
+}
 
 # ---- 容器名（docker-compose 里写死的 container_name）-------------------------
 PG_CONTAINER="codescalpel-postgres"
@@ -83,7 +92,7 @@ project_id_by_language() {
 # require_stack：确保核心容器在跑，否则报错退出。
 require_stack() {
   if ! docker ps --format '{{.Names}}' | grep -q "^$PG_CONTAINER$"; then
-    echo "错误：$PG_CONTAINER 未运行。请先 cd deployments && docker compose up -d" >&2
+    echo "错误：$PG_CONTAINER 未运行。请先在 monorepo 根执行 make backend-stack-up" >&2
     exit 1
   fi
 }

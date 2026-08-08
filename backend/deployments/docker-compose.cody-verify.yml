@@ -6,7 +6,7 @@
 # 与主 docker-compose.yml 完全隔离：
 #   - container_name 前缀 cody-*
 #   - host 端口 5633 / 9200 / 9201 / 8380 / 3300（错开主栈 5433/9000/8080/3000）
-#   - 数据卷 ../../data/code-scalpel-cody/*（绝不碰主栈 data/code-scalpel）
+#   - 数据卷在工作区 data/code-scalpel-cody/*（绝不碰主栈 data/code-scalpel）
 #   - image tag :cody（不覆盖 :latest）
 #   - network cody-verify
 #   - restart: "no"
@@ -30,7 +30,11 @@ services:
     ports:
       - "5633:5432"
     volumes:
-      - "${CS_CODY_DATA_DIR:-../../data/code-scalpel-cody}/postgres:/var/lib/postgresql/data"
+      - type: bind
+        source: ${CS_CODY_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-cody}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -50,7 +54,11 @@ services:
       - "9200:9000"
       - "9201:9001"
     volumes:
-      - "${CS_CODY_DATA_DIR:-../../data/code-scalpel-cody}/minio:/data"
+      - type: bind
+        source: ${CS_CODY_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-cody}/minio
+        target: /data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s

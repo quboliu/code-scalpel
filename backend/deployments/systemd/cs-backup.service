@@ -1,14 +1,13 @@
 [Unit]
 Description=Code Scalpel backup (Postgres metadata and MinIO source archives)
-Documentation=file:/opt/code-scalpel/ops/README.md
 Wants=docker.service
 After=docker.service
 
 [Service]
 Type=oneshot
-Environment=CS_REPO_ROOT=/opt/code-scalpel
+EnvironmentFile=%E/code-scalpel/backup.env
 Environment=BACKUP_KEEP=7
-ExecStart=/usr/bin/env bash -lc 'exec "$CS_REPO_ROOT/ops/backup-all.sh"'
+ExecStart=/usr/bin/env bash -lc 'test -n "$CS_REPO_ROOT" && exec "$CS_REPO_ROOT/backend/ops/backup-all.sh"'
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7

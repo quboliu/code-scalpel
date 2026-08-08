@@ -131,7 +131,12 @@ services:
       - DEEPSEEK_API_KEY=perf-dummy-key-route-registration-only
       - DEEPSEEK_BASE_URL=http://127.0.0.1:1
     volumes:
-      - "${CS_SEED_ASSETS_HOST_DIR:-../../data/code-scalpel-seed-assets}:/app/seed-assets:ro"
+      - type: bind
+        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-seed-assets}
+        target: /app/seed-assets
+        read_only: true
+        bind:
+          create_host_path: false
     tmpfs:
       - /app/.code-scalpel/memories
     deploy:
@@ -206,7 +211,12 @@ services:
     ports:
       - "29090:9090"
     volumes:
-      - ./perf-prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - type: bind
+        source: ./perf-prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
       # tmpfs 给 TSDB；prom 镜像以 nobody 运行，tmpfs 默认 root-owned 会 permission denied，
       # 故走长语法显式 mode=1777（world-writable + sticky）让 nobody 可写。
       - type: tmpfs

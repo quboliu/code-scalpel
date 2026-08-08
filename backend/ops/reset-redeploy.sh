@@ -32,6 +32,7 @@
 # =============================================================================
 
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 # ---- 解析参数 ----------------------------------------------------------------
 ASSUME_YES=0
@@ -42,17 +43,12 @@ for arg in "$@"; do
   esac
 done
 
-# ---- 定位仓库根（脚本在 ops/ 下，仓库根是上一级）-----------------------------
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# ---- 定位后端根与受控数据路径 ------------------------------------------
 cd "$REPO_ROOT"
-COMPOSE_DIR="$REPO_ROOT/deployments"
-WORKSPACE_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
-DATA_DIR="${CS_DATA_DIR:-$WORKSPACE_ROOT/data/code-scalpel}"
-SEED_ASSETS_ROOT="${CS_SEED_ASSETS_HOST_DIR:-$WORKSPACE_ROOT/data/code-scalpel-seed-assets}"
 
 # Joern 本地缓存目录（worker-joern 构建用）。存在则用本地缓存加速，
 # 不存在则用一个空目录占位，触发 Dockerfile 内部 curl 在线下载 Joern。
-JOERN_CACHE_DIR="$REPO_ROOT/agentic/tasks/202605270615-w1-joern-benchmark/joern-install/downloads"
+JOERN_CACHE_DIR="$(cs_require_workspace_path CS_JOERN_CACHE_DIR "${CS_JOERN_CACHE_DIR:-$REPO_ROOT/deployments/joern-cache}")"
 
 # ---- 前置检查 ----------------------------------------------------------------
 if ! command -v docker >/dev/null 2>&1; then
@@ -81,7 +77,7 @@ if [ "$ASSUME_YES" -ne 1 ]; then
 fi
 
 echo "==> [1/5] 停止并删除所有容器 + 网络"
-( cd "$COMPOSE_DIR" && docker compose down --remove-orphans )
+compose down --remove-orphans
 
 echo "==> [2/5] 删除 code-scalpel 自建镜像（保留基础镜像）"
 # 只删 code-scalpel-* 与 deployments-*（compose 自建命名），基础镜像不动
@@ -98,7 +94,8 @@ JOERN_CACHE_CTX="$JOERN_CACHE_DIR"
 CLEANUP_TMP=""
 if [ ! -d "$JOERN_CACHE_DIR" ]; then
   # 本地无 Joern 缓存：用空目录占位，Dockerfile 内会自行 curl 下载 Joern
-  JOERN_CACHE_CTX="$(mktemp -d)"
+  mkdir -p "$MONOREPO_ROOT/.scratchpad"
+  JOERN_CACHE_CTX="$(mktemp -d -p "$MONOREPO_ROOT/.scratchpad" joern-cache.XXXXXX)"
   CLEANUP_TMP="$JOERN_CACHE_CTX"
   echo "    （未找到本地 Joern 缓存，将在构建时在线下载）"
 fi
@@ -112,7 +109,7 @@ docker buildx build \
 echo "==> [5/5] 构建其余镜像并启动全栈"
 # worker-joern 镜像已存在 → compose 不会重建它（避免 joern_cache 失败）；
 # 其余服务镜像缺失 → compose up 自动构建后启动。
-( cd "$COMPOSE_DIR" && docker compose up -d )
+compose up -d
 
 echo ""
 echo "✅ 重置部署完成。全栈已启动。"

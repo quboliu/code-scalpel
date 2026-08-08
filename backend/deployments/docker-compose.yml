@@ -1,7 +1,7 @@
 name: code-scalpel
 
-# 主栈持久化数据默认固定落在项目顶层 ../../data/code-scalpel。
-# 如需换盘，显式设置 CS_DATA_DIR=/absolute/path。
+# 主栈持久化数据默认落在当前工作区 data/code-scalpel。
+# 统一从仓库根 scripts/compose.sh 启动；CS_DATA_DIR 可覆盖，但不得越出 CS_WORKSPACE_ROOT。
 services:
   # ===== Infrastructure Services =====
 
@@ -18,7 +18,11 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/postgres:/var/lib/postgresql/data"
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -45,8 +49,16 @@ services:
       - "7474:7474"  # HTTP Browser
       - "7687:7687"  # Bolt Protocol
     volumes:
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/neo4j/data:/data"
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/neo4j/logs:/logs"
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/neo4j/data
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/neo4j/logs
+        target: /logs
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --spider http://localhost:7474 || exit 1"]
       interval: 10s
@@ -68,7 +80,11 @@ services:
       - "9000:9000"   # S3 API
       - "9001:9001"   # Web Console
     volumes:
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/minio:/data"
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/minio
+        target: /data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -99,7 +115,11 @@ services:
     ports:
       - "6379:6379"
     volumes:
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/redis:/data"
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/redis
+        target: /data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -115,7 +135,11 @@ services:
     image: alpine:latest
     container_name: codescalpel-memory-init
     volumes:
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/server-memories:/data"
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/server-memories
+        target: /data
+        bind:
+          create_host_path: false
     command: sh -c "chown -R 65532:65532 /data && chmod -R 755 /data"
     restart: "no"
     networks:
@@ -125,8 +149,16 @@ services:
     image: alpine:latest
     container_name: codescalpel-observability-init
     volumes:
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/prometheus:/prometheus"
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/grafana:/grafana"
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/prometheus
+        target: /prometheus
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/grafana
+        target: /grafana
+        bind:
+          create_host_path: false
     command: sh -c "chown -R 65534:65534 /prometheus && chown -R 472:472 /grafana"
     restart: "no"
     networks:
@@ -204,9 +236,18 @@ services:
       - INTERNAL_TOKEN=${INTERNAL_TOKEN:-}
       - DECOMPILER_URL=http://decompiler:8090
     volumes:
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/server-memories:/app/.code-scalpel/memories"
-      # 测试账号专属 seed 素材。仓库内不保存 payload；server 只读外部绝对路径。
-      - "${CS_SEED_ASSETS_HOST_DIR:-../../data/code-scalpel-seed-assets}:/app/seed-assets:ro"
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/server-memories
+        target: /app/.code-scalpel/memories
+        bind:
+          create_host_path: false
+      # 测试账号专属 seed 素材。payload 仅保存在工作区 data/ 中，不进 Git。
+      - type: bind
+        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-seed-assets}
+        target: /app/seed-assets
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       postgres:
         condition: service_healthy
@@ -810,7 +851,11 @@ services:
       dockerfile: deployments/docker/Dockerfile.cli
     image: code-scalpel-cli:latest
     volumes:
-      - ../..:/workspace
+      - type: bind
+        source: ../..
+        target: /workspace
+        bind:
+          create_host_path: false
     working_dir: /workspace
     command: ["-help"]
     profiles:
@@ -824,8 +869,17 @@ services:
     ports:
       - "9090:9090"
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/prometheus:/prometheus"
+      - type: bind
+        source: ./prometheus/prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/prometheus
+        target: /prometheus
+        bind:
+          create_host_path: false
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
@@ -847,9 +901,23 @@ services:
       - GF_SECURITY_ADMIN_PASSWORD=Admin123456!
       - GF_USERS_ALLOW_SIGN_UP=false
     volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - "${CS_DATA_DIR:-../../data/code-scalpel}/grafana:/var/lib/grafana"
+      - type: bind
+        source: ./grafana/provisioning
+        target: /etc/grafana/provisioning
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./grafana/dashboards
+        target: /var/lib/grafana/dashboards
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/grafana
+        target: /var/lib/grafana
+        bind:
+          create_host_path: false
     depends_on:
       observability-init:
         condition: service_completed_successfully
@@ -868,6 +936,8 @@ services:
       - "8180:8080"
     environment:
       - PLANTUML_LIMIT_SIZE=16384
+    tmpfs:
+      - /tmp/jetty
     networks:
       - codescalpel
     restart: unless-stopped

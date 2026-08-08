@@ -20,25 +20,30 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 svc="${1:-}"
 [ -z "$svc" ] && { echo "用法: rebuild.sh <service>（如 server / worker-joern / frontend）" >&2; exit 2; }
 
-JOERN_CACHE_DIR="$REPO_ROOT/agentic/tasks/202605270615-w1-joern-benchmark/joern-install/downloads"
+JOERN_CACHE_DIR="$(cs_require_workspace_path CS_JOERN_CACHE_DIR "${CS_JOERN_CACHE_DIR:-$REPO_ROOT/deployments/joern-cache}")"
 
 if [ "$svc" = "worker-joern" ]; then
   echo "==> buildx 重建 worker-joern（joern_cache build-context）"
   ctx="$JOERN_CACHE_DIR"; tmp=""
-  if [ ! -d "$ctx" ]; then ctx="$(mktemp -d)"; tmp="$ctx"; echo "   （无本地 Joern 缓存，构建时在线下载）"; fi
+  if [ ! -d "$ctx" ]; then
+    mkdir -p "$MONOREPO_ROOT/.scratchpad"
+    ctx="$(mktemp -d -p "$MONOREPO_ROOT/.scratchpad" joern-cache.XXXXXX)"
+    tmp="$ctx"
+    echo "   （无本地 Joern 缓存，构建时在线下载）"
+  fi
   ( cd "$REPO_ROOT" && docker buildx build \
       --build-context "joern_cache=$ctx" \
       -f deployments/docker/worker-joern/Dockerfile \
       -t code-scalpel-worker-joern:latest --load . )
   [ -n "$tmp" ] && rm -rf "$tmp"
   echo "==> recreate 复用该镜像的 4 个 joern worker"
-  ( cd "$COMPOSE_DIR" && docker compose up -d --no-deps --force-recreate \
-      worker-rust-runtime worker-c-runtime worker-cpp-runtime worker-python-runtime )
+  compose up -d --no-deps --force-recreate \
+    worker-rust-runtime worker-c-runtime worker-cpp-runtime worker-python-runtime
 else
   echo "==> docker compose build $svc"
-  ( cd "$COMPOSE_DIR" && docker compose build "$svc" )
+  compose build "$svc"
   echo "==> recreate $svc（--no-deps，不碰 DB）"
-  ( cd "$COMPOSE_DIR" && docker compose up -d --no-deps --force-recreate "$svc" )
+  compose up -d --no-deps --force-recreate "$svc"
 fi
 
 echo "✅ $svc 已重建并热替换。"

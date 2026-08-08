@@ -2,7 +2,7 @@
 # ---------------------------------------------------------------------------
 # 与 live 栈完全隔离：
 #   - container_name 前缀 studio-*
-#   - 独立卷 ../../data/code-scalpel-studio/*
+#   - 独立卷在工作区 data/code-scalpel-studio/*
 #   - 独立 project 名 studio-verify、独立网络
 #   - 端口避开 live(3000/8080/5433/9000) 与 cody(8380/3300)
 # 只起 postgres + minio + server（后端访问控制验证不需要前端）。
@@ -17,7 +17,11 @@ services:
     ports:
       - "5534:5432"
     volumes:
-      - "${CS_STUDIO_DATA_DIR:-../../data/code-scalpel-studio}/postgres:/var/lib/postgresql/data"
+      - type: bind
+        source: ${CS_STUDIO_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-studio}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d codescalpel"]
       interval: 3s
@@ -35,7 +39,11 @@ services:
     ports:
       - "9400:9000"
     volumes:
-      - "${CS_STUDIO_DATA_DIR:-../../data/code-scalpel-studio}/minio:/data"
+      - type: bind
+        source: ${CS_STUDIO_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-studio}/minio
+        target: /data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 3s
