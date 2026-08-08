@@ -138,3 +138,14 @@
    - 结果：16 个任务文件、946 行新增内容提交成功；任务 footer 与 `Co-Authored-By` 已包含。
 51. 准备记录提交与推送。
    - 下一步：提交本条闭环记录，然后执行普通 `git push`，不绕过任何 hook；推送后核对本地 HEAD、`origin/main` 和工作树状态。
+52. 完成记录提交并首次普通推送。
+   - 记录提交：`aa574b16`（`docs(interview): 记录架构图交付闭环`）。
+   - pre-push 后端门禁通过：Go 版本同步、命名冻结、OpenAPI drift、`go vet`、golangci-lint、构建、单测与 47.2% 覆盖率门槛全部通过。
+   - pre-push 前端：lint 与 typecheck 通过；Vitest 的 223 个文件、1,536 个断言全部通过，但测试结束后的异步回调抛出一个 JSDOM `scrollIntoView is not a function` unhandled error，门禁以 exit 1 拒绝推送。
+53. 核对推送失败后的 Git 状态。
+   - 结果：工作树干净，本地 `main` 比 `origin/main` ahead 2；HEAD=`aa574b1664cf944cb18c5c1bdf60e9dc54add4b6`，远端仍为 `bb8374e41e05ec18c6b6cfe8e75e94880bb03102`。
+54. 单独复现门禁报错对应测试。
+   - 命令：`npm --prefix frontend run test -- 'src/__tests__/codesets/ua-cards-code-viewer-component.test.tsx'`。
+   - 结果：1 文件、1 测试通过，exit 0；未复现 unhandled error，支持其为全量并发／异步清理时序问题，而不是本轮文档改动造成的稳定回归。
+55. 准备第二次普通推送。
+   - 决策：不使用 `--no-verify`；先提交上述真实门禁证据，再完整重跑一次 pre-push gate。
