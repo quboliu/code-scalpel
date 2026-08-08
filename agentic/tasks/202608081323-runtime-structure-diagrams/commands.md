@@ -54,3 +54,9 @@ task-id：`202608081323-runtime-structure-diagrams`
 | 48 | `git diff --check`、`git status`、`git diff`、`find`、`rg` | 提交前核对 whitespace、变更范围、任务文件集合与 task-id | 无 whitespace 错误；仅上一任务 push 闭环日志和本任务审计目录待提交；七份核心任务文档 task-id 一致 |
 | 49 | `git add`、`git diff --cached --check/name-status/stat` | 只暂存两组审计文档并检查提交范围 | 21 个文件、669 行新增；无产品源码、图片或研究笔记进入正式仓库；cached whitespace 门禁通过 |
 | 50 | `git commit`、`git push` | 以普通提交和普通推送交付任务审计文档 | 使用华文 commit 正文、task footer 与 `Co-Authored-By`；不绕过 hooks |
+| 51 | `git commit` | 提交两组任务审计文档 | 成功生成 `7a58b68596a9942ee382c1159439ea975fc66083`；21 个文件、671 行新增；产品源码未进入提交 |
+| 52 | `git push`（普通推送） | 运行 monorepo pre-push gate 并推送 | 后端 coverage 47.2%／floor 45%；223 个 Vitest 文件、1,536 个测试和 Next build 全绿；`main` 推送成功 |
+| 53 | `git status`、`git rev-parse`、`git log` | 核对首轮 push 闭环与提交消息 | 工作树干净，HEAD 与 `origin/main` 同为 `7a58b685`；发现首提交命令把换行转义保留为字面量，闭环提交改用 here-doc 保证 task／co-author trailer 格式正确 |
+| 54 | `apply_patch` | 回写 Git 交付证据和首提交消息格式审计 | 成功 |
+| 55 | `git add`、`git diff --cached --check`、`git commit -F -`、`git push` | 提交并普通推送交付闭环记录 | 使用 here-doc 写入正确分段的华文正文、task trailer 与 `Co-Authored-By` trailer；不改产品源码、不绕过 hooks |
+| 56 | `git commit --amend -F -`、`git interpret-trailers --parse` | 修正闭环提交 trailer 行首的误缩进并在推送前验证 | 首次闭环 commit 尚未推送；使用无缩进 trailer 安全 amend，并以 Git 原生 parser 核验 |
