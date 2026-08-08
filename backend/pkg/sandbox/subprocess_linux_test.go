@@ -53,13 +53,44 @@ func TestSubprocessRunnerMemoryLimit(t *testing.T) {
 
 func TestSubprocessRunnerForkbombProcessGroupCleanup(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "children.txt")
-	runner := testSubprocessRunner(t, config.SandboxConfig{AnalysisTimeout: 800 * time.Millisecond})
-	_, err := runner.Run(context.Background(), AnalysisRequest{
-		Language:    "go",
-		RootDir:     t.TempDir(),
-		testMode:    "forkbomb",
-		testPIDFile: pidFile,
-	})
+	rootDir := t.TempDir()
+	runner := testSubprocessRunner(t, config.SandboxConfig{AnalysisTimeout: 10 * time.Second})
+	ctx, cancel := context.WithCancel(context.Background())
+	runErr := make(chan error, 1)
+	go func() {
+		_, err := runner.Run(ctx, AnalysisRequest{
+			Language:    "go",
+			RootDir:     rootDir,
+			testMode:    "forkbomb",
+			testPIDFile: pidFile,
+		})
+		runErr <- err
+	}()
+
+	readinessDeadline := time.Now().Add(3 * time.Second)
+	for {
+		data, readErr := os.ReadFile(pidFile)
+		if readErr == nil && len(strings.Fields(string(data))) == 8 {
+			break
+		}
+		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			cancel()
+			t.Fatalf("read pid file while waiting for readiness: %v", readErr)
+		}
+		if time.Now().After(readinessDeadline) {
+			cancel()
+			t.Fatalf("forkbomb test fixture did not become ready before %s", readinessDeadline.Format(time.RFC3339Nano))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	cancel()
+	var err error
+	select {
+	case err = <-runErr:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Run() did not return promptly after context cancellation")
+	}
 	if !errors.Is(err, ErrTimeout) {
 		t.Fatalf("Run() error = %v, want ErrTimeout", err)
 	}
