@@ -149,3 +149,7 @@
    - 结果：1 文件、1 测试通过，exit 0；未复现 unhandled error，支持其为全量并发／异步清理时序问题，而不是本轮文档改动造成的稳定回归。
 55. 准备第二次普通推送。
    - 决策：不使用 `--no-verify`；先提交上述真实门禁证据，再完整重跑一次 pre-push gate。
+56. 第二次普通推送完成。
+   - 结果：后端 gate、前端 lint/typecheck、223 个 Vitest 文件与 1,536 个测试、Next.js production build 全部通过；Studio ST 因不涉及对应路径按规则跳过；`main` 成功推送至 `c652cdb1`。
+57. 核对推送闭环并更新计划。
+   - 结果：本地 HEAD 与 `origin/main` 均为 `c652cdb1cc022f4ff0cf7da4597b0ffe25e37d62`，工作树当时干净；原架构图交付计划全部完成。
