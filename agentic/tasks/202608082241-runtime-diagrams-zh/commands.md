@@ -28,3 +28,6 @@ task-id：`202608082241-runtime-diagrams-zh`
 | 22 | `git add`、`git diff --cached --check/name-status/stat`、`git commit`、`git push` | 只提交并普通推送任务审计文档 | 使用华文正文、正确 task／co-author trailers，不绕过 hooks |
 | 23 | 第一次 `git push` 与轮询 | 运行 monorepo pre-push gate | 后端 gate 已通过并进入前端 Vitest；随后会话结束且末次轮询返回 unknown process id，未取得最终退出码；`origin/main` 未推进，按失败处理并落盘 |
 | 24 | `git status --branch`、`git rev-parse`、`git log` | 以 Git 状态确认首次推送终态 | 本地 `cde165ac` 比 `origin/main` 的 `97c5bfcc` ahead 1，工作树原本干净；准备不绕过 hooks 重新普通推送 |
+| 25 | 第二次 `git push` | 重新运行完整 pre-push gate | 后端 gate 通过；前端 Vitest 的 `codesets-list-i18n.test.tsx` 发生 1/2 用例失败，hook 正确拦截推送，未绕过 |
+| 26 | `npm run test -- src/__tests__/codesets/codesets-list-i18n.test.tsx` | 单独复现第二次 push 的失败用例 | 1 文件、2 测试全部通过，exit 0；未复现失败，支持其为全量并发时序波动而非本轮文档变更造成的稳定回归 |
+| 27 | `apply_patch` | 落盘第二次 push 失败和症状级复现证据 | 成功；准备再次普通推送并重跑完整 gate |
