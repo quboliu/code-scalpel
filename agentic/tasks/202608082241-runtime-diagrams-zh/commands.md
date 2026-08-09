@@ -26,3 +26,5 @@ task-id：`202608082241-runtime-diagrams-zh`
 | 20 | `apply_patch` | 写入验证记录、资产指纹与交付总结 | 成功 |
 | 21 | `git status`、`find`、`rg` | 提交前核对变更范围、任务文件集合、task-id 与文章双版本引用 | 正式仓库只有本任务目录；六份核心文档 task-id 一致；文章四个中文版标签和路径均存在 |
 | 22 | `git add`、`git diff --cached --check/name-status/stat`、`git commit`、`git push` | 只提交并普通推送任务审计文档 | 使用华文正文、正确 task／co-author trailers，不绕过 hooks |
+| 23 | 第一次 `git push` 与轮询 | 运行 monorepo pre-push gate | 后端 gate 已通过并进入前端 Vitest；随后会话结束且末次轮询返回 unknown process id，未取得最终退出码；`origin/main` 未推进，按失败处理并落盘 |
+| 24 | `git status --branch`、`git rev-parse`、`git log` | 以 Git 状态确认首次推送终态 | 本地 `cde165ac` 比 `origin/main` 的 `97c5bfcc` ahead 1，工作树原本干净；准备不绕过 hooks 重新普通推送 |
