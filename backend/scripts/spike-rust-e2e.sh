@@ -2,11 +2,13 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MONOREPO_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
+# shellcheck source=../../scripts/deployment-paths.sh
+source "$MONOREPO_ROOT/scripts/deployment-paths.sh"
 IMAGE="${SPIKE_IMAGE:-cs-spike-rust:v1.2}"
-SNAPSHOT_REL="${SPIKE_SNAPSHOT:-.scratchpad/spike-rust/sample.ir.json}"
-SNAPSHOT="$REPO_ROOT/$SNAPSHOT_REL"
+SNAPSHOT="$(cs_require_build_path SPIKE_SNAPSHOT "${SPIKE_SNAPSHOT:-$CS_PROJECT_BUILD_ROOT/test-results/spike-rust/sample.ir.json}")"
 ROOT_IN_CONTAINER="/workspace"
-OUT_IN_CONTAINER="$ROOT_IN_CONTAINER/$SNAPSHOT_REL"
+OUT_IN_CONTAINER="/output/$(basename "$SNAPSHOT")"
 TIMEOUT="${SPIKE_TIMEOUT:-5m}"
 TARGET_ROOT="${SPIKE_RUST_ROOT:-}"
 SCRIPT_TIMEOUT="${SPIKE_SCRIPT_TIMEOUT:-5m}"
@@ -38,7 +40,8 @@ fi
 mkdir -p "$(dirname "$SNAPSHOT")"
 
 timeout "$SCRIPT_TIMEOUT" docker run --rm \
-  -v "$REPO_ROOT:$ROOT_IN_CONTAINER" \
+  -v "$REPO_ROOT:$ROOT_IN_CONTAINER:ro" \
+  -v "$(dirname "$SNAPSHOT"):/output" \
   -w "$ROOT_IN_CONTAINER" \
   "$IMAGE" \
   bash -c "/usr/local/go/bin/go run ./cmd/spike-rust -root '$TARGET_ROOT' -out '$OUT_IN_CONTAINER' -timeout '$TIMEOUT'"

@@ -1,4 +1,5 @@
 SHELL := /bin/bash
+FRONTEND_RUN := ./scripts/frontend.sh
 
 .DEFAULT_GOAL := help
 
@@ -6,7 +7,7 @@ SHELL := /bin/bash
 	backend-check frontend-check backend-gate frontend-gate \
 	backend-test frontend-test backend-build frontend-build \
 	backend-dev frontend-dev backend-stack-up backend-stack-down \
-	deployment-path-check deployment-path-test
+	deployment-path-check deployment-path-test frontend-workspace-test
 
 help:
 	@echo "Code Scalpel monorepo"
@@ -18,10 +19,11 @@ help:
 	@echo "  make hooks          Install the repository pre-push hook"
 	@echo "  make deployment-path-check  Audit all Compose host paths"
 	@echo "  make deployment-path-test   Test path guard fail-closed behavior"
+	@echo "  make frontend-workspace-test Test BUILD-only frontend mirroring"
 
 setup:
 	cd backend && go mod download
-	npm --prefix frontend ci
+	$(FRONTEND_RUN) setup
 
 hooks:
 	@git config core.hooksPath scripts/hooks
@@ -37,15 +39,15 @@ backend-check:
 	cd backend && go vet ./...
 
 frontend-check:
-	npm --prefix frontend run check
+	$(FRONTEND_RUN) check
 
-gate: backend-gate frontend-gate
+gate: frontend-workspace-test backend-gate frontend-gate
 
 backend-gate:
 	$(MAKE) -C backend gate
 
 frontend-gate:
-	npm --prefix frontend run gate
+	$(FRONTEND_RUN) gate
 
 test: backend-test frontend-test
 
@@ -53,7 +55,7 @@ backend-test:
 	cd backend && go test -count=1 ./...
 
 frontend-test:
-	npm --prefix frontend run test
+	$(FRONTEND_RUN) test
 
 build: backend-build frontend-build
 
@@ -61,13 +63,13 @@ backend-build:
 	$(MAKE) -C backend build
 
 frontend-build:
-	npm --prefix frontend run build
+	$(FRONTEND_RUN) build
 
 backend-dev:
 	$(MAKE) -C backend run-server
 
 frontend-dev:
-	npm --prefix frontend run dev
+	$(FRONTEND_RUN) dev
 
 backend-stack-up:
 	./scripts/compose.sh -f backend/deployments/docker-compose.yml up -d
@@ -80,3 +82,6 @@ deployment-path-check:
 
 deployment-path-test:
 	./scripts/test-deployment-paths.sh
+
+frontend-workspace-test:
+	./scripts/test-frontend-workspace.sh

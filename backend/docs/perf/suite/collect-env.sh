@@ -12,6 +12,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+MONOREPO_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
+COMPOSE_WRAPPER="$MONOREPO_ROOT/scripts/compose.sh"
 PERF_FILE="$REPO_ROOT/deployments/docker-compose.perf.yml"
 PROJECT="cs-perf"
 OUT="${1:-$REPO_ROOT/docs/perf/reports/.work/env.json}"
@@ -50,7 +52,7 @@ GIT_HEAD="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
 GIT_BRANCH="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
 
 # perf 栈镜像 tag（仅当栈起着时有结果；best-effort）。输出 JSON 数组。
-IMAGES_JSON="$(docker compose -f "$PERF_FILE" -p "$PROJECT" images --format json 2>/dev/null \
+IMAGES_JSON="$("$COMPOSE_WRAPPER" -f "$PERF_FILE" -p "$PROJECT" images --format json 2>/dev/null \
   | jq -sc 'if (length>0 and (.[0]|type=="array")) then .[0] else . end
             | map({service: (.Service // .service), repository: (.Repository // .repository), tag: (.Tag // .tag)})
             | map(select(.repository != null and .repository != "" and .repository != "<none>"))' 2>/dev/null)"
@@ -58,7 +60,7 @@ IMAGES_JSON="$(docker compose -f "$PERF_FILE" -p "$PROJECT" images --format json
 
 # ---------- 拓扑：从 compose 解析后的 config 抽 服务/端口/资源限制 ----------
 # docker compose config --format json 输出解析后的完整配置；用 jq 收口为结构化拓扑。
-TOPOLOGY_JSON="$(docker compose -f "$PERF_FILE" -p "$PROJECT" config --format json 2>/dev/null \
+TOPOLOGY_JSON="$("$COMPOSE_WRAPPER" -f "$PERF_FILE" -p "$PROJECT" config --format json 2>/dev/null \
   | jq -c '{
       project: .name,
       services: (.services | to_entries | map({

@@ -3,7 +3,7 @@
 # 与主 docker-compose.yml 并存：
 #   - 不同 container_name 前缀 drawv3-*
 #   - 不同 host 端口（5533 / 8280 / 3200）
-#   - 不同数据卷路径在工作区 data/code-scalpel-drawv3/*
+#   - 独立数据卷路径在 BUILD runtime/drawv3/*
 #   - 不同 image tag :drawv3（不覆盖 :latest）
 #   - 不同 docker network drawv3-smoke
 #   - restart: "no"（手动停止后不僵尸式拉起，避免长期占资源）
@@ -20,13 +20,13 @@
 #   - Prometheus / Grafana / D2-renderer / generation-worker 仍跳过。
 #
 # 用法：
-#   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml build
-#   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml up -d
+#   ../scripts/compose.sh -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml build
+#   ../scripts/compose.sh -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml up -d
 #   # 等 postgres healthy 后 server 启动 → frontend 启动
 #   curl http://localhost:8280/health         # server 健康检查
 #   curl http://localhost:3200                 # 前端首页
-#   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml logs -f
-#   docker compose -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml down
+#   ../scripts/compose.sh -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml logs -f
+#   ../scripts/compose.sh -p drawv3-smoke -f deployments/docker-compose.drawv3-smoke.yml down
 
 services:
   plantuml:
@@ -48,12 +48,12 @@ services:
       NEO4J_server_default__advertised__address: drawv3-neo4j
     volumes:
       - type: bind
-        source: ${CS_DRAWV3_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-drawv3}/neo4j/data
+        source: ${CS_DRAWV3_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/drawv3}/neo4j/data
         target: /data
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_DRAWV3_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-drawv3}/neo4j/logs
+        source: ${CS_DRAWV3_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/drawv3}/neo4j/logs
         target: /logs
         bind:
           create_host_path: false
@@ -79,7 +79,7 @@ services:
       - "9101:9001"   # web console
     volumes:
       - type: bind
-        source: ${CS_DRAWV3_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-drawv3}/minio
+        source: ${CS_DRAWV3_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/drawv3}/minio
         target: /data
         bind:
           create_host_path: false
@@ -103,7 +103,7 @@ services:
       - "5533:5432"
     volumes:
       - type: bind
-        source: ${CS_DRAWV3_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-drawv3}/postgres
+        source: ${CS_DRAWV3_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/drawv3}/postgres
         target: /var/lib/postgresql/data
         bind:
           create_host_path: false

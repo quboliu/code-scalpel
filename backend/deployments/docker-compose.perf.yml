@@ -5,11 +5,11 @@
 #   - 独立 compose project `cs-perf`，绝不碰主栈（deployments，8080/9090）或 CI test-stack（cs-test-deps，18080）。
 #   - host 端口偏移：server 28080 / worker 29091 / pg 25432 / neo4j 27687 / minio 29000+29001 / redis 26379 / prometheus 29090。
 #   - 不写 container_name（compose project 前缀命名，避免与任何栈冲突）。
-#   - PG/Neo4j/MinIO 数据走 tmpfs（内存盘）→ 物理上不可能碰主栈 data/code-scalpel 卷，down -v 即焚毁。
+#   - PG/Neo4j/MinIO 数据走 tmpfs（内存盘）→ 物理上不可能碰主栈 BUILD 卷，down -v 即焚毁。
 #   - 自带 perf-prometheus（scrape 本栈内部 server:8080 + worker:9091），与主栈 TSDB 完全隔离。
 #
 # 起停：docs/perf/suite/perf-stack.sh up-perf | down-perf | env-perf
-#   docker compose -f deployments/docker-compose.perf.yml -p cs-perf up -d --wait
+#   ../scripts/compose.sh -f deployments/docker-compose.perf.yml -p cs-perf up -d --wait
 name: cs-perf
 
 services:
@@ -132,7 +132,7 @@ services:
       - DEEPSEEK_BASE_URL=http://127.0.0.1:1
     volumes:
       - type: bind
-        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-seed-assets}
+        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/fixtures/seed-assets}
         target: /app/seed-assets
         read_only: true
         bind:

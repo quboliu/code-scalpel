@@ -6,7 +6,7 @@
 # 不对源桶执行 rm / mv / mirror 反向写入；凭证统一来自 common.sh 变量且不输出。
 #
 # 用法：
-#   backup-minio.sh                     # 工作区 data/code-scalpel-backups/
+#   backup-minio.sh                     # BUILD/projs/code-scalpel/backups/
 #   backup-minio.sh <输出 tar.gz>
 #   BACKUP_KEEP=14 backup-minio.sh      # 保留最近 14 份 minio-*.tar.gz（默认 7）
 # =============================================================================
@@ -27,7 +27,7 @@ fi
 
 TS="$(date +%Y%m%d-%H%M%S)"
 OUT="${1:-$BACKUP_DIR/minio-$TS.tar.gz}"
-OUT="$(cs_require_workspace_path BACKUP_OUTPUT "$OUT")"
+OUT="$(cs_require_build_path BACKUP_OUTPUT "$OUT")"
 if [[ "$OUT" != *.tar.gz ]]; then
   echo "错误：MinIO 备份输出文件必须以 .tar.gz 结尾：$OUT" >&2
   exit 2
@@ -70,8 +70,8 @@ rm -f -- "$TMP_OUT"
 # minio/mc 镜像无 tar：容器内只做 mc mirror（源桶只读拉取），再 docker cp 出到
 # 宿主临时目录，由宿主 tar 打包。避免依赖容器内不存在的 tar。
 CONTAINER_TMP="/tmp/cs-minio-backup-${TS}"
-mkdir -p "$MONOREPO_ROOT/.scratchpad"
-HOST_TMP="$(mktemp -d -p "$MONOREPO_ROOT/.scratchpad" "cs-minio-backup-${TS}.XXXXXX")"
+mkdir -p "$CS_TMP_DIR"
+HOST_TMP="$(mktemp -d -p "$CS_TMP_DIR" "cs-minio-backup-${TS}.XXXXXX")"
 cleanup_stage() {
   rm -rf -- "$HOST_TMP"
   docker exec "$MINIO_CONTAINER" rm -rf -- "$CONTAINER_TMP" >/dev/null 2>&1 || true

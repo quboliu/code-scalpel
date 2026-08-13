@@ -6,7 +6,7 @@
 # backup-minio.sh / backup-all.sh 处理；Neo4j 图谱是派生产物，恢复后靠 reanalyze 重建。
 #
 # 用法：
-#   backup.sh                 # 备份到工作区 data/code-scalpel-backups/
+#   backup.sh                 # 备份到 BUILD/projs/code-scalpel/backups/
 #   backup.sh <输出文件>      # 指定输出路径
 #   BACKUP_KEEP=14 backup.sh  # 保留最近 14 份 pg-*.sql.gz（默认 7）
 # =============================================================================
@@ -21,7 +21,7 @@ if ! [[ "$BACKUP_KEEP" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 OUT="${1:-$BACKUP_DIR/pg-$(date +%Y%m%d-%H%M%S).sql.gz}"
-OUT="$(cs_require_workspace_path BACKUP_OUTPUT "$OUT")"
+OUT="$(cs_require_build_path BACKUP_OUTPUT "$OUT")"
 OUT_DIR="$(dirname "$OUT")"
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"

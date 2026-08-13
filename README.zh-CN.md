@@ -247,10 +247,11 @@ make frontend-dev
 容器模式：
 
 ```bash
-docker compose -f frontend/docker-compose.yml up -d --build
+scripts/compose.sh -f frontend/docker-compose.yml up -d --build
 ```
 
 前端固定使用 `http://localhost:3000`。开发环境推荐通过 `:8000` 的 Caddy 边缘代理把 Web、API 与协同 WebSocket 收敛到同一 origin。
+本地前端命令会把依赖、镜像执行工作区、Next 输出与测试产物保存到 `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/`；Aranya 源码树不保留兼容软链接。
 
 ### 默认本地端口
 

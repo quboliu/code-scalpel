@@ -12,11 +12,10 @@
 # 绝不模拟（CLAUDE.md 调试纪律 / memory feedback_verify_real_not_simulate）。
 #
 # 前置：栈已起且 server healthy。若需带本地改动重建 server：
-#   docker compose -f deployments/docker-compose.yml up -d --build server
+#   ../scripts/compose.sh -f deployments/docker-compose.yml up -d --build server
 #
-# LLM 凭证：server 自带——repo 根 `.api_key`（provider=value 多行，DeepSeek）经
-#   compose 挂载到 /app/.api_key:ro（docker-compose.yml 第 180 行）。本脚本不碰它，
-#   也不 echo 任何凭证（memory feedback_llm_creds_handling）。
+# LLM 凭证由受控部署环境提供；需要文件时只从项目 BUILD secrets/.api_key 只读挂载。
+# 本脚本不读取或输出任何凭证（memory feedback_llm_creds_handling）。
 #
 # 用法：
 #   scripts/agent-loop-smoke.sh                 # 用默认 :8080 + demo admin

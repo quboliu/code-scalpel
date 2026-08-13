@@ -3,7 +3,7 @@
 # 核心不变量：绝不碰主站（codescalpel-* 容器 / 主栈卷 / 主栈端口）。
 #   - 独立 project 名 csui（顶层 name: csui）
 #   - 全部容器名前缀 csui-*
-#   - 全部持久化数据走工作区 data/code-scalpel-csui，绝不用 deployments/.data
+#   - 全部持久化数据走 BUILD runtime/csui，绝不用仓库内部目录
 #   - 端口全部偏移，避开主栈 (8080/3000/5433/7474/7687/9000/9001/6379/8180/3003/1234)
 #   - 独立 network csui / csui-render-internal
 #   - server 镜像独立 tag code-scalpel-server:csui，不覆盖主栈 :latest
@@ -24,7 +24,7 @@ services:
       - "5435:5432"
     volumes:
       - type: bind
-        source: ${CS_CSUI_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-csui}/postgres
+        source: ${CS_CSUI_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/csui}/postgres
         target: /var/lib/postgresql/data
         bind:
           create_host_path: false
@@ -48,7 +48,7 @@ services:
       - "7689:7687"
     volumes:
       - type: bind
-        source: ${CS_CSUI_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-csui}/neo4j
+        source: ${CS_CSUI_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/csui}/neo4j
         target: /data
         bind:
           create_host_path: false
@@ -72,7 +72,7 @@ services:
       - "9007:9001"
     volumes:
       - type: bind
-        source: ${CS_CSUI_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-csui}/minio
+        source: ${CS_CSUI_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/csui}/minio
         target: /data
         bind:
           create_host_path: false
@@ -102,7 +102,7 @@ services:
       - "6382:6379"
     volumes:
       - type: bind
-        source: ${CS_CSUI_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-csui}/redis
+        source: ${CS_CSUI_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/csui}/redis
         target: /data
         bind:
           create_host_path: false
@@ -119,7 +119,7 @@ services:
     container_name: csui-memory-init
     volumes:
       - type: bind
-        source: ${CS_CSUI_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-csui}/server-memories
+        source: ${CS_CSUI_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/csui}/server-memories
         target: /data
         bind:
           create_host_path: false
@@ -170,6 +170,7 @@ services:
       - GENERATION_DEFAULT_MODEL=deepseek-chat
       - DEEPSEEK_BASE_URL=https://api.deepseek.com
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - DEEPSEEK_API_KEY_FILE=/app/.api_key
       - DEEPSEEK_TIMEOUT=90s
       - DEEPSEEK_MAX_TOKENS=4000
       - DEEPSEEK_TEMPERATURE=0.2
@@ -183,18 +184,18 @@ services:
       - DECOMPILER_URL=
     volumes:
       - type: bind
-        source: ${CS_API_KEY_FILE:-../.api_key}
+        source: ${CS_API_KEY_FILE:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/secrets/.api_key}
         target: /app/.api_key
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_CSUI_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-csui}/server-memories
+        source: ${CS_CSUI_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/csui}/server-memories
         target: /app/.code-scalpel/memories
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-seed-assets}
+        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/fixtures/seed-assets}
         target: /app/seed-assets
         read_only: true
         bind:
@@ -291,12 +292,13 @@ services:
       - GENERATION_DEFAULT_MODEL=deepseek-chat
       - DEEPSEEK_BASE_URL=https://api.deepseek.com
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - DEEPSEEK_API_KEY_FILE=/app/.api_key
       - DEEPSEEK_TIMEOUT=300s
       - DEEPSEEK_MAX_TOKENS=4000
       - DEEPSEEK_TEMPERATURE=0.2
     volumes:
       - type: bind
-        source: ${CS_API_KEY_FILE:-../.api_key}
+        source: ${CS_API_KEY_FILE:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/secrets/.api_key}
         target: /app/.api_key
         read_only: true
         bind:

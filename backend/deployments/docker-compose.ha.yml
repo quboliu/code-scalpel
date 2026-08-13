@@ -27,12 +27,12 @@ services:
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio1-data1
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/minio/minio1-data1
         target: /data1
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio1-data2
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/minio/minio1-data2
         target: /data2
         bind:
           create_host_path: false
@@ -55,12 +55,12 @@ services:
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio2-data1
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/minio/minio2-data1
         target: /data1
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio2-data2
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/minio/minio2-data2
         target: /data2
         bind:
           create_host_path: false
@@ -83,12 +83,12 @@ services:
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio3-data1
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/minio/minio3-data1
         target: /data1
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio3-data2
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/minio/minio3-data2
         target: /data2
         bind:
           create_host_path: false
@@ -111,12 +111,12 @@ services:
       MINIO_ROOT_PASSWORD: Admin123456!
     volumes:
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio4-data1
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/minio/minio4-data1
         target: /data1
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/minio/minio4-data2
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/minio/minio4-data2
         target: /data2
         bind:
           create_host_path: false
@@ -213,7 +213,7 @@ services:
       - "6379:6379"
     volumes:
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/redis/master
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/redis/master
         target: /data
         bind:
           create_host_path: false
@@ -236,7 +236,7 @@ services:
         condition: service_healthy
     volumes:
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/redis/replica1
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/redis/replica1
         target: /data
         bind:
           create_host_path: false
@@ -259,7 +259,7 @@ services:
         condition: service_healthy
     volumes:
       - type: bind
-        source: ${CS_HA_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-ha}/redis/replica2
+        source: ${CS_HA_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/ha}/redis/replica2
         target: /data
         bind:
           create_host_path: false

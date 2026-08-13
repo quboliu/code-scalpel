@@ -140,7 +140,7 @@
 
 - **规矩**：派 codex 到 worktree 实施时，brief 绝不能让它 `docker compose up/down/--force-recreate` 操作共享 live stack；docker 验证只允许 `docker build`（不碰运行容器），recreate 由 Claude 在主仓库做。
 - **Why**（2026-05-28 v1.4 #5 joern-slim 事故）：`deployments/docker-compose.yml` 用固定 `container_name: codescalpel-*`（无 project 前缀）+ 相对 bind mount `./.data/...`。codex 在 worktree 跑 `docker compose up -d --force-recreate worker-*`，compose 复用同名容器但 bind mount 解析成 worktree 的空 `.data/` → 主 DB 卷被重指到空目录 → server 重新 bootstrap seed → 数据「丢失」（实际卷被串）。多 codex 并行 + live stack 尤其危险。
-- **How to apply**：当前主栈 compose 已加显式 `name:`，持久化路径固定到顶层 `data/code-scalpel/`。恢复/巡检时用 `docker inspect codescalpel-postgres --format '{{range .Mounts}}{{.Source}}{{end}}'` 看 bind mount 指向，必须是顶层 `data/code-scalpel/postgres`。
+- **How to apply**：当前主栈 compose 已加显式 `name:`，持久化路径固定到 `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/runtime/main/`。恢复/巡检时用 `docker inspect codescalpel-postgres --format '{{range .Mounts}}{{.Source}}{{end}}'` 看 bind mount 指向，必须是该目录下的 `postgres`。
 
 ### 5.5 评审 CLI 工具的非交互调用与陷阱
 
@@ -216,13 +216,13 @@
 
 - **规矩**：新部署 code-scalpel 默认就有完整样例数据（task 202605181059 起自动化），不再需手动操作；重置 root-owned 的 bind mount 数据卷必须用临时容器。
 - **Why**：空数据库下 UI 没东西可点 / 可分析，无法验证「真实场景完整闭环」。bind mount 在 host 上是 root 拥有，普通用户删不动。
-- **How to apply**：`docker compose -p <stack> -f deployments/docker-compose.<...>.yml up -d` → bootstrap 自动 seed（diagram_sets builtin + documents + card_decks）；上传样例项目跑 `./scripts/seed-gin-codeset.sh`；重置卷 `docker run --rm -v "$PWD/...:/d" alpine sh -c "rm -rf /d/postgres /d/minio && mkdir -p ... && chmod 777 ..."`。
+- **How to apply**：从 monorepo 根执行 `scripts/compose.sh -p <stack> -f backend/deployments/docker-compose.<...>.yml up -d` → bootstrap 自动 seed（diagram_sets builtin + documents + card_decks）；上传样例项目跑 `./scripts/seed-gin-codeset.sh`。重置数据只可针对项目 BUILD 下已核验的精确目录，并须使用受控运维脚本，禁止把 `$PWD` 或 Aranya bind 给临时容器。
 
 ### 8.4 worktree 内绝不落 root 卷，否则删 worktree 被 Permission denied
 
-- **规矩**：在 worktree 里跑隔离/验证栈时，数据卷绝不用 `deployments/.data*` 这类仓库内部相对路径；必须走顶层 `data/code-scalpel-<stack>/`、worktree 外绝对路径、或 tmpfs（一次性验证优先 `scripts/test-stack.sh`）。
+- **规矩**：在 worktree 里跑隔离/验证栈时，数据卷绝不用 `deployments/.data*` 或 Aranya 内其它路径；必须走 `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/runtime/<stack>/`，或使用 tmpfs（一次性验证优先 `scripts/test-stack.sh`）。
 - **Why**（2026-06-10）：容器以 root 跑 + compose 相对 bind `./deployments/.data` → root 写出的文件落进 worktree → 非 root 当前用户删不动。删 `fix/doc-generation-chatty-output` worktree 时，`git worktree remove` 报 `Permission denied`（元凶 `deployments/.data/server-memories` 是 root 所有），git 登记已清、本地+远程分支已删，唯独物理目录只能 `sudo rm -rf` 收尾。与 §5.4「worktree 里的 codex 绝不碰 live docker stack」「同源」——都是相对 bind mount + 固定 root 容器在 worktree 内作祟。
-- **How to apply**：① 本仓持久化 compose 默认写顶层 `data/`，用 `CS_DATA_DIR` 或对应 `CS_<STACK>_DATA_DIR` 可覆盖到其它绝对路径；② app 容器可加 `user: "${UID}:${GID}"` 让文件归你；DB/minio 等需 root 初始化的配合方案 ①；③ 删 worktree 前先 `docker compose -p <proj> -f <verify.yml> down` 停栈；④ 兜底 `sudo rm -rf <worktree-dir>`。详见 `docs/engineering/docker.md` 同名小节。
+- **How to apply**：① 本仓持久化 compose 默认写项目 BUILD 根，用 `CS_DATA_DIR` 或对应 `CS_<STACK>_DATA_DIR` 覆盖时也不得越出该边界；② app 容器可加 `user: "${UID}:${GID}"` 让文件归你；DB/minio 等需 root 初始化的配合方案 ①；③ 删 worktree 前先从 monorepo 根执行 `scripts/compose.sh -p <proj> -f <verify.yml> down` 停栈；④ 兜底只处理已核验的精确残留目录。详见 `docs/engineering/docker.md` 同名小节。
 
 ---
 

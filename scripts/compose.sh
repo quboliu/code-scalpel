@@ -53,8 +53,9 @@ case "$compose_command" in
   *) prepare_data_dirs=0 ;;
 esac
 
-mkdir -p "$CS_REPO_ROOT/.scratchpad"
-config_error_file="$(mktemp -p "$CS_REPO_ROOT/.scratchpad" compose-config-error.XXXXXX)"
+compose_tmp_dir="$CS_TMP_DIR/compose"
+mkdir -p "$compose_tmp_dir"
+config_error_file="$(mktemp -p "$compose_tmp_dir" compose-config-error.XXXXXX)"
 cleanup() {
   rm -f "$config_error_file"
 }
@@ -66,28 +67,56 @@ if ! compose_json="$(docker compose "${compose_global_args[@]}" config --format 
   exit 1
 fi
 
-workspace_data_root="$(realpath -m "$CS_WORKSPACE_ROOT/data")"
 path_count=0
 bind_count=0
+volume_count=0
 created_count=0
 error_count=0
 
-while IFS=$'\t' read -r path_kind service source target create_host_path; do
+while IFS=$'\t' read -r path_kind service source target create_host_path read_only; do
   [ -n "$source" ] || continue
   case "$source" in
     docker-image://*|service:*|target:*|http://*|https://*) continue ;;
   esac
 
   path_count=$((path_count + 1))
+  lexical="$(realpath -ms "$source")"
   resolved="$(realpath -m "$source")"
   case "$resolved" in
-    "$CS_WORKSPACE_ROOT"|"$CS_WORKSPACE_ROOT"/*) ;;
+    "$CS_WORKSPACE_ROOT"|"$CS_WORKSPACE_ROOT"/*|"$CS_PROJECT_BUILD_ROOT"|"$CS_PROJECT_BUILD_ROOT"/*) ;;
     *)
-      echo "错误：Compose $path_kind 越出当前工作区：$service" >&2
+      echo "错误：Compose $path_kind 越出源码或项目 BUILD 边界：$service" >&2
       echo "  configured: $source" >&2
       echo "  resolved: $resolved" >&2
       error_count=$((error_count + 1))
       continue
+      ;;
+  esac
+
+  case "$lexical" in
+    "$CS_WORKSPACE_ROOT"|"$CS_WORKSPACE_ROOT"/*)
+      case "$resolved" in
+        "$CS_WORKSPACE_ROOT"|"$CS_WORKSPACE_ROOT"/*) ;;
+        *)
+          echo "错误：Aranya 路径不得通过软链接跨到其它边界：$service" >&2
+          echo "  configured: $source" >&2
+          echo "  resolved: $resolved" >&2
+          error_count=$((error_count + 1))
+          continue
+          ;;
+      esac
+      ;;
+    "$CS_PROJECT_BUILD_ROOT"|"$CS_PROJECT_BUILD_ROOT"/*)
+      case "$resolved" in
+        "$CS_PROJECT_BUILD_ROOT"|"$CS_PROJECT_BUILD_ROOT"/*) ;;
+        *)
+          echo "错误：BUILD 路径不得通过软链接跨到其它边界：$service" >&2
+          echo "  configured: $source" >&2
+          echo "  resolved: $resolved" >&2
+          error_count=$((error_count + 1))
+          continue
+          ;;
+      esac
       ;;
   esac
 
@@ -98,10 +127,23 @@ while IFS=$'\t' read -r path_kind service source target create_host_path; do
       error_count=$((error_count + 1))
     fi
 
+    case "$resolved" in
+      "$CS_WORKSPACE_ROOT"|"$CS_WORKSPACE_ROOT"/*)
+        if [ "$read_only" != true ]; then
+          echo "错误：Aranya 源码 bind 必须只读；可变状态必须写入项目 BUILD：$service -> $target" >&2
+          error_count=$((error_count + 1))
+        elif ! cs_is_allowed_aranya_bind "$resolved" "$target"; then
+          echo "错误：Aranya 只读 bind 不在版本化源码/config allowlist：$service -> $target" >&2
+          echo "  resolved: $resolved" >&2
+          error_count=$((error_count + 1))
+        fi
+        ;;
+    esac
+
     if [ ! -e "$source" ] && [ ! -L "$source" ]; then
       if [ "$prepare_data_dirs" -eq 1 ]; then
         case "$resolved" in
-          "$workspace_data_root"|"$workspace_data_root"/*)
+          "$CS_PROJECT_BUILD_ROOT"|"$CS_PROJECT_BUILD_ROOT"/*)
             case "$target" in
               /var/lib/postgresql/data|/data|/logs|/prometheus|/grafana|/app/.code-scalpel/memories|/var/lib/grafana|/data1|/data2)
                 mkdir -p "$resolved"
@@ -130,25 +172,39 @@ done < <(
     (
       .services | to_entries[] | .key as $service |
       if ((.value.build? // null) | type) == "object" then
-        (.value.build.context? // empty | ["build", $service, ., "-", "n/a"] | @tsv),
+        (.value.build.context? // empty | ["build", $service, ., "-", "n/a", "n/a"] | @tsv),
         ((.value.build.additional_contexts? // {}) | to_entries[]? |
-          ["build-context", $service, .value, .key, "n/a"] | @tsv)
+          ["build-context", $service, .value, .key, "n/a", "n/a"] | @tsv)
       elif ((.value.build? // null) | type) == "string" then
-        ["build", $service, .value.build, "-", "n/a"] | @tsv
+        ["build", $service, .value.build, "-", "n/a", "n/a"] | @tsv
       else empty end,
       (.value.env_file[]? |
         (if type == "string" then . else .path end) as $path |
-        ["env-file", $service, $path, "-", "n/a"] | @tsv),
+        ["env-file", $service, $path, "-", "n/a", "n/a"] | @tsv),
       (.value.volumes[]? | select(.type == "bind") |
         ["bind", $service, .source, .target,
-          ((if (.bind | has("create_host_path")) then .bind.create_host_path else true end) | tostring)] | @tsv),
+          ((if (.bind | has("create_host_path")) then .bind.create_host_path else true end) | tostring),
+          ((.read_only // false) | tostring)] | @tsv),
       (.value.develop.watch[]?.path? // empty |
-        ["watch", $service, ., "-", "n/a"] | @tsv)
+        ["watch", $service, ., "-", "n/a", "n/a"] | @tsv)
     ),
     ((.configs // {}) | to_entries[]? | .value.file? // empty |
-      ["config-file", "-", ., "-", "n/a"] | @tsv),
+      ["config-file", "-", ., "-", "n/a", "n/a"] | @tsv),
     ((.secrets // {}) | to_entries[]? | .value.file? // empty |
-      ["secret-file", "-", ., "-", "n/a"] | @tsv)
+      ["secret-file", "-", ., "-", "n/a", "n/a"] | @tsv)
+  '
+)
+
+while IFS=$'\t' read -r service volume_name target; do
+  [ -n "$service" ] || continue
+  volume_count=$((volume_count + 1))
+  echo "错误：禁止 Docker named volume；持久状态必须显式 bind 到项目 BUILD：$service -> $target ($volume_name)" >&2
+  error_count=$((error_count + 1))
+done < <(
+  printf '%s' "$compose_json" | jq -r '
+    .services | to_entries[] | .key as $service |
+    .value.volumes[]? | select(.type == "volume") |
+    [$service, (.source // "anonymous"), .target] | @tsv
   '
 )
 
@@ -157,7 +213,7 @@ if [ "$error_count" -ne 0 ]; then
   exit 1
 fi
 
-echo "部署路径硬门通过：paths=$path_count binds=$bind_count created=$created_count workspace=$CS_WORKSPACE_ROOT"
+echo "部署路径硬门通过：paths=$path_count binds=$bind_count volumes=$volume_count created=$created_count workspace=$CS_WORKSPACE_ROOT build=$CS_PROJECT_BUILD_ROOT" >&2
 
 if [ "${CS_COMPOSE_AUDIT_ONLY:-0}" = 1 ]; then
   cleanup

@@ -1,0 +1,8 @@
+services:
+  named-volume-probe:
+    image: alpine:latest
+    volumes:
+      - boundary-data:/data
+
+volumes:
+  boundary-data:

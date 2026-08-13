@@ -58,7 +58,7 @@ ops/backup.sh
 ops/backup-minio.sh
 ```
 
-产物默认写入工作区 `data/code-scalpel-backups/`：
+产物默认写入 `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/backups/`：
 
 - `pg-<时间戳>.sql.gz`：Postgres `pg_dump`；
 - `minio-<时间戳>.tar.gz`：MinIO `codescalpel` 桶源码归档；
@@ -74,7 +74,7 @@ manifest 或其它文件。
 ops/verify-restore.sh
 
 # 显式指定备份
-ops/verify-restore.sh ../data/code-scalpel-backups/pg-YYYYmmdd-HHMMSS.sql.gz ../data/code-scalpel-backups/minio-YYYYmmdd-HHMMSS.tar.gz
+ops/verify-restore.sh /home/muxunting/WorkSpace/BUILD/projs/code-scalpel/backups/pg-YYYYmmdd-HHMMSS.sql.gz /home/muxunting/WorkSpace/BUILD/projs/code-scalpel/backups/minio-YYYYmmdd-HHMMSS.tar.gz
 ```
 
 `verify-restore.sh` 会起一次性 `postgres:16` 容器，使用 `--rm`、随机高端口与独立容器名。
@@ -87,16 +87,16 @@ ops/verify-restore.sh ../data/code-scalpel-backups/pg-YYYYmmdd-HHMMSS.sql.gz ../
 2. 恢复 PG 元数据：
 
    ```bash
-   ops/restore.sh ../data/code-scalpel-backups/pg-YYYYmmdd-HHMMSS.sql.gz --yes
+   ops/restore.sh /home/muxunting/WorkSpace/BUILD/projs/code-scalpel/backups/pg-YYYYmmdd-HHMMSS.sql.gz --yes
    ```
 
 3. 恢复 MinIO 源码归档到新的空桶或灾后桶：
 
    ```bash
    source ops/common.sh
-   mkdir -p .scratchpad
-   restore_dir="$(mktemp -d -p .scratchpad minio-restore.XXXXXX)"
-   tar -xzf ../data/code-scalpel-backups/minio-YYYYmmdd-HHMMSS.tar.gz -C "$restore_dir"
+   mkdir -p "$CS_TMP_DIR"
+   restore_dir="$(mktemp -d -p "$CS_TMP_DIR" minio-restore.XXXXXX)"
+   tar -xzf "$BACKUP_DIR/minio-YYYYmmdd-HHMMSS.tar.gz" -C "$restore_dir"
    docker cp "$restore_dir/$MINIO_BUCKET" "$MINIO_CONTAINER:/tmp/cs-minio-restore-$MINIO_BUCKET"
    docker exec "$MINIO_CONTAINER" mc alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" >/dev/null
    docker exec "$MINIO_CONTAINER" mc mirror --overwrite "/tmp/cs-minio-restore-$MINIO_BUCKET" "$MINIO_ALIAS/$MINIO_BUCKET"
@@ -180,7 +180,11 @@ ops/reset-redeploy.sh
 - **worker-joern 构建**必须 buildx `--build-context joern_cache=...`（Dockerfile 用
   `--mount=from=joern_cache`），`rebuild.sh` / `reset-redeploy.sh` 已封装，无本地缓存时
   用空目录占位触发在线下载。
-- 样例 seed **完全本地化**：源自工作区 `data/code-scalpel-seed-assets/`，不依赖 GitHub、
+- 样例 seed **完全本地化**：源自 BUILD 的只读测试语料 `fixtures/seed-assets/`，不依赖 GitHub、
   不进 Git；每次 reset 都从该受控目录重 seed + 重分析。
-- 主栈持久化数据默认落在当前工作区 `data/code-scalpel/`。需要变更目录时，
-  在 shell 中设置 `CS_DATA_DIR`；`scripts/compose.sh` 会规范化并拒绝工作区外路径。
+- 主栈持久化数据默认落在 `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/runtime/main/`。
+  `CS_BUILD_ROOT` 与 `CS_PROJECT_BUILD_ROOT` 是固定边界；需要区分栈时只可在该项目根内设置
+  `CS_DATA_DIR` 或对应栈变量，`scripts/compose.sh` 会规范化并拒绝越界。
+- 容器文件型凭证默认只读挂载
+  `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/secrets/.api_key`；Aranya 内不得保留
+  `backend/.api_key`，也不得通过 `CS_API_KEY_FILE` 指回源码工作区。

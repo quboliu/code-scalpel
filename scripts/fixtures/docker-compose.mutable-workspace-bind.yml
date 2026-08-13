@@ -1,0 +1,9 @@
+services:
+  mutable-workspace-probe:
+    image: alpine:latest
+    volumes:
+      - type: bind
+        source: ${CS_REPO_ROOT}
+        target: /workspace
+        bind:
+          create_host_path: false

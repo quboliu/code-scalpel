@@ -15,7 +15,7 @@ if [ "$#" -ne 0 ]; then
   exit 2
 fi
 
-if rg -n '/home/[^/]+/|/opt/code-scalpel' \
+if rg -n '/home/[^/]+/WorkSpace/Aranya/|/opt/code-scalpel' \
   "$CS_REPO_ROOT/Makefile" \
   "$CS_REPO_ROOT/backend/deployments" \
   "$CS_REPO_ROOT/backend/ops" \
@@ -23,7 +23,46 @@ if rg -n '/home/[^/]+/|/opt/code-scalpel' \
   "$CS_REPO_ROOT/frontend/docker-compose.yml" \
   --glob 'Makefile' --glob '*.yml' --glob '*.yaml' --glob '*.sh' --glob '*.service' \
   --glob '!**/*.md' --glob '!**/agentic/**'; then
-  echo "错误：活跃部署面仍包含开发者主目录或 /opt/code-scalpel 硬编码。" >&2
+  echo "错误：活跃部署面仍包含 Aranya 绝对运行路径或 /opt/code-scalpel 旧路径。" >&2
+  exit 1
+fi
+
+if rg -n 'source:[[:space:]]+.*(\.data|data/code-scalpel)' \
+  "$CS_REPO_ROOT/backend/deployments" \
+  "$CS_REPO_ROOT/frontend/docker-compose.yml" \
+  --glob '*.yml' --glob '*.yaml'; then
+  echo "错误：Compose 仍包含仓库相对或旧 data bind。" >&2
+  exit 1
+fi
+
+if [ -e "$CS_REPO_ROOT/backend/.api_key" ] || [ -L "$CS_REPO_ROOT/backend/.api_key" ]; then
+  echo "错误：backend/.api_key 属于本机 secret，必须放在项目 BUILD secrets/，不得留在 Aranya。" >&2
+  exit 1
+fi
+
+if rg -n --pcre2 \
+  '^(?!\s*#)(?!\s*echo\b).*\bdocker\s+compose\b.*\b(up|create|run|build|start|restart)\b' \
+  "$CS_REPO_ROOT/Makefile" \
+  "$CS_REPO_ROOT/backend/Makefile" \
+  "$CS_REPO_ROOT/backend/ops" \
+  "$CS_REPO_ROOT/backend/scripts" \
+  "$CS_REPO_ROOT/backend/docs/perf/suite" \
+  "$CS_REPO_ROOT/frontend" \
+  --glob 'Makefile' --glob '*.sh' --glob '!**/node_modules/**' --glob '!**/agentic/**'; then
+  echo "错误：正式入口仍直接创建/构建 Compose 资源，必须改走 scripts/compose.sh。" >&2
+  exit 1
+fi
+
+if rg -n --pcre2 \
+  '^\s*docker\s+compose\b.*\b(up|create|run|build|start|restart)\b' \
+  "$CS_REPO_ROOT/README.md" \
+  "$CS_REPO_ROOT/README.zh-CN.md" \
+  "$CS_REPO_ROOT/frontend/README.md" \
+  "$CS_REPO_ROOT/backend/README.md" \
+  "$CS_REPO_ROOT/backend/deployments" \
+  "$CS_REPO_ROOT/backend/docs/engineering/docker.md" \
+  --glob '*.md' --glob '!**/agentic/**'; then
+  echo "错误：正式操作文档仍提供绕过 scripts/compose.sh 的创建/构建命令。" >&2
   exit 1
 fi
 
@@ -88,31 +127,52 @@ live_errors=0
 live_binds=0
 live_volumes=0
 
-while IFS=$'\t' read -r record_kind name source target; do
+while IFS=$'\t' read -r record_kind name source target read_only; do
   [ -n "$source" ] || continue
   resolved="$(realpath -m "$source")"
-  case "$resolved" in
-    "$CS_WORKSPACE_ROOT"|"$CS_WORKSPACE_ROOT"/*) ;;
-    *)
-      echo "错误：live $record_kind 越界：$name $target -> $resolved" >&2
-      live_errors=$((live_errors + 1))
+  case "$record_kind" in
+    working-dir|config-file)
+      case "$resolved" in
+        "$CS_REPO_ROOT"|"$CS_REPO_ROOT"/*) ;;
+        *)
+          echo "错误：live $record_kind 越出当前源码仓库：$name -> $resolved" >&2
+          live_errors=$((live_errors + 1))
+          ;;
+      esac
+      ;;
+    bind)
+      live_binds=$((live_binds + 1))
+      case "$resolved" in
+        "$CS_PROJECT_BUILD_ROOT"|"$CS_PROJECT_BUILD_ROOT"/*) ;;
+        "$CS_WORKSPACE_ROOT"|"$CS_WORKSPACE_ROOT"/*)
+          if [ "$read_only" != true ]; then
+            echo "错误：live Aranya bind 可写：$name $target -> $resolved" >&2
+            live_errors=$((live_errors + 1))
+          elif ! cs_is_allowed_aranya_bind "$resolved" "$target"; then
+            echo "错误：live Aranya bind 不在源码/config allowlist：$name $target -> $resolved" >&2
+            live_errors=$((live_errors + 1))
+          fi
+          ;;
+        *)
+          echo "错误：live bind 越出源码或项目 BUILD 边界：$name $target -> $resolved" >&2
+          live_errors=$((live_errors + 1))
+          ;;
+      esac
       ;;
   esac
-  if [ "$record_kind" = bind ]; then
-    live_binds=$((live_binds + 1))
-  fi
 done < <(
   printf '%s' "$inspect_json" | jq -r --arg repo "$CS_REPO_ROOT" '
     .[] |
     select(((.Config.Labels["com.docker.compose.project.working_dir"] // "") | startswith($repo))) |
     .Name as $name |
     (["working-dir", ($name | ltrimstr("/")),
-      (.Config.Labels["com.docker.compose.project.working_dir"] // ""), "-"] | @tsv),
+      (.Config.Labels["com.docker.compose.project.working_dir"] // ""), "-", "n/a"] | @tsv),
     ((.Config.Labels["com.docker.compose.project.config_files"] // "") |
       split(",")[]? | select(length > 0) |
-      ["config-file", ($name | ltrimstr("/")), ., "-"] | @tsv),
+      ["config-file", ($name | ltrimstr("/")), ., "-", "n/a"] | @tsv),
     (.Mounts[]? | select(.Type == "bind") |
-      ["bind", ($name | ltrimstr("/")), .Source, .Destination] | @tsv)
+      ["bind", ($name | ltrimstr("/")), .Source, .Destination,
+       ((if has("RW") then (.RW | not) else false end) | tostring)] | @tsv)
   '
 )
 

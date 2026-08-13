@@ -179,6 +179,46 @@ func TestTracingConfigEnv(t *testing.T) {
 	}
 }
 
+func TestGenerationSecretFileHasNoImplicitRepositoryDefault(t *testing.T) {
+	setSecurityLoadEnv(t)
+	for _, key := range []string{"DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY_FILE"} {
+		restoreEnv(t, key)
+		os.Unsetenv(key)
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Generation.DeepSeekAPIKeyFile != "" {
+		t.Fatalf("DeepSeekAPIKeyFile = %q, want empty explicit-only default", cfg.Generation.DeepSeekAPIKeyFile)
+	}
+	if cfg.Generation.DeepSeekAPIKey != "" {
+		t.Fatal("DeepSeekAPIKey loaded without an explicit environment value or file")
+	}
+}
+
+func TestGenerationSecretFileLoadsWhenExplicit(t *testing.T) {
+	setSecurityLoadEnv(t)
+	secretFile := t.TempDir() + "/api-key"
+	if err := os.WriteFile(secretFile, []byte("DEEPSEEK=test-explicit-key\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	t.Setenv("DEEPSEEK_API_KEY", "")
+	t.Setenv("DEEPSEEK_API_KEY_FILE", secretFile)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Generation.DeepSeekAPIKeyFile != secretFile {
+		t.Fatalf("DeepSeekAPIKeyFile = %q, want %q", cfg.Generation.DeepSeekAPIKeyFile, secretFile)
+	}
+	if cfg.Generation.DeepSeekAPIKey != "test-explicit-key" {
+		t.Fatalf("DeepSeekAPIKey = %q, want explicit file value", cfg.Generation.DeepSeekAPIKey)
+	}
+}
+
 func TestValidateSecurity(t *testing.T) {
 	strongSecret := strings.Repeat("s", 32)
 	strongStorageSecret := "storage-secret-strong"

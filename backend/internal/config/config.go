@@ -102,7 +102,7 @@ type GenerationConfig struct {
 	DefaultModel        string        `env:"GENERATION_DEFAULT_MODEL" envDefault:"deepseek-chat"`
 	DeepSeekBaseURL     string        `env:"DEEPSEEK_BASE_URL" envDefault:"https://api.deepseek.com"`
 	DeepSeekAPIKey      string        `env:"DEEPSEEK_API_KEY" envDefault:""`
-	DeepSeekAPIKeyFile  string        `env:"DEEPSEEK_API_KEY_FILE" envDefault:".api_key"`
+	DeepSeekAPIKeyFile  string        `env:"DEEPSEEK_API_KEY_FILE" envDefault:""`
 	DeepSeekTimeout     time.Duration `env:"DEEPSEEK_TIMEOUT" envDefault:"90s"`
 	DeepSeekMaxTokens   int           `env:"DEEPSEEK_MAX_TOKENS" envDefault:"4000"`
 	DeepSeekTemperature float64       `env:"DEEPSEEK_TEMPERATURE" envDefault:"0.2"`

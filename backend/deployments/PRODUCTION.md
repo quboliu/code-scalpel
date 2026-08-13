@@ -19,15 +19,15 @@ openssl rand -base64 48
 从 `deployments/` 目录执行：
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod config
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod config
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
 从仓库根目录执行：
 
 ```bash
-docker compose -f deployments/docker-compose.yml -f deployments/docker-compose.prod.yml --env-file deployments/.env.prod config
-docker compose -f deployments/docker-compose.yml -f deployments/docker-compose.prod.yml --env-file deployments/.env.prod up -d
+scripts/compose.sh -f backend/deployments/docker-compose.yml -f backend/deployments/docker-compose.prod.yml --env-file backend/deployments/.env.prod config
+scripts/compose.sh -f backend/deployments/docker-compose.yml -f backend/deployments/docker-compose.prod.yml --env-file backend/deployments/.env.prod up -d
 ```
 
 正式启动前先跑 `config`，确认渲染结果符合上线前检查。
@@ -53,7 +53,7 @@ Hocuspocus 协作 WebSocket 如需公网访问，应由反代提供 `wss://` 地
 - MinIO prod init 不再写入 `cors_allow_origin="*"`。
 - `/metrics` 不经公网反代暴露；Prometheus 只走内网直抓。
 - API、前端与 WebSocket 的公网访问都已走 HTTPS/WSS。
-- 正式 `up -d` 前保留一次 `docker compose ... config` 输出或检查记录，便于上线审计和回滚。
+- 正式 `up -d` 前保留一次 `scripts/compose.sh ... config` 输出或检查记录，便于上线审计和回滚。
 
 ## 回滚
 

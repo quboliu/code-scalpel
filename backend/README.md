@@ -4,17 +4,18 @@
 
 Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分析与图谱为底，向上扩展出文档协同、图表创作、技能与代理、任务编排等能力，提供给团队一个统一的"读代码、写文档、做图、跑流程"的平台。
 
-当前版本：**v1.0**（首个正式发布）。本地默认以 `docker compose` 一键拉起后端服务。
+当前版本：**v1.0**（首个正式发布）。本地统一通过仓库根 `scripts/compose.sh` 拉起服务；不得
+绕过路径门禁直接执行会创建容器的 `docker compose` 命令。
 
-![Landing](docs/screenshots/landing.png)
+![Landing](../docs/assets/screenshots/readme-zh-CN/landing.png)
 
 | 语义图谱（9k 节点 Graph Explorer） | 市场（社区资产货架） |
 | --- | --- |
-| ![Graph](docs/screenshots/graph.png) | ![Market](docs/screenshots/market.png) |
+| ![Graph](../docs/assets/screenshots/readme-zh-CN/knowledge-graph.png) | ![Market](../docs/assets/screenshots/readme-zh-CN/market.png) |
 
 | Codeset 列表 | Studio 创作台 | 任务观测 |
 | --- | --- | --- |
-| ![Codesets](docs/screenshots/codesets.png) | ![Studio](docs/screenshots/studio.png) | ![Monitor](docs/screenshots/monitor.png) |
+| ![Codesets](../docs/assets/screenshots/readme-zh-CN/codesets.png) | ![Studio](../docs/assets/screenshots/readme-zh-CN/studio.png) | ![Monitor](../docs/assets/screenshots/readme-zh-CN/tasks.png) |
 
 ---
 
@@ -40,14 +41,14 @@ Code Scalpel 是一个面向工程师的多模块工作台：以代码语义分�
 git clone git@github.com:quboliu/code-scalpel.git
 cd code-scalpel
 cp backend/deployments/.env.example backend/deployments/.env
-docker compose -f backend/deployments/docker-compose.yml up -d
+scripts/compose.sh -f backend/deployments/docker-compose.yml up -d
 # 等待 API 健康（约 30 秒）
 
 # 2. 验证后端
 curl http://localhost:8080/health
 
 # 3. 启动 monorepo 内的前端（默认同源相对路径 /api/v1 调后端）
-docker compose -f frontend/docker-compose.yml up -d --build
+scripts/compose.sh -f frontend/docker-compose.yml up -d --build
 # 开发环境推荐同源边缘反代（Caddy :8000 收敛前后端到单一 origin，天然免 CORS）：
 #   deployments/reverse-proxy/dev/Caddyfile，浏览器只访问 http://<host>:8000
 
@@ -200,7 +201,7 @@ GENERATION_DEFAULT_MODEL=deepseek-chat # 默认 deepseek-chat
 
 # DeepSeek（OpenAI 兼容）
 DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_API_KEY=...                    # 或 DEEPSEEK_API_KEY_FILE 指向密钥文件
+DEEPSEEK_API_KEY=...                    # 或显式设置 DEEPSEEK_API_KEY_FILE；宿主文件放项目 BUILD/secrets
 
 # 其它 provider（按需）：PROVIDER_OPENAI_* / PROVIDER_CLAUDE_* / PROVIDER_QWEN_*
 #   / PROVIDER_GLM_* / PROVIDER_MINIMAX_* / CUSTOM_LLM_*（自建 OpenAI 兼容端点）
@@ -224,16 +225,16 @@ EMBEDDING_API_KEY=...
 ```bash
 # 以下命令从仓库根运行。
 # 构建全部后端镜像
-docker compose -f backend/deployments/docker-compose.yml build
+scripts/compose.sh -f backend/deployments/docker-compose.yml build
 
 # 首次构建 C/C++/Python/Rust worker 会下载 Joern CLI v4.0.548（约 2GB）。
 # 下载完成后由 BuildKit cache 复用，后续重建通常不再重新下载。
 
 # 启动后端服务
-docker compose -f backend/deployments/docker-compose.yml up -d
+scripts/compose.sh -f backend/deployments/docker-compose.yml up -d
 
 # 前端部署（默认同源相对路径 /api/v1；跨 origin 场景用 CS_API_URL 运行时注入）
-docker compose -f frontend/docker-compose.yml up -d --build
+scripts/compose.sh -f frontend/docker-compose.yml up -d --build
 
 # 仅构建 CLI 二进制
 make -C backend build-cli

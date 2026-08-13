@@ -16,6 +16,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+MONOREPO_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
+COMPOSE_WRAPPER="$MONOREPO_ROOT/scripts/compose.sh"
 PROM_URL="${PERF_PROM_URL:-http://localhost:29090}"
 STEP=15
 OUT="$REPO_ROOT/docs/perf/reports/.work/metrics.json"
@@ -76,7 +78,7 @@ M_S3_P95="$(range_query "$P95_S3")"
 
 # ---------- docker stats 快照（无 node_exporter 时的主机/容器资源采样）----------
 STATS_JSON="$(docker stats --no-stream --format '{{json .}}' \
-  $(docker compose -f "$REPO_ROOT/deployments/docker-compose.perf.yml" -p cs-perf ps -q 2>/dev/null) 2>/dev/null \
+  $("$COMPOSE_WRAPPER" -f "$REPO_ROOT/deployments/docker-compose.perf.yml" -p cs-perf ps -q 2>/dev/null) 2>/dev/null \
   | jq -sc 'map({name: .Name, cpu_pct: .CPUPerc, mem: .MemUsage, mem_pct: .MemPerc})' 2>/dev/null)"
 [[ -z "$STATS_JSON" || "$STATS_JSON" == "null" ]] && STATS_JSON="[]"
 

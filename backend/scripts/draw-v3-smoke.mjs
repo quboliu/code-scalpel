@@ -1,7 +1,7 @@
 // Draw 单引擎端到端 smoke 测试模板 —— 使用 Chrome DevTools Protocol 控制 headless Chromium。
 //
 // 前置：
-//   1) docker compose up -d postgres neo4j minio
+//   1) 在仓库根执行 scripts/compose.sh -f backend/deployments/docker-compose.yml up -d postgres neo4j minio
 //   2) cd cmd/server && go run .      # 后端 api server 监听 :8080
 //   3) cd web/app && npm run dev      # 前端开发服务器监听 :3000
 //   4) chromium / google-chrome --remote-debugging-port=9222 --headless --disable-gpu

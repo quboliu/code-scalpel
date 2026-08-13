@@ -144,9 +144,11 @@ EngineSelector 旁有 ExportMenu，按引擎能力暴露 SVG / PNG / PDF；大�
 | `EMBEDDING_DIMENSIONS` | `1536` | 向量维度（同时控制 pgvector 列宽，启动期自动 ALTER） |
 | `EMBEDDING_SEND_DIMENSIONS` | `false` | 是否把 `EMBEDDING_DIMENSIONS` 作为上游 `dimensions` 参数发送；仅 `text-embedding-3-*` 支持，固定维度模型保持 `false` |
 
-凭证安全：**不要 cat 整个文件当 key**——`code-scalpel/.api_key` 是 `<provider>=<value>` 多行格式：
+凭证安全：**不要 cat 整个文件当 key**。宿主机密钥文件只放在项目 BUILD 的
+`secrets/.api_key`，格式为 `<provider>=<value>` 多行：
 ```bash
-DRAW_AI_API_KEY="$(awk -F= '$1==\"DEEPSEEK\" {print $2}' .api_key | tr -d '\r\n ')"
+CS_API_KEY_FILE=/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/secrets/.api_key
+DRAW_AI_API_KEY="$(awk -F= '$1==\"DEEPSEEK\" {print $2}' "$CS_API_KEY_FILE" | tr -d '\r\n ')"
 ```
 
 ### Embedding provider 切换速查
@@ -162,7 +164,8 @@ DRAW_AI_API_KEY="$(awk -F= '$1==\"DEEPSEEK\" {print $2}' .api_key | tr -d '\r\n 
 
 切换流程：
 
-1. 改 `EMBEDDING_*` 全套 env（或 `.api_key` 里 `EMBEDDING=` / `EMBEDDING_BASE=` 行）
+1. 改 `EMBEDDING_*` 全套 env（或 BUILD `secrets/.api_key` 里的 `EMBEDDING=` /
+   `EMBEDDING_BASE=` 行）
 2. 重启 server：启动期 `ensureVectorDim` 会把 `diagram_embeddings.vector` 列宽自动 ALTER 到新 dim（仅当表为空时；非空表会 fatal 退出，需先 `TRUNCATE diagram_embeddings` 或 dump 备份）
 3. 把现存 `diagram_index_jobs` 重置为 pending：`UPDATE diagram_index_jobs SET status='pending', completed_at=NULL, attempts=0`
 4. runner 自动重跑，30s 内 6 条 builtin embedding 应当全部成功

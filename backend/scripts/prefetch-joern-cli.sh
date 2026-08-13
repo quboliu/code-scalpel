@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+backend_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$backend_root/.." && pwd)"
+# shellcheck source=../../scripts/deployment-paths.sh
+source "$repo_root/scripts/deployment-paths.sh"
 joern_version="${JOERN_VERSION:-v4.0.548}"
-cache_dir="${CS_JOERN_CACHE_DIR:-${repo_root}/deployments/joern-cache}"
+cache_dir="$(cs_require_build_path CS_JOERN_CACHE_DIR "${CS_JOERN_CACHE_DIR:-$CS_PROJECT_BUILD_ROOT/cache/joern}")"
 joern_url="${JOERN_URL:-https://github.com/joernio/joern/releases/download/${joern_version}/joern-cli.zip}"
 zip_path="${cache_dir}/joern-cli-${joern_version}.zip"
 part_path="${zip_path}.part"

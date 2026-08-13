@@ -111,3 +111,13 @@ coverage.out
 *.prof
 *.trace
 *.log
+
+# Defensive ignores only: generated paths must be configured directly into BUILD,
+# never represented by compatibility links in this repository.
+/.scratchpad
+/backend/deployments/docker/worker-ts/node_modules
+/backend/ops/backups
+/frontend/.next
+/frontend/node_modules
+/frontend/public/mindcache-doc-assets
+/frontend/test-results

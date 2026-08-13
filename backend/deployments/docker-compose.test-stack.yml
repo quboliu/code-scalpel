@@ -2,7 +2,7 @@
 # 构成一次性、隔离、可 CI nightly 的 API e2e 全栈（task 202606091316）。
 #
 # 起停：scripts/test-stack.sh up-full | down | env-full
-#   docker compose -f test-deps.yml -f test-stack.yml -p cs-test-deps up -d --wait
+#   ../../scripts/compose.sh -f test-deps.yml -f test-stack.yml -p cs-test-deps up -d --wait
 #
 # 隔离纪律（同 test-deps）：
 #   - 内部走 compose 网络的服务名（postgres/neo4j/minio/redis + 内部端口），与主栈无关；
@@ -56,7 +56,7 @@ services:
       - DEEPSEEK_BASE_URL=http://127.0.0.1:1
     volumes:
       - type: bind
-        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-seed-assets}
+        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/fixtures/seed-assets}
         target: /app/seed-assets
         read_only: true
         bind:

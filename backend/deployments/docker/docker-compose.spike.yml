@@ -2,9 +2,9 @@
 #
 # 用法:
 #   cd deployments/docker
-#   docker compose -f docker-compose.spike.yml build       # 首次 ~10 min
-#   docker compose -f docker-compose.spike.yml run --rm cs-spike-rust
-#   docker compose -f docker-compose.spike.yml run --rm cs-spike-java
+#   ../../../scripts/compose.sh -f docker-compose.spike.yml build       # 首次 ~10 min
+#   ../../../scripts/compose.sh -f docker-compose.spike.yml run --rm cs-spike-rust
+#   ../../../scripts/compose.sh -f docker-compose.spike.yml run --rm cs-spike-java
 #
 # 与 deployments/docker-compose.yml 完全独立；不影响 cs server / postgres / neo4j stack。
 
@@ -19,6 +19,7 @@ services:
       - type: bind
         source: ../..
         target: /workspace
+        read_only: true
         bind:
           create_host_path: false
     working_dir: /workspace
@@ -34,6 +35,7 @@ services:
       - type: bind
         source: ../..
         target: /workspace
+        read_only: true
         bind:
           create_host_path: false
     working_dir: /workspace

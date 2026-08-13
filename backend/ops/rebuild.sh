@@ -20,14 +20,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 svc="${1:-}"
 [ -z "$svc" ] && { echo "用法: rebuild.sh <service>（如 server / worker-joern / frontend）" >&2; exit 2; }
 
-JOERN_CACHE_DIR="$(cs_require_workspace_path CS_JOERN_CACHE_DIR "${CS_JOERN_CACHE_DIR:-$REPO_ROOT/deployments/joern-cache}")"
+JOERN_CACHE_DIR="$(cs_require_build_path CS_JOERN_CACHE_DIR "${CS_JOERN_CACHE_DIR:-$PROJECT_BUILD_ROOT/cache/joern}")"
 
 if [ "$svc" = "worker-joern" ]; then
   echo "==> buildx 重建 worker-joern（joern_cache build-context）"
   ctx="$JOERN_CACHE_DIR"; tmp=""
   if [ ! -d "$ctx" ]; then
-    mkdir -p "$MONOREPO_ROOT/.scratchpad"
-    ctx="$(mktemp -d -p "$MONOREPO_ROOT/.scratchpad" joern-cache.XXXXXX)"
+    mkdir -p "$CS_TMP_DIR"
+    ctx="$(mktemp -d -p "$CS_TMP_DIR" joern-cache.XXXXXX)"
     tmp="$ctx"
     echo "   （无本地 Joern 缓存，构建时在线下载）"
   fi

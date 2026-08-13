@@ -15,9 +15,10 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+MONOREPO_ROOT="$(cd "$REPO_ROOT/.." && pwd)"
 PERF_FILE="$REPO_ROOT/deployments/docker-compose.perf.yml"
 PROJECT="cs-perf"
-COMPOSE=(docker compose -f "$PERF_FILE" -p "$PROJECT")
+COMPOSE=("$MONOREPO_ROOT/scripts/compose.sh" -f "$PERF_FILE" -p "$PROJECT")
 
 # host 端口偏移（见 docker-compose.perf.yml）
 PERF_SERVER_PORT=28080

@@ -15,7 +15,7 @@
 在 `deployments/` 目录执行：
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml up -d
 ```
 
 ## 关闭命令
@@ -23,13 +23,13 @@ docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d
 在 `deployments/` 目录执行：
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ha.yml down
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml down
 ```
 
 如需回到单机开发模式：
 
 ```bash
-docker compose -f docker-compose.yml up -d
+../../scripts/compose.sh -f docker-compose.yml up -d
 ```
 
 ## 验证方式
@@ -37,7 +37,7 @@ docker compose -f docker-compose.yml up -d
 ### Compose 配置解析
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ha.yml config
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml config
 ```
 
 该命令必须无 error。
@@ -45,8 +45,8 @@ docker compose -f docker-compose.yml -f docker-compose.ha.yml config
 ### MinIO 4 节点健康
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ha.yml ps minio1 minio2 minio3 minio4 minio-lb
-docker compose -f docker-compose.yml -f docker-compose.ha.yml exec minio1 mc admin info local
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml ps minio1 minio2 minio3 minio4 minio-lb
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml exec minio1 mc admin info local
 ```
 
 预期：
@@ -59,9 +59,9 @@ docker compose -f docker-compose.yml -f docker-compose.ha.yml exec minio1 mc adm
 ### Redis Sentinel quorum
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ha.yml ps redis-master redis-replica1 redis-replica2 redis-sentinel1 redis-sentinel2 redis-sentinel3
-docker compose -f docker-compose.yml -f docker-compose.ha.yml exec redis-sentinel1 redis-cli -p 26379 sentinel master codescalpel-redis
-docker compose -f docker-compose.yml -f docker-compose.ha.yml exec redis-sentinel1 redis-cli -p 26379 sentinel sentinels codescalpel-redis
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml ps redis-master redis-replica1 redis-replica2 redis-sentinel1 redis-sentinel2 redis-sentinel3
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml exec redis-sentinel1 redis-cli -p 26379 sentinel master codescalpel-redis
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml exec redis-sentinel1 redis-cli -p 26379 sentinel sentinels codescalpel-redis
 ```
 
 预期：
@@ -75,8 +75,8 @@ docker compose -f docker-compose.yml -f docker-compose.ha.yml exec redis-sentine
 ### PgBouncer 接入
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ha.yml ps pgbouncer
-docker compose -f docker-compose.yml -f docker-compose.ha.yml exec postgres psql "postgresql://postgres:postgres@pgbouncer:6432/codescalpel" -c "SHOW POOLS;"
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml ps pgbouncer
+../../scripts/compose.sh -f docker-compose.yml -f docker-compose.ha.yml exec postgres psql "postgresql://postgres:postgres@pgbouncer:6432/codescalpel" -c "SHOW POOLS;"
 ```
 
 预期：
@@ -88,7 +88,7 @@ docker compose -f docker-compose.yml -f docker-compose.ha.yml exec postgres psql
 
 ## 已知限制
 
-- 本地开发可不上 HA，继续使用 `docker compose -f docker-compose.yml up -d`。
+- 本地开发可不上 HA，继续使用 `../../scripts/compose.sh -f docker-compose.yml up -d`。
 - Redis Sentinel 已部署，但应用尚未使用 Sentinel 客户端；Redis 主库故障后，应用不会自动通过 Sentinel 发现新主库。
 - PgBouncer 只是容量储备，本期不承载应用流量。
 - HA 模式使用新的 MinIO 与 Redis 数据目录，不会自动复用单机开发目录的数据。

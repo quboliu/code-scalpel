@@ -16,9 +16,9 @@ BACKEND_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 MONOREPO_ROOT="$(cd "$BACKEND_ROOT/.." && pwd)"
 # shellcheck source=../../scripts/deployment-paths.sh
 source "$MONOREPO_ROOT/scripts/deployment-paths.sh"
-DEFAULT_SEED_ASSETS_DIR="$CS_WORKSPACE_ROOT/data/code-scalpel-seed-assets"
+DEFAULT_SEED_ASSETS_DIR="$CS_PROJECT_BUILD_ROOT/fixtures/seed-assets"
 FRONTEND_DIR="$(cs_require_workspace_path CS_FRONTEND_DIR "${CS_FRONTEND_DIR:-$MONOREPO_ROOT/frontend}")"
-SYNTHETIC_FIXTURE_DIR="$MONOREPO_ROOT/.scratchpad/space-acceptance-fixtures"
+SYNTHETIC_FIXTURE_DIR="$CS_TMP_DIR/space-acceptance-fixtures"
 
 API_BASE=${API_BASE:-http://localhost:8080/api/v1}
 EMAIL=${EMAIL:-admin@codescalpel.local}

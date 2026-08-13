@@ -1,14 +1,39 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+script_frontend_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ ! -x "$script_frontend_root/node_modules/.bin/next" ]]; then
+  source_repo_root="$(realpath "$script_frontend_root/..")"
+  if [[ "$script_frontend_root" == "$source_repo_root/frontend" && -x "$source_repo_root/scripts/frontend.sh" ]]; then
+    exec "$source_repo_root/scripts/frontend.sh" gate "$@"
+  fi
+fi
+
 API_TYPES="src/lib/api-types.gen.ts"
 
-repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+repo_root="${CS_REPO_ROOT:-}"
+if [[ -z "$repo_root" ]]; then
+  repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+    echo "gate: must run inside a Git worktree." >&2
+    exit 1
+  }
+fi
+repo_root="$(realpath "$repo_root")"
+if ! git -C "$repo_root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "gate: must run inside a Git worktree." >&2
   exit 1
-}
+fi
 
-frontend_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+frontend_root="$script_frontend_root"
+source_frontend_root="$(realpath "${CS_FRONTEND_SOURCE_ROOT:-$frontend_root}")"
+repo_frontend_path="$(realpath --relative-to="$repo_root" "$source_frontend_root")"
+case "$repo_frontend_path" in
+  ..|../*)
+    echo "gate: source frontend root must be inside the Git worktree." >&2
+    exit 1
+    ;;
+esac
+api_repo_path="$repo_frontend_path/$API_TYPES"
 
 cd "$frontend_root"
 
@@ -22,7 +47,7 @@ run_step() {
 }
 
 ensure_api_types_clean_before_codegen() {
-  if [[ -n "$(git status --porcelain -- "$API_TYPES")" ]]; then
+  if [[ -n "$(git -C "$repo_root" status --porcelain -- "$api_repo_path")" ]]; then
     cat >&2 <<MSG
 gate: ${API_TYPES} already has uncommitted changes.
 Resolve or stash those changes before running the OpenAPI drift gate; refusing to overwrite user work.
@@ -32,8 +57,8 @@ MSG
 }
 
 restore_generated_api_types() {
-  if ! git diff --quiet -- "$API_TYPES"; then
-    git diff -- "$API_TYPES" | git apply -R --whitespace=nowarn
+  if ! git -C "$repo_root" diff --quiet -- "$api_repo_path"; then
+    git -C "$repo_root" diff -- "$api_repo_path" | git -C "$repo_root" apply -R --whitespace=nowarn
   fi
 }
 
@@ -48,7 +73,21 @@ run_openapi_drift_gate() {
     exit 1
   fi
 
-  if ! git diff --exit-code -- "$API_TYPES"; then
+  if [[ "$frontend_root" != "$source_frontend_root" ]]; then
+    if cmp -s "$frontend_root/$API_TYPES" "$source_frontend_root/$API_TYPES"; then
+      return 0
+    fi
+    diff -u "$source_frontend_root/$API_TYPES" "$frontend_root/$API_TYPES" || true
+    cat >&2 <<MSG
+gate: OpenAPI type drift detected.
+openapi/openapi.yaml changed but generated types were not refreshed.
+Run \`npm run gen:api\` in a dependency-equipped workspace and commit ${API_TYPES}.
+The BUILD workspace was modified; the source worktree was left untouched.
+MSG
+    exit 1
+  fi
+
+  if ! git -C "$repo_root" diff --exit-code -- "$api_repo_path"; then
     cat >&2 <<MSG
 gate: OpenAPI type drift detected.
 openapi/openapi.yaml changed but generated types were not refreshed.
@@ -69,17 +108,17 @@ run_studio_st_gate() {
   local studio_paths='^(src/components/studio/|src/lib/studio/|src/lib/mermaid/|src/components/composer/|e2e/studio-st/)'
   local base changed
   base="${CS_GATE_BASE_SHA:-}"
-  if [[ -n "$base" ]] && ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+  if [[ -n "$base" ]] && ! git -C "$repo_root" cat-file -e "${base}^{commit}" 2>/dev/null; then
     base=""
   fi
   if [[ -z "$base" ]]; then
-    base="$(git merge-base HEAD '@{upstream}' 2>/dev/null || git merge-base HEAD origin/main 2>/dev/null || echo '')"
+    base="$(git -C "$repo_root" merge-base HEAD '@{upstream}' 2>/dev/null || git -C "$repo_root" merge-base HEAD origin/main 2>/dev/null || echo '')"
   fi
   changed="$(
     {
-      [[ -n "$base" ]] && git diff --name-only "$base" HEAD -- .
-      git status --porcelain -- . | cut -c4-
-    } 2>/dev/null | sed 's#^frontend/##'
+      [[ -n "$base" ]] && git -C "$repo_root" diff --name-only "$base" HEAD -- "$repo_frontend_path"
+      git -C "$repo_root" status --porcelain -- "$repo_frontend_path" | cut -c4-
+    } 2>/dev/null | sed "s#^${repo_frontend_path}/##"
   )"
   if ! grep -qE "$studio_paths" <<<"$changed"; then
     echo

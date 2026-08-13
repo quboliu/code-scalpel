@@ -1,7 +1,7 @@
 name: code-scalpel
 
-# 主栈持久化数据默认落在当前工作区 data/code-scalpel。
-# 统一从仓库根 scripts/compose.sh 启动；CS_DATA_DIR 可覆盖，但不得越出 CS_WORKSPACE_ROOT。
+# 主栈持久化数据默认落在 BUILD/projs/code-scalpel/runtime/main。
+# 统一从仓库根 scripts/compose.sh 启动；CS_DATA_DIR 可覆盖，但不得越出 CS_PROJECT_BUILD_ROOT。
 services:
   # ===== Infrastructure Services =====
 
@@ -19,7 +19,7 @@ services:
       - "5433:5432"
     volumes:
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/postgres
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/postgres
         target: /var/lib/postgresql/data
         bind:
           create_host_path: false
@@ -50,12 +50,12 @@ services:
       - "7687:7687"  # Bolt Protocol
     volumes:
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/neo4j/data
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/neo4j/data
         target: /data
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/neo4j/logs
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/neo4j/logs
         target: /logs
         bind:
           create_host_path: false
@@ -81,7 +81,7 @@ services:
       - "9001:9001"   # Web Console
     volumes:
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/minio
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/minio
         target: /data
         bind:
           create_host_path: false
@@ -116,7 +116,7 @@ services:
       - "6379:6379"
     volumes:
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/redis
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/redis
         target: /data
         bind:
           create_host_path: false
@@ -136,7 +136,7 @@ services:
     container_name: codescalpel-memory-init
     volumes:
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/server-memories
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/server-memories
         target: /data
         bind:
           create_host_path: false
@@ -150,12 +150,12 @@ services:
     container_name: codescalpel-observability-init
     volumes:
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/prometheus
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/prometheus
         target: /prometheus
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/grafana
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/grafana
         target: /grafana
         bind:
           create_host_path: false
@@ -237,13 +237,13 @@ services:
       - DECOMPILER_URL=http://decompiler:8090
     volumes:
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/server-memories
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/server-memories
         target: /app/.code-scalpel/memories
         bind:
           create_host_path: false
       # 测试账号专属 seed 素材。payload 仅保存在工作区 data/ 中，不进 Git。
       - type: bind
-        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel-seed-assets}
+        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/fixtures/seed-assets}
         target: /app/seed-assets
         read_only: true
         bind:
@@ -443,7 +443,7 @@ services:
       context: ..
       dockerfile: deployments/docker/worker-joern/Dockerfile
       additional_contexts:
-        joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
+        joern-cache: ${CS_JOERN_CACHE_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/cache/joern}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-rust
     cpus: "1.0"
@@ -501,7 +501,7 @@ services:
       context: ..
       dockerfile: deployments/docker/worker-joern/Dockerfile
       additional_contexts:
-        joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
+        joern-cache: ${CS_JOERN_CACHE_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/cache/joern}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-c
     cpus: "1.0"
@@ -557,7 +557,7 @@ services:
       context: ..
       dockerfile: deployments/docker/worker-joern/Dockerfile
       additional_contexts:
-        joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
+        joern-cache: ${CS_JOERN_CACHE_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/cache/joern}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-cpp
     cpus: "1.0"
@@ -613,7 +613,7 @@ services:
       context: ..
       dockerfile: deployments/docker/worker-joern/Dockerfile
       additional_contexts:
-        joern-cache: ${CS_JOERN_CACHE_DIR:-./joern-cache}
+        joern-cache: ${CS_JOERN_CACHE_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/cache/joern}
     image: code-scalpel-worker-joern:latest
     container_name: codescalpel-worker-python
     cpus: "1.0"
@@ -854,6 +854,7 @@ services:
       - type: bind
         source: ../..
         target: /workspace
+        read_only: true
         bind:
           create_host_path: false
     working_dir: /workspace
@@ -876,7 +877,7 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/prometheus
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/prometheus
         target: /prometheus
         bind:
           create_host_path: false
@@ -914,7 +915,7 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_DATA_DIR:-${CS_WORKSPACE_ROOT:-../../../}/data/code-scalpel}/grafana
+        source: ${CS_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/main}/grafana
         target: /var/lib/grafana
         bind:
           create_host_path: false

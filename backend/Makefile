@@ -15,6 +15,10 @@ LDFLAGS = -ldflags "-X main.version=$(VERSION) -X main.gitCommit=$(GIT_COMMIT) -
 
 # Output directory
 BIN_DIR = bin
+BACKEND_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+MONOREPO_ROOT := $(abspath $(BACKEND_DIR)/..)
+COMPOSE_WRAPPER := $(MONOREPO_ROOT)/scripts/compose.sh
+COMPOSE_FILE := $(BACKEND_DIR)/deployments/docker-compose.yml
 
 # Default target
 all: build
@@ -238,26 +242,26 @@ run-server:
 # Start infrastructure services (PostgreSQL, Neo4j, MinIO)
 docker-up:
 	@echo "Starting infrastructure services..."
-	cd deployments && docker compose up -d postgres neo4j minio
+	"$(COMPOSE_WRAPPER)" -f "$(COMPOSE_FILE)" up -d postgres neo4j minio
 
 # Start all services including API server
 docker-up-all:
 	@echo "Starting all services..."
-	cd deployments && docker compose up -d
+	"$(COMPOSE_WRAPPER)" -f "$(COMPOSE_FILE)" up -d
 
 # Stop all Docker services
 docker-down:
 	@echo "Stopping Docker services..."
-	cd deployments && docker compose down
+	"$(COMPOSE_WRAPPER)" -f "$(COMPOSE_FILE)" down
 
 # View Docker logs
 docker-logs:
-	cd deployments && docker compose logs -f
+	"$(COMPOSE_WRAPPER)" -f "$(COMPOSE_FILE)" logs -f
 
 # Build Docker images
 docker-build:
 	@echo "Building Docker images..."
-	cd deployments && docker compose build
+	"$(COMPOSE_WRAPPER)" -f "$(COMPOSE_FILE)" build
 
 # ===== Quick analysis commands =====
 analyze-go:

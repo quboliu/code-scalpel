@@ -1,6 +1,6 @@
 # Production override for deployments/docker-compose.yml.
 # Use with:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+#   ../../scripts/compose.sh -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
 #
 # Keep this file narrow: only production deltas belong here. Environment values
 # are written as maps so Docker Compose merges them by key with the base file.

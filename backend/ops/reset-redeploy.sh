@@ -12,9 +12,9 @@
 #   2. 删除所有 code-scalpel 自建镜像（code-scalpel-* / deployments-*），**保留基础镜像**
 #      （postgres / neo4j / minio / golang / node / eclipse-temurin / minlag-mermaid 等，
 #      省去重新拉取的时间和流量）
-#   3. 清空数据目录 `data/code-scalpel/{postgres,neo4j,minio}` —— 即项目元数据 / 知识图谱 / 上传源码，
+#   3. 清空 BUILD 数据目录 `runtime/main/{postgres,neo4j,minio}` —— 即项目元数据 / 知识图谱 / 上传源码，
 #      用一个临时 root 容器删除（这些目录是容器以 root 写的，宿主直接 rm 需要 sudo）
-#      **保留** `data/code-scalpel/{grafana,prometheus,redis,server-memories}`（监控 / 缓存 / 记忆，
+#      **保留** `runtime/main/{grafana,prometheus,redis,server-memories}`（监控 / 缓存 / 记忆，
 #      与样例图谱无关；如需连这些一起清，见文件末尾 WIPE_EXTRA 开关）
 #   4. 用 buildx 重建 worker-joern 镜像（**特殊**：它的 Dockerfile 用
 #      `--mount=from=joern_cache`，必须用 buildx `--build-context` 喂本地 Joern 缓存，
@@ -48,7 +48,7 @@ cd "$REPO_ROOT"
 
 # Joern 本地缓存目录（worker-joern 构建用）。存在则用本地缓存加速，
 # 不存在则用一个空目录占位，触发 Dockerfile 内部 curl 在线下载 Joern。
-JOERN_CACHE_DIR="$(cs_require_workspace_path CS_JOERN_CACHE_DIR "${CS_JOERN_CACHE_DIR:-$REPO_ROOT/deployments/joern-cache}")"
+JOERN_CACHE_DIR="$(cs_require_build_path CS_JOERN_CACHE_DIR "${CS_JOERN_CACHE_DIR:-$PROJECT_BUILD_ROOT/cache/joern}")"
 
 # ---- 前置检查 ----------------------------------------------------------------
 if ! command -v docker >/dev/null 2>&1; then
@@ -94,8 +94,8 @@ JOERN_CACHE_CTX="$JOERN_CACHE_DIR"
 CLEANUP_TMP=""
 if [ ! -d "$JOERN_CACHE_DIR" ]; then
   # 本地无 Joern 缓存：用空目录占位，Dockerfile 内会自行 curl 下载 Joern
-  mkdir -p "$MONOREPO_ROOT/.scratchpad"
-  JOERN_CACHE_CTX="$(mktemp -d -p "$MONOREPO_ROOT/.scratchpad" joern-cache.XXXXXX)"
+  mkdir -p "$CS_TMP_DIR"
+  JOERN_CACHE_CTX="$(mktemp -d -p "$CS_TMP_DIR" joern-cache.XXXXXX)"
   CLEANUP_TMP="$JOERN_CACHE_CTX"
   echo "    （未找到本地 Joern 缓存，将在构建时在线下载）"
 fi
