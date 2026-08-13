@@ -1,7 +1,7 @@
 # CodeScalpel 产品目标与能力体系（基石文档）
 
 > 本文档是整个项目的基石：只回答 **why**（为什么做）与 **what**（做什么、不做什么），不含实现细节。
-> 术语的 canonical 定义见 [`CONTEXT.md`](CONTEXT.md)；具体技术决策见 [`docs/adr/`](docs/adr/)；变更历史见 `agentic/tasks/`。
+> 跨端 canonical 术语见[共享 `CONTEXT.md`](../CONTEXT.md)，后端补充语义见[本目录 `CONTEXT.md`](CONTEXT.md)；具体技术决策见 [`docs/adr/`](docs/adr/)；变更历史见 `agentic/tasks/`。
 > **其他文档引用本文档；本文档不引用实现。**
 
 ---
@@ -193,7 +193,7 @@ CodeScalpel 把「范式」从文章、图表层面进一步放大到整个代�
 
 ### 1. 统一资产模型（北极星）
 
-所有资产一律挂 `{属主 owner + 可见性 visibility}`：素材层 Codeset，作品层文档 / 图集，方法论层各类范式，以及 Skill、脚本等。社区交互走 **Fork（拷贝）/ Reference（借用指针）** 双轨，公共浏览在 Market。完整模型见 `CONTEXT.md`「资产模型」簇与 ADR 0013。
+所有资产一律挂 `{属主 owner + 可见性 visibility}`：素材层 Codeset，作品层文档 / 图集，方法论层各类范式，以及 Skill、脚本等。社区交互走 **Fork（拷贝）/ Reference（借用指针）** 双轨，公共浏览在 Market。完整模型见根 `CONTEXT.md` 的核心资产与生命周期动作，以及 ADR 0013。
 
 ### 2. 沉淀机制：脚本 / Hook、范式、Skill
 
@@ -296,7 +296,9 @@ CodeScalpel 本身是一个全面的 Harness 工程，大量任务基于 LLM 执
 | 文档 | 回答的问题 |
 | --- | --- |
 | **GOAL.md（本文档）** | why 与 what：使命、原则、能力边界、非目标、质量基线 |
-| `CONTEXT.md` | 这个东西叫什么：领域术语的 canonical 定义 |
+| 根 `CONTEXT-MAP.md` | 去哪里读：共享、前端、后端 context 与 ADR 的导航 |
+| 根 `CONTEXT.md` | 跨端这个东西叫什么：共享领域术语的 canonical 定义 |
+| `backend/CONTEXT.md` | 后端如何表达：执行、持久化、队列与语义分析补充语义 |
 | `docs/adr/` | 为什么这样决定：具体技术与产品决策记录 |
 | `agentic/tasks/` | 改了什么：变更历史与任务闭环文档 |
 

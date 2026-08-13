@@ -42,23 +42,24 @@
   写入。它会把一个 `## Agent skills` 块写进 `CLAUDE.md` 或 `AGENTS.md`，并在 `docs/agents/`
   下生成 `issue-tracker.md` / `triage-labels.md` / `domain.md`。
 
-### 本仓库现状：已配置（变体），通常无需重跑
+### 本仓库现状：已按 monorepo 根配置，通常无需重跑
 
-本仓库**已经完成过这套配置**，但落点做了本地化变体——配置不在默认的 `docs/agents/`，而在
-`agentic/conventions/`：
+本仓库已经完成配置，唯一真源位于 monorepo 根：
 
-- `AGENTS.md`（`CLAUDE.md` 是其软链）已有 `## Agent skills` 块。
+- 根 [`AGENTS.md`](../../../AGENTS.md) 有 `## Agent skills` 块；进入前后端后继续读取当地规则。
 - Issue tracker：**GitHub Issues**，仓库 `quboliu/code-scalpel`，用 `gh` CLI。
-  详见 [`agentic/conventions/issue-tracker.md`](../../agentic/conventions/issue-tracker.md)。
+  详见 [`docs/agents/issue-tracker.md`](../../../docs/agents/issue-tracker.md)。
 - Triage 标签：采用 canonical 五角色默认名 `needs-triage` / `needs-info` /
   `ready-for-agent` / `ready-for-human` / `wontfix`。
-  详见 [`agentic/conventions/triage-labels.md`](../../agentic/conventions/triage-labels.md)。
-- Domain 文档：单上下文布局，仓库根 `CONTEXT.md`（按需懒创建，当前尚未创建）+ `docs/adr/`。
-  详见 [`agentic/conventions/domain.md`](../../agentic/conventions/domain.md)。
+  详见 [`docs/agents/triage-labels.md`](../../../docs/agents/triage-labels.md)。
+- Domain 文档：采用 multi-context 布局。先读根 [`CONTEXT-MAP.md`](../../../CONTEXT-MAP.md)
+  与共享 [`CONTEXT.md`](../../../CONTEXT.md)，再读相关的前端或后端 context；长期决策位于
+  [`backend/docs/adr/`](../adr/)。详见 [`docs/agents/domain.md`](../../../docs/agents/domain.md)。
 
 **结论**：本仓库的工程 skill 已能读到正确上下文。只有在想**切换 issue tracker**或**推倒重配**
-时才需要重跑 `setup-matt-pocock-skills`；日常直接用下面各 skill 即可。要微调，直接编辑
-`agentic/conventions/*.md`。
+时才需要重跑 `setup-matt-pocock-skills`；日常直接用下面各 skill 即可。要微调，编辑根
+`docs/agents/*.md`。历史 `backend/agentic/conventions/` 与 `frontend/docs/agents/` 只保留兼容指针，
+不是第二真源。
 
 ---
 
@@ -108,7 +109,7 @@
 
 ```
        ┌─ 一次性配置（本仓库已做）
-       │  /setup-matt-pocock-skills   → agentic/conventions/*.md
+       │  /setup-matt-pocock-skills   → 根 AGENTS.md + docs/agents/*.md
        ▼
   ┌────────────────────────────────────────────────────────────┐
   │ 1. 对齐想法    zoom-out / grill-me / grill-with-docs          │
@@ -137,7 +138,7 @@
 
 | skill | 读取 | 写出 / 外发动作 |
 | --- | --- | --- |
-| `setup-matt-pocock-skills` | git remote、现有 AGENTS/CLAUDE.md、CONTEXT.md、docs/adr | `## Agent skills` 块 + `docs/agents/*.md`（本仓库变体写在 `agentic/conventions/`） |
+| `setup-matt-pocock-skills` | git remote、现有 AGENTS/CLAUDE.md、CONTEXT-MAP/CONTEXT、ADR | 根 `AGENTS.md` 的 `## Agent skills` 块 + `docs/agents/*.md` |
 | `to-prd` | 当前对话 | **`gh` 在 `quboliu/code-scalpel` 建 PRD issue** |
 | `to-issues` | 计划/PRD | **`gh` 批量建 issue** |
 | `triage` | issue tracker | **`gh` 改 issue 标签/状态** |
@@ -146,7 +147,7 @@
 | `improve-codebase-architecture` | `CONTEXT.md`、`docs/adr/` | 重构建议/改动 |
 | `grill-with-docs` | `CONTEXT.md`、ADR | 就地更新 `CONTEXT.md` / ADR |
 
-> 标 **粗体**的是会动 GitHub 的外发动作——执行前请确认，避免误建/误改公开 issue。
+> 标 **粗体**的是会动 GitHub 私有仓库的外发动作——执行前请确认，避免误建或误改真实 Issue。
 
 ---
 
@@ -159,15 +160,15 @@
 2. **GitHub 外发动作要确认。** `to-prd` / `to-issues` / `triage` 会通过 `gh` 操作
    `quboliu/code-scalpel` 的真实 Issues。这是对外可见动作，先确认再执行。
 
-3. **Domain 文档按需创建。** 本仓库 `CONTEXT.md` 采懒创建策略，目前尚未创建；
-   `improve-codebase-architecture` / `diagnose` / `grill-with-docs` 若提示缺 `CONTEXT.md`，
-   可让 `grill-with-docs` 在压测过程中就地补建，或手动创建后再用。
+3. **Domain 文档按 context 读取。** 先由根 `CONTEXT-MAP.md` 选定边界，再读共享
+   `CONTEXT.md` 与相关的 `backend/CONTEXT.md` 或 `frontend/CONTEXT.md`。发现缺失或冲突时，
+   先核对当前源码与 ADR，再在唯一真源修复，不另建平行词表。
 
 4. **commit / 文档语言** 等仍遵守 `AGENTS.md`：落盘文档用新加坡中文，commit 正文中文、
    `type(scope):` 前缀保英文。
 
 5. **重配才需重跑入口 skill。** 想换 issue tracker（如 GitHub → 本地 markdown）或推倒重来，
-   才需 `/setup-matt-pocock-skills`；否则直接编辑 `agentic/conventions/*.md` 微调即可。
+   才需 `/setup-matt-pocock-skills`；否则直接编辑根 `docs/agents/*.md` 微调即可。
 
 ---
 

@@ -1,7 +1,5 @@
-# Domain Context Map
+# 迁移指针：Domain Context Map
 
-| Context | Domain documentation |
-| --- | --- |
-| Studio | `src/components/studio/CONTEXT.md` |
+monorepo 的唯一 context map 已迁移到根 [`../CONTEXT-MAP.md`](../CONTEXT-MAP.md)。
 
-开始修改某个领域前，先读取对应的 `CONTEXT.md`；涉及跨领域决策时，再检查相关上下文与 ADR。
+本文件只为历史链接保留，不登记独立 context。

@@ -119,7 +119,10 @@ S 级仅需 `01` 和 `05`。
 - 远端可达 + 当前分支推送不会混入无关改动 + 用户未要求暂不推送时，应在 commit 后 `git push`
 - 默认在当前分支工作；feature 类用 `feat/<task-slug>` worktree，fix 类用 `fix/<task-slug>` worktree
 - worktree 必须创建在**仓库父目录**，**禁止在仓库内部创建 worktree**
-- **worktree 内绝不跑会落 root 卷的 compose**：隔离/验证栈数据卷必须 named volume / worktree 外绝对路径 / tmpfs，绝不仓库相对 `./.data*`（详见「Docker 资源约束」第四条）；删 worktree 前先 `docker compose -p <proj> -f <verify.yml> down -v` 停栈带卷，再 `git worktree remove`
+- **worktree 内绝不跑会落 root 卷的 compose**：所有 Compose 操作必须经过 monorepo 根
+  `scripts/compose.sh`；持久状态只能 bind 到项目 BUILD，一次性状态使用 tmpfs（优先
+  `scripts/test-stack.sh`），禁止 Docker named volume，也绝不用仓库相对 `./.data*`。删 worktree
+  前先通过 wrapper 停栈，再执行 `git worktree remove`
 - **仓库结构硬纪律**：`backend/` 与 `frontend/` 是同一 monorepo 的两个应用边界；任何拆分、历史改写或远程变更都必须先取得用户明确授权并建立可恢复备份。
 - 合并策略优先 `rebase`
 
@@ -232,10 +235,10 @@ P 级（数据库结构 / 公共接口 / 鉴权 / 支付订单 / 生产配置 / 
 
 **最硬的四条**：
 
-- 每次 `docker compose --build` 后让 daemon.json builder GC 自动回收（20 GB 上限已配）
+- 每次通过 `scripts/compose.sh ... --build` 构建后让 daemon.json builder GC 自动回收（20 GB 上限已配）
 - 临时容器 (`docker run` 非 compose 启) **必须**用 `--rm`
 - **不要** `docker system prune --volumes`（误删用户数据）；**不要**关闭 builder.gc
-- **数据卷绝不落 worktree 内的相对路径 bind mount**：隔离/验证栈（`docker-compose.*-verify.yml` 等）的数据必须走 named volume、worktree 外绝对路径、或 tmpfs（优先 `scripts/test-stack.sh`），**绝不**用仓库相对 `./.data*`。root 容器写相对 bind → root-owned 文件落进 worktree → 非 root 删不掉 worktree（真实事故：删 `fix/doc-generation-chatty-output` worktree 时 `deployments/.data` 是 root 所有，`git worktree remove` Permission denied，只能 `sudo rm`）
+- **数据卷绝不落 Aranya 或 worktree**：隔离/验证栈（`docker-compose.*-verify.yml` 等）的持久状态只能显式 bind 到项目 BUILD 根，一次性状态使用 tmpfs（优先 `scripts/test-stack.sh`）；Docker named volume 与仓库相对 `./.data*` 都由 wrapper fail-closed 拒绝。root 容器写相对 bind → root-owned 文件落进 worktree → 非 root 删不掉 worktree（真实事故：删 `fix/doc-generation-chatty-output` worktree 时 `deployments/.data` 是 root 所有，`git worktree remove` Permission denied，只能 `sudo rm`）
 
 完整巡检命令、daemon.json 配置、prune 命令、**worktree root 卷残留的规避方案**见 [docs/engineering/docker.md](docs/engineering/docker.md)。
 
@@ -271,12 +274,12 @@ P 级（数据库结构 / 公共接口 / 鉴权 / 支付订单 / 生产配置 / 
 
 ### Issue tracker
 
-议题跟踪在 GitHub Issues（仓库 `quboliu/code-scalpel`），通过 `gh` CLI 读写。详见 [`agentic/conventions/issue-tracker.md`](agentic/conventions/issue-tracker.md)。
+议题跟踪在 GitHub Issues（仓库 `quboliu/code-scalpel`），通过 `gh` CLI 读写。详见 [`../docs/agents/issue-tracker.md`](../docs/agents/issue-tracker.md)。
 
 ### Triage labels
 
-使用 canonical 五角色默认标签名：`needs-triage` / `needs-info` / `ready-for-agent` / `ready-for-human` / `wontfix`。详见 [`agentic/conventions/triage-labels.md`](agentic/conventions/triage-labels.md)。
+使用 canonical 五角色默认标签名：`needs-triage` / `needs-info` / `ready-for-agent` / `ready-for-human` / `wontfix`。详见 [`../docs/agents/triage-labels.md`](../docs/agents/triage-labels.md)。
 
 ### Domain docs
 
-单上下文布局：仓库根 `CONTEXT.md` + `docs/adr/`（按需懒创建）。详见 [`agentic/conventions/domain.md`](agentic/conventions/domain.md)。
+monorepo 采用 multi-context 布局：先读根 [`../CONTEXT-MAP.md`](../CONTEXT-MAP.md) 与共享 context，再读本目录 `CONTEXT.md`。详见 [`../docs/agents/domain.md`](../docs/agents/domain.md)。
