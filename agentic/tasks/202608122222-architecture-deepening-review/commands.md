@@ -1227,3 +1227,30 @@
 - 类型：文档编辑
 - 目的：记录第 323 项并记录本次台账更新本身。
 - 结果：成功；需重新暂存本台账文件后提交。
+
+## 325. 重新暂存并复核领域文档提交组
+
+- 类型：Git 暂存与只读检查
+- 命令：重新暂存 `commands.md`；运行 cached diff check、完整 status 与 shortstat
+- 目的：确认台账回填已进入第三组，且工作树没有漏项。
+- 结果：通过；28 files changed，2317 insertions / 883 deletions；status 全部为已暂存，无未暂存或未跟踪路径。
+
+## 326. 提交领域文档与项目事实对齐组
+
+- 类型：Git commit
+- 命令：`git commit`，subject 为 `docs(architecture): 对齐领域文档与项目事实`；正文记录 multi-context、GitHub Issues/labels、架构候选与 Studio ST 跳过理由，并附本任务 Task-Id
+- 目的：归档用户逐项批准的草案与架构体检结论。
+- 结果：成功，commit `ca4cdbe1`；28 files changed，2317 insertions / 883 deletions。
+
+## 327. 执行提交后、推送前最终审计
+
+- 类型：并行只读 Git/文档/安全/回归检查（4 项）
+- 命令：检查 status、最近 4 条 log、origin/main 全量 diff/check/stat/name-status；逐提交复核正文、footer、文件数与 show check；重跑 71 份 Markdown 链接和 121 文件凭证扫描；重跑 Shell/Node 语法、前端 BUILD workspace 回归及部署路径负向测试
+- 目的：确认三个提交逻辑完整、全部用户/Agent 改动已纳入、无秘密/断链/whitespace error，关键边界回归仍为绿。
+- 结果：通过。本地 `main` ahead 3，工作树干净；三个 commit 分别为 `bfd5088a`（79 files）、`d3b0faf1`（14 files）、`ca4cdbe1`（28 files）；origin/main 全量为 121 files changed，4729 insertions / 1168 deletions；Markdown **71/137/0**、secret **121/0**；frontend workspace 与部署路径负向回归均通过。
+
+## 328. 回填命令台账
+
+- 类型：文档编辑
+- 目的：记录第 325 至 327 项实际提交与最终审计结果。
+- 结果：成功；本台账将形成一笔最终 evidence commit 后进入正常 push。
