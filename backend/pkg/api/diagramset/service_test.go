@@ -83,6 +83,68 @@ func TestCreateAIGeneratedSetsSourceKindAndOwnerID(t *testing.T) {
 	}
 }
 
+func TestListDoesNotTreatUserOwnedBuiltinMarkerAsSnapshotBypass(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	viewerID := uuid.New()
+	versionID := uuid.New()
+	row := createDiagramSetForTest(t, db, models.DiagramSet{
+		ID:                 uuid.New(),
+		Name:               "forged builtin",
+		Engine:             "mermaid",
+		Source:             "draft-secret",
+		SourceKind:         models.DiagramSourceBuiltin,
+		OwnerID:            ownerID,
+		Visibility:         models.VisibilityPublic,
+		PublishedVersionID: &versionID,
+		ThumbnailStatus:    models.ThumbnailPending,
+	})
+	if err := db.Create(&models.DiagramSetVersion{ID: versionID, DiagramSetID: row.ID, VersionNo: 1, TemplateBody: "published-v1"}).Error; err != nil {
+		t.Fatalf("create published version: %v", err)
+	}
+
+	rows, _, err := NewService(NewGormRepository(db)).List(viewerID, ListFilter{Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	for _, got := range rows {
+		if got.ID == row.ID && got.Source != "published-v1" {
+			t.Fatalf("forged builtin source = %q, want frozen published source", got.Source)
+		}
+	}
+}
+
+func TestListOmitsPublicNonOwnerDiagramWithoutValidPublishedSnapshot(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	viewerID := uuid.New()
+	noSnapshotID := uuid.New()
+	foreignPointerID := uuid.New()
+	otherDiagramID := uuid.New()
+	foreignVersionID := uuid.New()
+	for _, row := range []models.DiagramSet{
+		{ID: noSnapshotID, Name: "no snapshot", Engine: "mermaid", Source: "draft-secret", SourceKind: models.DiagramSourceUser, OwnerID: ownerID, Visibility: models.VisibilityPublic, ThumbnailStatus: models.ThumbnailPending},
+		{ID: foreignPointerID, Name: "foreign pointer", Engine: "mermaid", Source: "draft-secret", SourceKind: models.DiagramSourceUser, OwnerID: ownerID, Visibility: models.VisibilityPublic, PublishedVersionID: &foreignVersionID, ThumbnailStatus: models.ThumbnailPending},
+		{ID: otherDiagramID, Name: "other", Engine: "mermaid", Source: "other draft", SourceKind: models.DiagramSourceUser, OwnerID: ownerID, Visibility: models.VisibilityPrivate, ThumbnailStatus: models.ThumbnailPending},
+	} {
+		createDiagramSetForTest(t, db, row)
+	}
+	if err := db.Create(&models.DiagramSetVersion{ID: foreignVersionID, DiagramSetID: otherDiagramID, VersionNo: 1, TemplateBody: "other-private-version"}).Error; err != nil {
+		t.Fatalf("create foreign version: %v", err)
+	}
+
+	rows, _, err := NewService(NewGormRepository(db)).List(viewerID, ListFilter{Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if containsDiagramID(rows, noSnapshotID) || containsDiagramID(rows, foreignPointerID) {
+		t.Fatalf("public rows without valid own snapshot leaked: %#v", rows)
+	}
+	if _, err := NewService(NewGormRepository(db)).Get(viewerID, noSnapshotID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Get public diagram without snapshot err = %v, want ErrNotFound", err)
+	}
+}
+
 func TestDiagramIRPersistsThroughCreateUpdateAndVersion(t *testing.T) {
 	db := newDiagramSetServiceTestDB(t)
 	userID := uuid.New()
@@ -759,6 +821,11 @@ func TestForkPublishedDiagramCreatesPrivateCopy(t *testing.T) {
 	if _, err := svc.Publish(ownerID, src.ID, src.LatestVersionNo); err != nil {
 		t.Fatalf("Publish: %v", err)
 	}
+	// 发布后作者继续编辑主表草稿；fork 必须复制 v1 而不是这个草稿。
+	draft := "flowchart TD\nA-->B\nB-->secret"
+	if _, err := svc.Update(ownerID, src.ID, UpdateDiagramSetRequest{Source: &draft}); err != nil {
+		t.Fatalf("Update unpublished draft: %v", err)
+	}
 
 	// B fork A 的已发布 diagram
 	forked, err := svc.Fork(forkUserID, src.ID)
@@ -794,6 +861,60 @@ func TestForkPublishedDiagramCreatesPrivateCopy(t *testing.T) {
 		t.Fatalf("second Fork err = %v, want existing fork id %s", err, forked.ID)
 	}
 }
+
+func TestForkRejectsPublicUserDiagramWithoutUsablePublishedSnapshot(t *testing.T) {
+	db := newDiagramSetServiceTestDB(t)
+	ownerID := uuid.New()
+	forkUserID := uuid.New()
+	svc := NewService(NewGormRepository(db))
+
+	otherDiagramID := uuid.New()
+	foreignVersionID := uuid.New()
+	if err := db.Create(&models.DiagramSetVersion{
+		ID:           foreignVersionID,
+		DiagramSetID: otherDiagramID,
+		VersionNo:    1,
+		TemplateBody: "foreign-published-content",
+	}).Error; err != nil {
+		t.Fatalf("seed foreign version: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		pointer *uuid.UUID
+	}{
+		{name: "nil pointer", pointer: nil},
+		{name: "foreign pointer", pointer: &foreignVersionID},
+		{name: "missing pointer", pointer: ptrUUID(uuid.New())},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := createDiagramSetForTest(t, db, models.DiagramSet{
+				Name:               "Broken public " + tc.name,
+				Engine:             "mermaid",
+				Source:             "author-draft-must-not-fork",
+				ThumbnailStatus:    models.ThumbnailPending,
+				SourceKind:         models.DiagramSourceUser,
+				Visibility:         models.VisibilityPublic,
+				Status:             "active",
+				OwnerID:            ownerID,
+				PublishedVersionID: tc.pointer,
+			})
+
+			if _, err := svc.Fork(forkUserID, src.ID); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("Fork(%s) err = %v, want ErrNotFound", tc.name, err)
+			}
+			var copies int64
+			if err := db.Model(&models.DiagramSet{}).Where("forked_from_id = ?", src.ID).Count(&copies).Error; err != nil {
+				t.Fatalf("count forks: %v", err)
+			}
+			if copies != 0 {
+				t.Fatalf("Fork(%s) created %d copies, want 0", tc.name, copies)
+			}
+		})
+	}
+}
+
+func ptrUUID(value uuid.UUID) *uuid.UUID { return &value }
 
 // TestForkBuiltinDiagramCreatesPrivateCopy 验证 fork 一个 builtin diagram 成功。
 func TestForkBuiltinDiagramCreatesPrivateCopy(t *testing.T) {
@@ -914,6 +1035,7 @@ func newDiagramSetServiceTestDB(t *testing.T) *gorm.DB {
 			created_at datetime,
 			unique (diagram_set_id, version_no)
 		)`,
+		`CREATE TABLE users (id text primary key, email text, deleted_at datetime)`,
 		`CREATE TABLE diagram_tags (
 			diagram_id text not null,
 			namespace text not null,

@@ -1,6 +1,7 @@
 package composerctx
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/diagramvisibility"
 )
 
 type Resolver struct {
@@ -169,11 +171,7 @@ func (r *Resolver) lookupVisibleDiagramSet(userID uuid.UUID, rawID string) (inli
 	if err != nil {
 		return inlineRef{}, err
 	}
-	var diagram models.DiagramSet
-	err = r.db.Select("id", "name", "source", "owner_id", "source_kind").
-		Where("id = ?", id).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-		First(&diagram).Error
+	diagram, err := diagramvisibility.FindVisible(context.Background(), r.db, userID, id)
 	if err != nil {
 		return inlineRef{}, refError(DropReasonNotFoundOrNotVisible, err)
 	}

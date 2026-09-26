@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/quboliu/code-scalpel/backend/internal/bootstrap/assetcore"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
@@ -37,6 +38,20 @@ func (r *gormRepository) FindByID(ctx context.Context, id uuid.UUID) (*models.Di
 		return nil, err
 	}
 	return &row, nil
+}
+
+func (r *gormRepository) IsPlatformOwner(ctx context.Context, ownerID uuid.UUID) (bool, error) {
+	if ownerID == uuid.Nil {
+		return false, nil
+	}
+	var user models.User
+	if err := r.db.WithContext(ctx).Select("id").Where("id = ? AND email = ?", ownerID, assetcore.PlatformAccountEmail).First(&user).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 // FindVisibleByID loads a diagram set by id with Tags preloaded and visible scope.

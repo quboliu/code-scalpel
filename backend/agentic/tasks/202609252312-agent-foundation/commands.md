@@ -17,4 +17,12 @@
 | 11 | GOTOOLCHAIN=local GOMAXPROCS=4 make gate | 失败：历史onboarding文档命名检查；不绕过，不称全门绿 |
 | 12 | 知识库 apply_patch 00/01/02；精确 git add/commit/push | 891fd03c 已提交并推送到知识库 main；不加入Obsidian自动配置 |
 
-后续验证与推送结果继续追加。测试均无外栈；没有执行用户上传、生产写入或真实付费模型请求。
+| 13 | 第一批实现提交、推送 | 5fdd7383 已提交；fix 分支 SSH 443 连接关闭未推成功 |
+| 14 | go build 初次路径错误 | 误写不存在的 cmd/generation-worker，随后按实际目录改为 analyze-runner；不是代码编译缺陷 |
+| 15 | Diagram/Fork/匿名与orchestrator补充红测及修复 | 04记录具体症状；Fork nil/foreign/missing、Market真实出口、匿名零owner、编排无终态事件已复现并转绿 |
+| 16 | 04所列完整八包 race + 扩展十六包普通测试 | 全部通过；SQLite/stub，非外部模型/生产恢复验证 |
+| 17 | go vet 受影响七包；go build server/worker/analyze-runner | 通过（见04）；未产生部署变更 |
+| 18 | go test -tags=integration -run '^$' ./tests/integration/... | 基线迁移测试三个未定义符号，编译失败，未跑外栈 |
+| 19 | git diff --check | 通过 |
+
+后续提交/推送结果继续追加。测试均无外栈；没有执行用户上传、生产写入或真实付费模型请求。

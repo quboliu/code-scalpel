@@ -31,4 +31,24 @@
 
 ## Diagram 切片
 
-子代理第一轮已复现 Composer 的 v2 草稿泄漏，引用路径测试转绿。主代理与独立复核随后指出 Market 独立读取仍遗漏、普通 Get/List 发布指针校验不足；已要求补真实出口测试。**本段写入时，B 切片尚未最终验收，不能因其他包已绿就算全部完成。**
+子代理第一轮复现 Composer 的 v2 草稿泄漏。主代理与独立复核继续追踪真实出口，发现 Market 直接读仓储、普通 Get/List 的无效发布指针、Fork 的回退草稿，均补测试而非只验辅助函数。
+
+- `TestMarketPublicDiagramUsesPublishedSnapshot` 旧代码得到 draft-v2-secret，要求 published-v1。
+- `TestListOmitsPublicNonOwnerDiagramWithoutValidPublishedSnapshot` 复现空指针/跨图指针泄漏。
+- `TestForkRejectsPublicUserDiagramWithoutUsablePublishedSnapshot` 的 nil/foreign/missing 三例旧代码均返回 nil 错误，实际创建了不该创建的 Fork；修后全部拒绝。
+- `TestAnonymousCannotUseZeroOwnerAsDraftAccess` 旧新模块将 anonymous==zero owner 当本人，读取 private 草稿；修后匿名仅 public scope，非内置无发布版拒绝。
+- `TestOrchestratorDecomposeFailurePublishesStoredTerminal` 复现已 failed 无终态事件；修后失败、取消竞争及成功分支读取持久化终态发送，阶段间检查取消。
+
+公开投影清空非 owner 的主表缩略图字段。独立 thumbnail 代理、完整安全审计与损坏行过滤后的分页 total 不在此次已完成保证中。
+
+## 最终选定切片验证
+
+工具链 `go1.27.0 linux/arm64`；项目声明 `1.25.11`，未声称完成声明工具链复测。
+
+1. 八包完整 race 通过：`go test -race -p 2 -count=1 ./pkg/agent ./pkg/api/agent ./pkg/composerctx ./pkg/diagramvisibility ./pkg/api/doccreation ./pkg/api/diagramset ./pkg/api/market ./pkg/agent/contextmanager`。
+2. 扩展 16 包普通回归通过：`go test -p 2 -count=1 ./pkg/queue ./pkg/worker ./pkg/routine/... ./pkg/assets ./pkg/api/doccollection ./pkg/agent/... ./pkg/composerctx ./pkg/diagramvisibility ./pkg/api/agent ./pkg/api/doccreation ./pkg/api/diagramset ./pkg/api/market`。
+3. 所有本轮受影响核心包 `go vet -p 2` 通过；`go build -p 2 ./cmd/server ./cmd/worker ./cmd/analyze-runner` 通过。
+4. `go test -p 2 -tags=integration -run '^$' ./tests/integration/...` 再次失败，仍是历史 `migration_test.go:122,173,174` 引用不存在的迁移函数/DocumentTemplate模型，未执行集成场景。
+5. `git diff --check` 通过。没有启动任何 Docker 主栈、请求外部模型或更改 schema。
+
+所有 Go 命令实际带 `GOTOOLCHAIN=local GOMAXPROCS=4`。质量门与集成编译失败保留，意味着本任务选定切片有验证证据，但不是全库通过或生产发布授权。

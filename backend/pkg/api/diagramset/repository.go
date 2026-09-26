@@ -34,6 +34,11 @@ type Repository interface {
 	// ownership/builtin status themselves.
 	FindByID(ctx context.Context, id uuid.UUID) (*models.DiagramSet, error)
 
+	// IsPlatformOwner reports whether ownerID is the system platform account.
+	// It prevents a user-owned row from gaining builtin snapshot bypass merely
+	// by carrying source_kind='builtin'.
+	IsPlatformOwner(ctx context.Context, ownerID uuid.UUID) (bool, error)
+
 	// FindVisibleByID loads a diagram set by id with Tags preloaded,
 	// filtered to rows visible to userID (owner OR public).
 	FindVisibleByID(ctx context.Context, userID, id uuid.UUID) (*models.DiagramSet, error)

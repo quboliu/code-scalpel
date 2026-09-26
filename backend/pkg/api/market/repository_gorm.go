@@ -8,6 +8,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/diagramvisibility"
 )
 
 // gormRepository is the GORM-backed implementation of Repository.
@@ -40,7 +41,7 @@ func (r *gormRepository) ListPublicDiagrams(ctx context.Context, filter ListAsse
 	if err := q.Order("updated_at DESC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	return rows, nil
+	return diagramvisibility.ProjectPublicRows(ctx, r.db, rows)
 }
 
 // ListPublicDocuments 返回所有已发布的文档（published_revision_id IS NOT NULL）。

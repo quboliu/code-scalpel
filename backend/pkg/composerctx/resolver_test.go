@@ -83,6 +83,29 @@ func TestResolverVisibilityAndPlatformExceptions(t *testing.T) {
 	assertDropReason(t, got, RefKindDocument, "not-a-uuid", DropReasonInvalidID)
 }
 
+func TestResolverPublicDiagramUsesPublishedSnapshotForOutsider(t *testing.T) {
+	db := setupResolverDB(t)
+	ownerID := uuid.New()
+	outsiderID := uuid.New()
+	diagramID := uuid.New()
+	publishedID := uuid.New()
+	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility, published_version_id) VALUES (?, ?, ?, ?, ?, ?, ?)", diagramID, "Flow", "draft-v2-secret", ownerID, models.DiagramSourceUser, models.VisibilityPublic, publishedID)
+	mustExec(t, db, "INSERT INTO diagram_set_versions (id, diagram_set_id, template_body) VALUES (?, ?, ?)", publishedID, diagramID, "published-v1")
+
+	outsider := NewResolver(db).Resolve(outsiderID, []Reference{{Kind: RefKindDiagramSet, ID: diagramID.String()}}, nil)
+	assertInlineBody(t, outsider, RefKindDiagramSet, "published-v1")
+	owner := NewResolver(db).Resolve(ownerID, []Reference{{Kind: RefKindDiagramSet, ID: diagramID.String()}}, nil)
+	assertInlineBody(t, owner, RefKindDiagramSet, "draft-v2-secret")
+}
+
+func TestResolverPublicDiagramWithoutPublishedSnapshotFailsClosed(t *testing.T) {
+	db := setupResolverDB(t)
+	diagramID := uuid.New()
+	mustExec(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility) VALUES (?, ?, ?, ?, ?, ?)", diagramID, "Flow", "draft-secret", uuid.New(), models.DiagramSourceUser, models.VisibilityPublic)
+	got := NewResolver(db).Resolve(uuid.New(), []Reference{{Kind: RefKindDiagramSet, ID: diagramID.String()}}, nil)
+	assertDropReason(t, got, RefKindDiagramSet, diagramID.String(), DropReasonNotFoundOrNotVisible)
+}
+
 func TestResolverBudgetMetadata(t *testing.T) {
 	db := setupResolverDB(t)
 	userID := uuid.New()
@@ -130,6 +153,7 @@ func setupResolverDB(t *testing.T) *gorm.DB {
 	stmts := []string{
 		`CREATE TABLE projects (id text primary key, owner_id text, name text, deleted_at datetime)`,
 		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text, visibility text default 'private', published_version_id text)`,
+		`CREATE TABLE diagram_set_versions (id text primary key, diagram_set_id text, template_body text, ir text)`,
 		`CREATE TABLE document_collections (id text primary key, owner_id text, forked_from_id text)`,
 		`CREATE TABLE documents (id text primary key, collection_id text, owner_id text, title text, markdown text)`,
 		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, forked_from_id text, status text)`,

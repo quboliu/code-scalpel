@@ -59,6 +59,14 @@ func newMarketTestDB(t *testing.T) *gorm.DB {
 			created_at datetime,
 			updated_at datetime
 		)`,
+		`CREATE TABLE diagram_set_versions (
+			id text primary key,
+			diagram_set_id text not null,
+			version_no integer not null,
+			template_body text not null,
+			ir text
+		)`,
+		`CREATE TABLE users (id text primary key, email text, deleted_at datetime)`,
 		`CREATE TABLE documents (
 			id text primary key,
 			collection_id text not null,
@@ -181,10 +189,18 @@ func seedMarketAssets(t *testing.T, db *gorm.DB, userA, userB uuid.UUID) marketF
 		if sourceKind == "builtin" || published {
 			visibility = "public"
 		}
+		var publishedVersionID any
+		if published {
+			versionID := uuid.New()
+			publishedVersionID = versionID.String()
+			if err := db.Exec("INSERT INTO diagram_set_versions (id, diagram_set_id, version_no, template_body) VALUES (?, ?, ?, ?)", versionID, id, 1, "published-v1").Error; err != nil {
+				t.Fatalf("insert diagram version %s: %v", name, err)
+			}
+		}
 		if err := db.Exec(
 			`INSERT INTO diagram_sets (id,name,engine,source,description,thumbnail,thumbnail_status,author,source_kind,visibility,owner_id,latest_version_no,published_version_id,has_unpublished_changes,created_at,updated_at)
 			 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			id.String(), name, "mermaid", "A-->B", "", "", "pending", "", sourceKind, visibility, o, 1, nil, false,
+			id.String(), name, "mermaid", "A-->B", "", "", "pending", "", sourceKind, visibility, o, 1, publishedVersionID, false,
 			base, base.Add(time.Hour),
 		).Error; err != nil {
 			t.Fatalf("insert diagram %s: %v", name, err)
@@ -474,6 +490,27 @@ func TestMarketOnlyPublicAssets(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid type status = %d, want 400", rec.Code)
+	}
+}
+
+func TestMarketPublicDiagramUsesPublishedSnapshot(t *testing.T) {
+	db := newMarketTestDB(t)
+	ownerID := uuid.New()
+	diagramID := uuid.New()
+	publishedID := uuid.New()
+	if err := db.Exec("INSERT INTO diagram_sets (id, name, engine, source, thumbnail_status, source_kind, visibility, owner_id, latest_version_no, published_version_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", diagramID, "public diagram", "mermaid", "draft-v2-secret", "pending", "user", "public", ownerID, 2, publishedID).Error; err != nil {
+		t.Fatalf("insert diagram: %v", err)
+	}
+	if err := db.Exec("INSERT INTO diagram_set_versions (id, diagram_set_id, version_no, template_body) VALUES (?, ?, ?, ?)", publishedID, diagramID, 1, "published-v1").Error; err != nil {
+		t.Fatalf("insert published version: %v", err)
+	}
+
+	result, err := NewService(NewGormRepository(db)).ListAssets(ListAssetsFilter{Type: AssetTypeDiagram})
+	if err != nil {
+		t.Fatalf("ListAssets: %v", err)
+	}
+	if len(result.Items) != 1 || result.Items[0].Source != "published-v1" {
+		t.Fatalf("market items = %#v, want only frozen published v1", result.Items)
 	}
 }
 

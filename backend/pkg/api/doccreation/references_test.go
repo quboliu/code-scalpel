@@ -125,6 +125,26 @@ func TestApplyComposerContextToPlanReq_DroppedSupportedReferenceErrors(t *testin
 	}
 }
 
+func TestFindVisibleDiagramSetSummaryUsesPublishedSnapshotForOutsider(t *testing.T) {
+	db := setupDocComposerDB(t)
+	ownerID := uuid.New()
+	outsiderID := uuid.New()
+	diagramID := uuid.New()
+	publishedID := uuid.New()
+	mustExecDocComposer(t, db, "INSERT INTO diagram_sets (id, name, source, owner_id, source_kind, visibility, published_version_id) VALUES (?, ?, ?, ?, ?, ?, ?)", diagramID, "Flow", "draft-v2-secret", ownerID, models.DiagramSourceUser, models.VisibilityPublic, publishedID)
+	mustExecDocComposer(t, db, "INSERT INTO diagram_set_versions (id, diagram_set_id, template_body) VALUES (?, ?, ?)", publishedID, diagramID, "published-v1")
+
+	repo := NewGormRepository(db)
+	outsider, err := repo.FindVisibleDiagramSetSummary(t.Context(), diagramID, outsiderID)
+	if err != nil || outsider.Source != "published-v1" {
+		t.Fatalf("outsider summary = %#v, err=%v; want published v1", outsider, err)
+	}
+	owner, err := repo.FindVisibleDiagramSetSummary(t.Context(), diagramID, ownerID)
+	if err != nil || owner.Source != "draft-v2-secret" {
+		t.Fatalf("owner summary = %#v, err=%v; want current draft", owner, err)
+	}
+}
+
 func TestBuildGoalWithCommandPrompt(t *testing.T) {
 	t.Run("空 prompt 原样返回 goal", func(t *testing.T) {
 		if got := buildGoalWithCommandPrompt("写一篇文章", "  "); got != "写一篇文章" {
@@ -152,7 +172,8 @@ func setupDocComposerDB(t *testing.T) *gorm.DB {
 	}
 	for _, stmt := range []string{
 		`CREATE TABLE projects (id text primary key, owner_id text, name text, deleted_at datetime)`,
-		`CREATE TABLE diagram_sets (id text primary key, name text, source text, owner_id text, source_kind text, visibility text default 'private', published_version_id text)`,
+		`CREATE TABLE diagram_sets (id text primary key, name text, engine text, source text, owner_id text, source_kind text, visibility text default 'private', published_version_id text)`,
+		`CREATE TABLE diagram_set_versions (id text primary key, diagram_set_id text, template_body text, ir text)`,
 		`CREATE TABLE document_templates (id text primary key, name text, visibility text, owner_id text, default_version_id text, published_version_id text, forked_from_id text, status text)`,
 		`CREATE TABLE document_template_versions (id text primary key, template_id text, body_markdown text, version_no integer, status text)`,
 		`CREATE TABLE skills (id text primary key, slug text, name text, prompt text, visibility text, status text, owner_id text, forked_from_id text)`,

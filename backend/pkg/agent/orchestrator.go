@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
 
@@ -111,8 +112,13 @@ func (o *Orchestrator) Run(ctx context.Context, req OrchestrateRequest) (*Orches
 	// Step 1: Decompose the goal into sub-tasks
 	subTasks, err := o.decompose(ctx, req.Goal)
 	if err != nil {
-		_ = o.engine.store.SetFailed(parentSession.ID, fmt.Sprintf("decomposition failed: %v", err), 0)
+		if !stopSessionIfNeeded(ctx, o.engine.store, o.engine.events, parentSession.ID, 0) {
+			finishSession(o.engine.store, o.engine.events, parentSession.ID, models.AgentStatusFailed, fmt.Sprintf("decomposition failed: %v", err), 0)
+		}
 		return nil, fmt.Errorf("decompose: %w", err)
+	}
+	if stopSessionIfNeeded(ctx, o.engine.store, o.engine.events, parentSession.ID, 0) {
+		return nil, fmt.Errorf("orchestrated session stopped after decomposition")
 	}
 	slog.Info("orchestrator: decomposed into sub-tasks", "count", len(subTasks), "session_id", parentSession.ID)
 
@@ -130,11 +136,16 @@ func (o *Orchestrator) Run(ctx context.Context, req OrchestrateRequest) (*Orches
 		})
 	}
 	_ = g.Wait()
+	if stopSessionIfNeeded(ctx, o.engine.store, o.engine.events, parentSession.ID, len(subTasks)) {
+		return nil, fmt.Errorf("orchestrated session stopped before aggregation")
+	}
 
 	// Step 3: Aggregate results
 	synthesis, err := o.aggregate(ctx, req.Goal, results)
 	if err != nil {
-		_ = o.engine.store.SetFailed(parentSession.ID, fmt.Sprintf("aggregation failed: %v", err), len(subTasks))
+		if !stopSessionIfNeeded(ctx, o.engine.store, o.engine.events, parentSession.ID, len(subTasks)) {
+			finishSession(o.engine.store, o.engine.events, parentSession.ID, models.AgentStatusFailed, fmt.Sprintf("aggregation failed: %v", err), len(subTasks))
+		}
 		return nil, fmt.Errorf("aggregate: %w", err)
 	}
 
@@ -145,6 +156,7 @@ func (o *Orchestrator) Run(ctx context.Context, req OrchestrateRequest) (*Orches
 		emitStoredTerminal(o.engine.store, o.engine.events, parentSession.ID)
 		return nil, err
 	}
+	emitStoredTerminal(o.engine.store, o.engine.events, parentSession.ID)
 
 	return &OrchestrateResult{
 		SessionID:  parentSession.ID,

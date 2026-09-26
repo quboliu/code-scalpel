@@ -172,7 +172,8 @@ func (s *Service) List(userID uuid.UUID, filter ListFilter) ([]models.DiagramSet
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
+	rows, err = s.applyPublishedSnapshotsForViewer(userID, rows)
+	if err != nil {
 		return nil, 0, err
 	}
 	return rows, total, nil
@@ -192,7 +193,8 @@ func (s *Service) ListOwnedForStudio(userID uuid.UUID, filter StudioListFilter) 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
+	rows, err = s.applyPublishedSnapshotsForViewer(userID, rows)
+	if err != nil {
 		return nil, err
 	}
 	return rows, nil
@@ -208,8 +210,12 @@ func (s *Service) Get(userID, id uuid.UUID) (*models.DiagramSet, error) {
 		return nil, err
 	}
 	rows := []models.DiagramSet{*row}
-	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
+	rows, err = s.applyPublishedSnapshotsForViewer(userID, rows)
+	if err != nil {
 		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, ErrNotFound
 	}
 	return &rows[0], nil
 }
@@ -384,15 +390,27 @@ func (s *Service) Fork(userID, srcID uuid.UUID) (*models.DiagramSet, error) {
 		return nil, fmt.Errorf("%w: existing fork %s", ErrForkAlreadyExists, existingID.String())
 	}
 
-	// 2. 取发布快照内容（非 owner 读已发布快照，对 builtin 直接读 source）。
-	//    fork 时保存公开呈现的内容，而非 owner 草稿。
+	// 2. 取公开呈现的内容。只有受信任 builtin 可以直接使用主表 source；
+	//    任何用户图都必须有属于自身的冻结发布版本，绝不在损坏指针时回退草稿。
 	forkSource := src.Source
 	forkIR := src.IR
-	if src.PublishedVersionID != nil {
-		if ver, e := s.repo.FindVersionByIDAndDiagramSet(context.Background(), *src.PublishedVersionID, src.ID); e == nil {
-			forkSource = ver.TemplateBody
-			forkIR = ver.IR
+	trustedBuiltin, err := s.isTrustedBuiltin(src)
+	if err != nil {
+		return nil, err
+	}
+	if !trustedBuiltin {
+		if src.PublishedVersionID == nil {
+			return nil, ErrNotFound
 		}
+		ver, err := s.repo.FindVersionByIDAndDiagramSet(context.Background(), *src.PublishedVersionID, src.ID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		forkSource = ver.TemplateBody
+		forkIR = ver.IR
 	}
 
 	// 3. 新建 fork 行：私有草稿，owner=userID，血缘=srcID。
@@ -523,7 +541,8 @@ func (s *Service) Search(userID uuid.UUID, req SearchDiagramSetRequest) ([]Searc
 	if err != nil {
 		return nil, err
 	}
-	if err := s.applyPublishedSnapshotsForViewer(userID, rows); err != nil {
+	rows, err = s.applyPublishedSnapshotsForViewer(userID, rows)
+	if err != nil {
 		return nil, err
 	}
 	rowByID := make(map[uuid.UUID]*models.DiagramSet, len(rows))
@@ -656,9 +675,9 @@ func sortMatchesDesc(m []SearchMatch) {
 	}
 }
 
-func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []models.DiagramSet) error {
+func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []models.DiagramSet) ([]models.DiagramSet, error) {
 	if len(rows) == 0 {
-		return nil
+		return rows, nil
 	}
 
 	// 收集所有「已发布」行的版本（owner + 非 owner 都要）：非 owner 用于把 source 覆盖为
@@ -682,7 +701,7 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 	if len(versionIDs) > 0 {
 		versions, err := s.repo.ListVersionsByIDs(context.Background(), versionIDs)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for i := range versions {
 			v := versions[i]
@@ -690,27 +709,46 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 		}
 	}
 
+	projected := make([]models.DiagramSet, 0, len(rows))
 	for i := range rows {
 		row := &rows[i]
 		// has_unpublished_changes 是 owner-only 信号；builtin / 非 owner 恒 false（不泄漏）。
 		row.HasUnpublishedChanges = false
-		if row.SourceKind == models.DiagramSourceBuiltin {
+		trustedBuiltin, err := s.isTrustedBuiltin(row)
+		if err != nil {
+			return nil, err
+		}
+		if trustedBuiltin {
+			projected = append(projected, *row)
 			continue
 		}
 		owner := isDiagramOwner(row, userID)
 		if row.PublishedVersionID == nil {
 			// 未发布：owner 视角即「有未发布内容」；非 owner 本就看不到该行。
 			row.HasUnpublishedChanges = owner
+			if owner {
+				projected = append(projected, *row)
+			}
 			continue
 		}
 		version, ok := byID[*row.PublishedVersionID]
 		if !ok {
-			return errors.New("published diagram version not found")
+			if owner {
+				return nil, errors.New("published diagram version not found")
+			}
+			continue
+		}
+		if version.DiagramSetID != row.ID {
+			if owner {
+				return nil, errors.New("published diagram version belongs to another diagram")
+			}
+			continue
 		}
 		if owner {
 			// owner 看最新草稿（不覆盖 source）；按内容比对发布版算 flag——
 			// 不依赖 latest_version_no（Update 改 source 不 bump 版本号会让旧式判定失灵）。
 			row.HasUnpublishedChanges = version.TemplateBody != row.Source || !stringPtrEqual(version.IR, row.IR)
+			projected = append(projected, *row)
 			continue
 		}
 		// 非 owner：公共读返回发布快照，flag 保持 false。
@@ -718,8 +756,21 @@ func (s *Service) applyPublishedSnapshotsForViewer(userID uuid.UUID, rows []mode
 		row.IR = cloneStringPtr(version.IR)
 		row.Thumbnail = ""
 		row.ThumbnailStatus = models.ThumbnailPending
+		projected = append(projected, *row)
 	}
-	return nil
+	return projected, nil
+}
+
+func (s *Service) isTrustedBuiltin(row *models.DiagramSet) (bool, error) {
+	if row.SourceKind != models.DiagramSourceBuiltin {
+		return false, nil
+	}
+	// Old seed rows used NULL owner_id; retain their established read-only
+	// platform meaning while current rows must be owned by the platform account.
+	if row.OwnerID == uuid.Nil {
+		return true, nil
+	}
+	return s.repo.IsPlatformOwner(context.Background(), row.OwnerID)
 }
 
 func cloneStringPtr(in *string) *string {

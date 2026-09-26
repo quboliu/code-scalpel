@@ -2,6 +2,7 @@ package doccreation
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/diagramvisibility"
 )
 
 // gormRepository is the GORM-backed implementation of Repository.
@@ -379,27 +381,17 @@ func (r *gormRepository) UpdateProposalFields(ctx context.Context, proposalID uu
 // --- Cross-domain references ---
 
 func (r *gormRepository) CountVisibleDiagramSet(ctx context.Context, diagramSetID, userID uuid.UUID) (int64, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Model(&models.DiagramSet{}).
-		Where("id = ?", diagramSetID).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-		Count(&count).Error
-	if err != nil {
+	if _, err := diagramvisibility.FindVisible(ctx, r.db, userID, diagramSetID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, nil
+		}
 		return 0, err
 	}
-	return count, nil
+	return 1, nil
 }
 
 func (r *gormRepository) FindVisibleDiagramSetSummary(ctx context.Context, diagramSetID, userID uuid.UUID) (*models.DiagramSet, error) {
-	var row models.DiagramSet
-	err := r.db.WithContext(ctx).Select("id", "name", "engine", "source", "source_kind", "latest_version_no").
-		Where("id = ?", diagramSetID).
-		Scopes(assets.ScopeFor(assets.ScopeColumns{PublicValue: models.VisibilityPublic}).Visible(userID).Gorm()).
-		First(&row).Error
-	if err != nil {
-		return nil, err
-	}
-	return &row, nil
+	return diagramvisibility.FindVisible(ctx, r.db, userID, diagramSetID)
 }
 
 func (r *gormRepository) CountVisibleProject(ctx context.Context, projectID, userID uuid.UUID) (int64, error) {
