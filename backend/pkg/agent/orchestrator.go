@@ -98,7 +98,15 @@ func (o *Orchestrator) Run(ctx context.Context, req OrchestrateRequest) (*Orches
 	if err != nil {
 		return nil, fmt.Errorf("create orchestrate session: %w", err)
 	}
-	_ = o.engine.store.SetRunning(parentSession.ID)
+	ctx, release, err := o.engine.bindSessionRun(ctx, parentSession.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if err := o.engine.store.SetRunning(parentSession.ID); err != nil {
+		emitStoredTerminal(o.engine.store, o.engine.events, parentSession.ID)
+		return nil, err
+	}
 
 	// Step 1: Decompose the goal into sub-tasks
 	subTasks, err := o.decompose(ctx, req.Goal)
@@ -130,7 +138,13 @@ func (o *Orchestrator) Run(ctx context.Context, req OrchestrateRequest) (*Orches
 		return nil, fmt.Errorf("aggregate: %w", err)
 	}
 
-	_ = o.engine.store.SetSuccess(parentSession.ID, synthesis, len(subTasks))
+	if stopSessionIfNeeded(ctx, o.engine.store, o.engine.events, parentSession.ID, len(subTasks)) {
+		return nil, fmt.Errorf("orchestrated session stopped before completion")
+	}
+	if err := o.engine.store.SetSuccess(parentSession.ID, synthesis, len(subTasks)); err != nil {
+		emitStoredTerminal(o.engine.store, o.engine.events, parentSession.ID)
+		return nil, err
+	}
 
 	return &OrchestrateResult{
 		SessionID:  parentSession.ID,

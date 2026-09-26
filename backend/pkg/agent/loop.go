@@ -378,8 +378,7 @@ func (l *AgentLoop) RunFreeFormWithImages(ctx context.Context, sessionID uuid.UU
 		errMsg := fmt.Sprintf("provider %q 不支持 tool_use，已不受支持；请配置支持 native tool_use 的 LLM provider（如 Claude、DeepSeek）", l.llm.Name())
 		slog.Error("agent: provider does not support tool_use, rejecting session",
 			"session_id", sessionID, "provider", l.llm.Name())
-		_ = l.store.SetFailed(sessionID, errMsg, 0)
-		l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: errMsg}})
+		finishSession(l.store, l.events, sessionID, models.AgentStatusFailed, errMsg, 0)
 	}
 }
 

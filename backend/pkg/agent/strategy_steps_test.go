@@ -77,10 +77,10 @@ func TestRunCardStrategyStepsStopsWhenSessionCancelled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSession: %v", err)
 	}
-	if stored.Status != models.AgentStatusFailed {
-		t.Fatalf("status = %q, want failed", stored.Status)
+	if stored.Status != models.AgentStatusCancelled {
+		t.Fatalf("status = %q, want canceled", stored.Status)
 	}
-	if stored.ErrorMsg != "canceled by user" {
+	if stored.ErrorMsg != "" {
 		t.Fatalf("error = %q", stored.ErrorMsg)
 	}
 }

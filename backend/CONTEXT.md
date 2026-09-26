@@ -45,6 +45,11 @@ _ADR_: [`docs/adr/0016-unified-agent-harness.md`](docs/adr/0016-unified-agent-ha
 **Prompt projection（Prompt 投影）**
 `ContextSession.Prepare` 从 raw trajectory 为一次 provider call 派生的预算内视图。它可以隔离进程中断留下的不完整尾 turn，但不得伪造 tool result，也不得反写权威轨迹。
 
+**Agent Session 终态与执行取消**
+Session 的 `success` / `failed` / `canceled` 由数据库条件更新裁决，活动态才能进入终态；迟到的执行结果不得覆盖已提交终态。事件只能报告已持久化结果。重复取消可幂等返回实际状态，不代表已经完成的会话被撤销。
+
+Engine 在执行开始时持有进程内 cancel handle，用户取消先持久化再通知执行 context。它提供同进程合作式取消，不是跨实例租约，也不能撤销工具已经完成的外部副作用。异步执行不因 HTTP 连接断开自动停止；后台子执行的父子取消策略须单独说明。实现锚点：`pkg/agent/session_lifecycle.go`、`session.go`、`broadcaster.go`。
+
 **Automatic compaction（自动压缩）**
 Prompt envelope 超过 soft limit 时的正常窗口管理路径。压缩必须对完整 turn 生成 summary checkpoint，且新投影必须 pairing-valid、严格变小并不超过 hard limit；无进展时 fail closed。
 

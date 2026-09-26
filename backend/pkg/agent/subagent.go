@@ -88,7 +88,15 @@ func (e *Engine) SpawnChild(ctx context.Context, parentSessionID uuid.UUID, proj
 
 	// Run child loop synchronously
 	child.Status = SubAgentStatusRunning
-	_ = e.store.SetRunning(childSession.ID)
+	ctx, release, err := e.bindSessionRun(ctx, childSession.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if err := e.store.SetRunning(childSession.ID); err != nil {
+		emitStoredTerminal(e.store, e.events, childSession.ID)
+		return nil, err
+	}
 
 	childCfg := e.cfg
 	childCfg.MaxSteps = maxSteps

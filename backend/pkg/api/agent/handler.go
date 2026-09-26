@@ -164,7 +164,15 @@ func (h *Handler) Analyze(c *gin.Context) {
 		return
 	}
 
-	userID, _ := middleware.GetUserID(c)
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+	if _, err := h.engine.GetVisibleSkill(userID, req.Strategy); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("skill not found: %s", req.Strategy)})
+		return
+	}
 
 	sessionID, err := h.engine.RunAnalyze(c.Request.Context(), projectID, userID, req.Strategy, req.Options)
 	if err != nil {
@@ -281,8 +289,13 @@ func (h *Handler) CancelSession(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
 		return
 	}
+	session, err := h.engine.GetOwnedSession(userID, sessionID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
-	c.JSON(http.StatusOK, gin.H{"status": "canceled"})
+	c.JSON(http.StatusOK, gin.H{"status": session.Status})
 }
 
 // ListActiveSessions returns all pending/running sessions for the current user.
@@ -391,9 +404,13 @@ func (h *Handler) RunSkill(c *gin.Context) {
 		return
 	}
 
-	userID, _ := middleware.GetUserID(c)
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
 
-	skill, err := h.engine.GetSkill(req.Skill)
+	skill, err := h.engine.GetVisibleSkill(userID, req.Skill)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("skill not found: %s", req.Skill)})
 		return
@@ -435,39 +452,27 @@ func (h *Handler) RunSkill(c *gin.Context) {
 
 // ListSkills returns available skills.
 //
-// 可选过滤（ADR 0015 §七 / 03 §A.4，加法、向后兼容——无任何过滤参数时行为不变）：
+// 可选过滤（ADR 0015 §七 / 03 §A.4）：
 //   - ?target_type=<draw|document|codeset>：按 target_type 过滤。
 //   - ?engine=<opt>：按 config->>'engine' 过滤（draw 引擎命令用）。
-//   - ?scope=available：把可见性限定为 system + 调用者自有（用于 / 命令列举，
-//     避免列出他人私有 skill）。无 scope 参数则保持原全量行为。
+//   - ?scope=<任意值>：仅为兼容保留，过滤参数只能收窄，绝不能绕过 actor 的
+//     public ∪ own 可见性范围。
 func (h *Handler) ListSkills(c *gin.Context) {
 	targetType := c.Query("target_type")
 	engine := c.Query("engine")
-	scope := c.Query("scope")
-
-	// 无任何过滤参数 → 维持原全量行为（向后兼容）。
-	if targetType == "" && engine == "" && scope == "" {
-		skills, err := h.engine.ListSkills()
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{"skills": skills})
+	if _, ok := middleware.GetUserID(c); !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}
+	userID, _ := middleware.GetUserID(c)
 
 	filter := agent.SkillFilter{
 		TargetType: targetType,
 		Engine:     engine,
-	}
-	// scope=available（或 mine / owner）→ 限定 system + 调用者自有。
-	if scope != "" && scope != "all" {
-		if userID, ok := middleware.GetUserID(c); ok {
-			filter.UserID = userID
-		}
+		UserID:     userID,
 	}
 
-	skills, err := h.engine.ListSkillsFiltered(filter)
+	skills, err := h.engine.ListVisibleSkills(userID, filter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -478,7 +483,12 @@ func (h *Handler) ListSkills(c *gin.Context) {
 // GetSkill returns a single skill by slug.
 func (h *Handler) GetSkill(c *gin.Context) {
 	slug := c.Param("slug")
-	skill, err := h.engine.GetSkill(slug)
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+	skill, err := h.engine.GetVisibleSkill(userID, slug)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("skill not found: %s", slug)})
 		return
@@ -1164,7 +1174,17 @@ func (h *Handler) SearchMemories(c *gin.Context) {
 // GetStrategyHandler returns the details of a named strategy.
 func (h *Handler) GetStrategyHandler(c *gin.Context) {
 	name := c.Param("name")
-	start, err := h.engine.GetStrategy(name)
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+	skill, err := h.engine.GetVisibleSkill(userID, name)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("unknown skill: %s", name)})
+		return
+	}
+	start, err := agent.SkillToStrategy(skill)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return

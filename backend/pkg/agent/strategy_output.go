@@ -20,37 +20,27 @@ type cardStrategyOutputParams struct {
 }
 
 func (e *Engine) finalizeCardStrategyOutput(ctx context.Context, p cardStrategyOutputParams) string {
+	if stopSessionIfNeeded(ctx, e.store, e.events, p.SessionID, p.StepNum) {
+		return emitStoredTerminal(e.store, e.events, p.SessionID)
+	}
 	outputFormat := models.SkillOutputReport
 	if session, err := e.store.GetSession(p.SessionID); err == nil && session != nil {
 		outputFormat = session.OutputFormat
 	}
 
 	if outputFormat == models.SkillOutputArtifact {
-		if err := e.store.SetSuccess(p.SessionID, "", p.StepNum); err != nil {
-			slog.Error("agent: failed to save success", "session_id", p.SessionID, "error", err)
-		}
-		e.events.emit(p.SessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success"}})
-		return "success"
-	}
-
-	if ctx.Err() != nil {
-		_ = e.store.SetFailed(p.SessionID, fmt.Sprintf("timed out before synthesis after %d steps", p.StepNum), p.StepNum)
-		e.events.emit(p.SessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
-		return "failed"
+		return finishSession(e.store, e.events, p.SessionID, models.AgentStatusSuccess, "", p.StepNum)
 	}
 
 	outputLanguage := p.Vars["output_language"]
 	report, err := e.synthesizer.Synthesize(ctx, p.Strategy.Description, p.History, p.Strategy.Prompt, SynthesizeOptions{OutputLanguage: outputLanguage})
+	if stopSessionIfNeeded(ctx, e.store, e.events, p.SessionID, p.StepNum) {
+		return emitStoredTerminal(e.store, e.events, p.SessionID)
+	}
 	if err != nil {
 		slog.Error("agent: synthesis failed", "session_id", p.SessionID, "error", err)
-		_ = e.store.SetFailed(p.SessionID, fmt.Sprintf("synthesis failed: %v", err), p.StepNum)
-		e.events.emit(p.SessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: err.Error()}})
-		return "failed"
+		return finishSession(e.store, e.events, p.SessionID, models.AgentStatusFailed, fmt.Sprintf("synthesis failed: %v", err), p.StepNum)
 	}
 
-	if err := e.store.SetSuccess(p.SessionID, report, p.StepNum); err != nil {
-		slog.Error("agent: failed to save success", "session_id", p.SessionID, "error", err)
-	}
-	e.events.emit(p.SessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: report}})
-	return "success"
+	return finishSession(e.store, e.events, p.SessionID, models.AgentStatusSuccess, report, p.StepNum)
 }

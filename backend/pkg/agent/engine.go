@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,6 +67,7 @@ type Engine struct {
 	hookMgr      *HookManager
 	memoryStore  MemoryStore
 	registry     *ProviderRegistry // Multi-LLM provider registry
+	activeRuns   sync.Map          // session ID -> *activeSessionRun; process-local cancellation
 }
 
 // NewEngine creates an engine with a single LLM provider (backward-compatible entry point).
@@ -270,6 +272,9 @@ func (e *Engine) ListActiveSessions(userID uuid.UUID) ([]SessionResult, error) {
 // multi-step pipeline, freeform-mode skills run the autonomous agent loop with
 // the skill's prompt as the system role and its allowed_tools as the filter.
 func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skill *models.Skill, inputJSON string, options map[string]string) (uuid.UUID, error) {
+	if !CanUseSkill(userID, skill) {
+		return uuid.Nil, fmt.Errorf("skill not found or not available")
+	}
 	pid := projectID // copy for pointer
 	start, err := SkillToStrategy(skill)
 	if err != nil {
@@ -300,6 +305,9 @@ func (e *Engine) RunSkill(ctx context.Context, projectID, userID uuid.UUID, skil
 // project. It is used by document-facing workflows such as Workbench Doc where
 // a plan may have zero, one or many source projects.
 func (e *Engine) RunSkillGlobal(ctx context.Context, userID uuid.UUID, skill *models.Skill, inputJSON string, options map[string]string) (uuid.UUID, error) {
+	if !CanUseSkill(userID, skill) {
+		return uuid.Nil, fmt.Errorf("skill not found or not available")
+	}
 	start, err := SkillToStrategy(skill)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("parse skill: %w", err)
@@ -615,7 +623,7 @@ func retemplatize(argsJSON, projectID, sessionID string) string {
 // RunAnalyze starts a strategy-based analysis session by skill slug and runs
 // it asynchronously. The skill is resolved from the unified `skills` table.
 func (e *Engine) RunAnalyze(ctx context.Context, projectID, userID uuid.UUID, strategy string, options map[string]string) (uuid.UUID, error) {
-	skill, err := e.store.GetSkillBySlug(strategy)
+	skill, err := e.GetVisibleSkill(userID, strategy)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("unknown skill: %s", strategy)
 	}
@@ -957,7 +965,20 @@ func (e *Engine) RunDrawChat(ctx context.Context, p DrawChatParams, options map[
 
 // CancelSession cancels a running or pending session.
 func (e *Engine) CancelSession(sessionID uuid.UUID) error {
-	return e.store.SetCancelled(sessionID)
+	if err := e.store.SetCancelled(sessionID); err != nil {
+		return err
+	}
+	session, err := e.store.GetSession(sessionID)
+	if err != nil {
+		return err
+	}
+	if session.Status == models.AgentStatusCancelled {
+		if run, ok := e.activeRuns.Load(sessionID); ok {
+			run.(*activeSessionRun).cancel()
+		}
+	}
+	emitStoredTerminal(e.store, e.events, sessionID)
+	return nil
 }
 
 // CancelOwnedSession cancels a session only when it belongs to the caller.
@@ -1044,6 +1065,12 @@ func (e *Engine) executeFreeForm(ctx context.Context, sessionID uuid.UUID, proje
 }
 
 func (e *Engine) executeFreeFormWithImages(ctx context.Context, sessionID uuid.UUID, projectID string, query string, images []generationruntime.ImagePart, options map[string]string) {
+	ctx, release, err := e.bindSessionRun(ctx, sessionID)
+	if err != nil {
+		slog.Warn("agent: duplicate execution refused", "session_id", sessionID, "error", err)
+		return
+	}
+	defer release()
 	// draw surface 用更高的会话总闸：生成类工具单步预算就有 240s
 	//（GenerationStepTimeout），5m 总闸装不下一次长生成 + 修复 + 对话。
 	timeout := e.cfg.MaxTimeout
@@ -1061,14 +1088,13 @@ func (e *Engine) executeFreeFormWithImages(ctx context.Context, sessionID uuid.U
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("agent: panic in executeFreeForm", "session_id", sessionID, "panic", r)
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("internal error (panic): %v", r), 0)
-			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: fmt.Sprintf("internal error: %v", r)}})
+			finalStatus = finishSession(e.store, e.events, sessionID, models.AgentStatusFailed, fmt.Sprintf("internal error (panic): %v", r), 0)
 		}
 	}()
 
 	if err := e.store.SetRunning(sessionID); err != nil {
 		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
+		finishSession(e.store, e.events, sessionID, models.AgentStatusFailed, fmt.Sprintf("failed to start: %v", err), 0)
 		return
 	}
 	started = true
@@ -1095,6 +1121,12 @@ func (e *Engine) executeToolStep(ctx context.Context, sessionID uuid.UUID, stepN
 
 // executeCardStrategy runs a card deck strategy with accumulated step context and template variable expansion.
 func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, projectID string, start *Strategy, deck *models.Skill, inputJSON string, options map[string]string) {
+	ctx, release, err := e.bindSessionRun(ctx, sessionID)
+	if err != nil {
+		slog.Warn("agent: duplicate execution refused", "session_id", sessionID, "error", err)
+		return
+	}
+	defer release()
 	ctx, cancel := context.WithTimeout(ctx, e.cfg.MaxTimeout)
 	defer cancel()
 	sessionStart := time.Now()
@@ -1105,14 +1137,13 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("agent: panic in executeCardStrategy", "session_id", sessionID, "panic", r)
-			_ = e.store.SetFailed(sessionID, fmt.Sprintf("internal error (panic): %v", r), 0)
-			e.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: fmt.Sprintf("internal error: %v", r)}})
+			finalStatus = finishSession(e.store, e.events, sessionID, models.AgentStatusFailed, fmt.Sprintf("internal error (panic): %v", r), 0)
 		}
 	}()
 
 	if err := e.store.SetRunning(sessionID); err != nil {
 		slog.Error("agent: failed to set session running", "session_id", sessionID, "error", err)
-		_ = e.store.SetFailed(sessionID, fmt.Sprintf("failed to start: %v", err), 0)
+		finishSession(e.store, e.events, sessionID, models.AgentStatusFailed, fmt.Sprintf("failed to start: %v", err), 0)
 		return
 	}
 	started = true
@@ -1126,6 +1157,9 @@ func (e *Engine) executeCardStrategy(ctx context.Context, sessionID uuid.UUID, p
 		Vars:      vars,
 	})
 	if !stepResult.Completed {
+		if session, err := e.store.GetSession(sessionID); err == nil {
+			finalStatus = string(session.Status)
+		}
 		return
 	}
 

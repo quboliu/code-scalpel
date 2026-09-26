@@ -65,6 +65,12 @@ func (e *Engine) SpawnBackground(ctx context.Context, parentSessionID uuid.UUID,
 	go func() {
 		childCtx, cancel := context.WithTimeout(context.Background(), e.cfg.MaxTimeout)
 		defer cancel()
+		childCtx, release, err := e.bindSessionRun(childCtx, childSession.ID)
+		if err != nil {
+			slog.Error("agent: cannot bind child run", "session_id", childSession.ID, "error", err)
+			return
+		}
+		defer release()
 
 		childCfg := e.cfg
 		childCfg.MaxSteps = maxSteps
@@ -76,8 +82,11 @@ func (e *Engine) SpawnBackground(ctx context.Context, parentSessionID uuid.UUID,
 		)
 		e.inheritLoopRuntime(childLoop)
 
-		_ = e.store.SetRunning(childSession.ID)
-		childLoop.RunFreeForm(childCtx, childSession.ID, projectID, opts.Prompt, subAgentRunOptions(parentSession.UserID, childSession.ID))
+		if err := e.store.SetRunning(childSession.ID); err == nil {
+			childLoop.RunFreeForm(childCtx, childSession.ID, projectID, opts.Prompt, subAgentRunOptions(parentSession.UserID, childSession.ID))
+		} else {
+			emitStoredTerminal(e.store, e.events, childSession.ID)
+		}
 
 		// Read result and notify parent
 		resultSession, err := e.store.GetSession(childSession.ID)

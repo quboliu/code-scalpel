@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/quboliu/code-scalpel/backend/internal/models"
 	generationruntime "github.com/quboliu/code-scalpel/backend/pkg/generation"
 	"github.com/quboliu/code-scalpel/backend/pkg/metrics"
 )
@@ -162,8 +163,7 @@ func (l *AgentLoop) runNativeLoop(ctx context.Context, producer roundProducer, s
 func (l *AgentLoop) failNativeRun(sessionID uuid.UUID, stepNum int, operation string, err error) {
 	message := fmt.Sprintf("%s: %v", operation, err)
 	slog.Error("agent: native loop failed", "session_id", sessionID, "operation", operation, "error", err)
-	_ = l.store.SetFailed(sessionID, message, stepNum)
-	l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: message}})
+	finishSession(l.store, l.events, sessionID, models.AgentStatusFailed, message, stepNum)
 }
 
 func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundProducer, sessionID uuid.UUID, projectID string, query string, images []generationruntime.ImagePart, options map[string]string) {
@@ -251,13 +251,7 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 			rebuildToolDefinitions()
 		}
 
-		if canceled, _ := l.store.IsCancelled(sessionID); canceled {
-			_ = l.store.SetFailed(sessionID, "canceled by user", stepNum)
-			return
-		}
-		if ctx.Err() != nil {
-			_ = l.store.SetFailed(sessionID, "execution timed out", stepNum)
-			l.events.emit(sessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
+		if stopSessionIfNeeded(ctx, l.store, l.events, sessionID, stepNum) {
 			return
 		}
 
@@ -329,6 +323,9 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 
 		// --- Produce one assistant turn across the seam ---
 		result, err := producer.Produce(ctx, sessionID, prepared.Request)
+		if stopSessionIfNeeded(ctx, l.store, l.events, sessionID, stepNum) {
+			return
+		}
 		if err != nil {
 			if isPromptTooLongError(err) {
 				recordErr := contextSession.Record(ctx, TrajectoryEntry{Failure: &ProviderFailure{
@@ -366,9 +363,9 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 		switch result.StopReason {
 		case StopReasonEndTurn:
 			finalText := ExtractText(result.Content)
-			_ = l.store.SetSuccess(sessionID, finalText, stepNum)
-			l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
-			l.extractMemoriesAsync(ctx, projectID, finalText)
+			if finishSession(l.store, l.events, sessionID, models.AgentStatusSuccess, finalText, stepNum) == string(models.AgentStatusSuccess) {
+				l.extractMemoriesAsync(ctx, projectID, finalText)
+			}
 			return
 
 		case StopReasonToolUse:
@@ -414,6 +411,9 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 			// --- Partition into concurrent/serial batches and execute ---
 			batches := PartitionToolCalls(executable, l.registry)
 			for _, batch := range batches {
+				if stopSessionIfNeeded(ctx, l.store, l.events, sessionID, stepNum) {
+					return
+				}
 				if batch.Concurrent && len(batch.Calls) > 1 {
 					blocks := l.executeToolBatchConcurrent(ctx, sessionID, &stepNum, batch.Calls)
 					for i := range blocks {
@@ -466,8 +466,7 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 				if finalText == "" {
 					finalText = "输出已达到最大 token 限制。"
 				}
-				_ = l.store.SetSuccess(sessionID, finalText, stepNum)
-				l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
+				finishSession(l.store, l.events, sessionID, models.AgentStatusSuccess, finalText, stepNum)
 				return
 			}
 			slog.Info("agent: max_tokens hit, auto-continuing",
@@ -483,6 +482,7 @@ func (l *AgentLoop) runNativeLoopWithImages(ctx context.Context, producer roundP
 	if finalText == "" {
 		finalText = "分析已达到最大步数限制，基于已收集的信息结束。"
 	}
-	_ = l.store.SetSuccess(sessionID, finalText, stepNum)
-	l.events.emit(sessionID, Event{Type: "session_done", Data: SessionDoneData{Status: "success", Result: finalText}})
+	if !stopSessionIfNeeded(ctx, l.store, l.events, sessionID, stepNum) {
+		finishSession(l.store, l.events, sessionID, models.AgentStatusSuccess, finalText, stepNum)
+	}
 }

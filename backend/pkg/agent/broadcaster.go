@@ -108,6 +108,12 @@ func (b *broadcaster) Unsubscribe(sessionID uuid.UUID, ch chan Event) {
 // emit sends an event to all subscribers of a session.
 func (b *broadcaster) emit(sessionID uuid.UUID, event Event) {
 	b.mu.Lock()
+	defer b.mu.Unlock()
+	// A terminal event is immutable, like the persisted session outcome. Keep
+	// sends under the same lock as Unsubscribe's close; all sends are nonblocking.
+	if _, done := b.terminal[sessionID]; done {
+		return
+	}
 	// 记住终止事件，供之后迟到订阅者补发（有界淘汰最旧）。
 	if isTerminalEvent(event.Type) {
 		if _, exists := b.terminal[sessionID]; !exists {
@@ -120,11 +126,7 @@ func (b *broadcaster) emit(sessionID uuid.UUID, event Event) {
 		}
 		b.terminal[sessionID] = event
 	}
-	subs := make([]chan Event, len(b.subscribers[sessionID]))
-	copy(subs, b.subscribers[sessionID])
-	b.mu.Unlock()
-
-	for _, ch := range subs {
+	for _, ch := range b.subscribers[sessionID] {
 		select {
 		case ch <- event:
 		default:

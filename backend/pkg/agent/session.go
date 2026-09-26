@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -15,6 +16,20 @@ import (
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
 )
+
+// ErrSessionTransition means a competing transition already won, or the session
+// no longer exists. Callers must not announce an uncommitted terminal result.
+var ErrSessionTransition = errors.New("agent session transition rejected")
+
+func requireSessionTransition(result *gorm.DB) error {
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrSessionTransition
+	}
+	return nil
+}
 
 // SessionStore manages agent session persistence.
 type SessionStore struct {
@@ -51,17 +66,17 @@ func (s *SessionStore) CreateSession(projectID *uuid.UUID, userID uuid.UUID, tas
 
 // SetRunning transitions a session to running.
 func (s *SessionStore) SetRunning(id uuid.UUID) error {
-	return s.db.Model(&models.AgentSession{}).
-		Where("id = ?", id).
-		Update("status", models.AgentStatusRunning).Error
+	return requireSessionTransition(s.db.Model(&models.AgentSession{}).
+		Where("id = ? AND status = ?", id, models.AgentStatusPending).
+		Update("status", models.AgentStatusRunning))
 }
 
 // SetSuccess transitions a session to success with a result and aggregates step metrics.
 func (s *SessionStore) SetSuccess(id uuid.UUID, result string, stepCount int) error {
 	now := time.Now().UTC()
 	agg := s.aggregateStepMetrics(id)
-	return s.db.Model(&models.AgentSession{}).
-		Where("id = ?", id).
+	return requireSessionTransition(s.db.Model(&models.AgentSession{}).
+		Where("id = ? AND status IN ?", id, []models.AgentStatus{models.AgentStatusPending, models.AgentStatusRunning}).
 		Updates(map[string]any{
 			"status":                  models.AgentStatusSuccess,
 			"result":                  result,
@@ -72,15 +87,15 @@ func (s *SessionStore) SetSuccess(id uuid.UUID, result string, stepCount int) er
 			"total_tool_errors":       agg.totalToolErrors,
 			"total_prompt_tokens":     agg.totalPromptTokens,
 			"total_completion_tokens": agg.totalCompletionTokens,
-		}).Error
+		}))
 }
 
 // SetFailed transitions a session to failed with an error message and aggregates step metrics.
 func (s *SessionStore) SetFailed(id uuid.UUID, errMsg string, stepCount int) error {
 	now := time.Now().UTC()
 	agg := s.aggregateStepMetrics(id)
-	return s.db.Model(&models.AgentSession{}).
-		Where("id = ?", id).
+	return requireSessionTransition(s.db.Model(&models.AgentSession{}).
+		Where("id = ? AND status IN ?", id, []models.AgentStatus{models.AgentStatusPending, models.AgentStatusRunning}).
 		Updates(map[string]any{
 			"status":                  models.AgentStatusFailed,
 			"error_msg":               errMsg,
@@ -91,7 +106,7 @@ func (s *SessionStore) SetFailed(id uuid.UUID, errMsg string, stepCount int) err
 			"total_tool_errors":       agg.totalToolErrors,
 			"total_prompt_tokens":     agg.totalPromptTokens,
 			"total_completion_tokens": agg.totalCompletionTokens,
-		}).Error
+		}))
 }
 
 // UpdateTokenMetrics adds LLM-level token usage to the session.

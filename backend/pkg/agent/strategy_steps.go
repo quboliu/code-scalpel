@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
 )
@@ -24,24 +23,20 @@ func (e *Engine) runCardStrategySteps(ctx context.Context, p cardStrategyStepPar
 	stepNum := 0
 
 	for _, planned := range p.Strategy.Steps {
-		if ctx.Err() != nil {
-			_ = e.store.SetFailed(p.SessionID, fmt.Sprintf("timed out after %d steps", stepNum), stepNum)
-			e.events.emit(p.SessionID, Event{Type: "error", Data: SessionDoneData{Status: "failed", ErrorMsg: "execution timed out"}})
+		if stopSessionIfNeeded(ctx, e.store, e.events, p.SessionID, stepNum) {
 			return cardStrategyStepResult{History: history, StepNum: stepNum, Completed: false}
 		}
 
 		stepNum++
-		if canceled, _ := e.store.IsCancelled(p.SessionID); canceled {
-			_ = e.store.SetFailed(p.SessionID, "canceled by user", stepNum-1)
-			return cardStrategyStepResult{History: history, StepNum: stepNum - 1, Completed: false}
-		}
-
 		args := expandTemplateVars(planned.ArgsTemplate, p.Vars)
 		record := e.executeToolStep(ctx, p.SessionID, stepNum, planned.ToolName, args, planned.Description)
 		history = append(history, record)
 		if record.Status == "success" && record.Output != "" {
 			p.Vars["step."+planned.ToolName] = record.Output
 		}
+	}
+	if stopSessionIfNeeded(ctx, e.store, e.events, p.SessionID, stepNum) {
+		return cardStrategyStepResult{History: history, StepNum: stepNum, Completed: false}
 	}
 
 	return cardStrategyStepResult{History: history, StepNum: stepNum, Completed: true}
