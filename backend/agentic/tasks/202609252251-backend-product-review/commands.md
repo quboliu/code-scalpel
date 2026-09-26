@@ -28,5 +28,8 @@
 | 17 | `git check-ignore -v` | 检查任务文档的提交范围 | 原 task slug 含 interview，被 local-only 规则忽略；以 apply_patch 将本轮两份文件移到纯技术任务 slug，删除其中个人面试准备描述；不强制加入被忽略的求职材料，不修改 gitignore |
 | 18 | `git add --` 指定文档、`git diff --cached --check`、`git diff --cached --stat` | 精确核验提交范围 | 本仓仅两份交付记录，知识库仅主报告；均无空白错误；Obsidian 自行修改的两份配置不纳入 |
 | 19 | 两仓库 `git fetch origin` | 更新远端跟踪状态 | 本仓成功；知识库首次失败（SSH 443 连接被关闭），不修改 remote/SSH 配置，提交后再正常尝试推送 |
+| 20 | 两仓库 `git commit`；本仓 `git push origin HEAD:main` | 提交与推送独立文档 | 本仓提交 `a266d636` 已推送；知识库主报告提交 `32435d39` 已创建 |
+| 21 | 知识库 `git push origin HEAD:main`；随后 `git push origin 32435d39:refs/heads/main` | 推送主报告，重试时限定本次提交 | 两次均失败：`Connection closed by 198.18.0.205 port 443`；没有修改 remote/SSH 配置，没有 force/no-verify |
+| 22 | `git log --name-only '@{u}..HEAD'`、特定 Git/SSH 配置只读检查 | 排除混入并发 Obsidian 自动提交 | 发现主报告之后的自动备份 `beb3ecc0`，因此重试仅指定 `32435d39`；没有回退、改写或暂存用户配置 |
 
-提交前继续检查 staged diff。既有全质量门失败已如实报告，不通过修改无关文件消除错误，也不声称本次评估修复了代码风险。推送结果以实际 Git 输出为准。
+本命令记录最后以独立文档提交归档，并正常尝试推送；不更改已推送历史。既有全质量门失败已如实报告，不通过修改无关文件消除错误，也不声称本次评估修复了代码风险。主报告已完成但其知识库远端同步受到上述 SSH 问题阻断，应在用户环境网络恢复后重试。
