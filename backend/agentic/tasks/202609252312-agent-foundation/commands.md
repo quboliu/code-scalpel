@@ -24,5 +24,8 @@
 | 17 | go vet 受影响七包；go build server/worker/analyze-runner | 通过（见04）；未产生部署变更 |
 | 18 | go test -tags=integration -run '^$' ./tests/integration/... | 基线迁移测试三个未定义符号，编译失败，未跑外栈 |
 | 19 | git diff --check | 通过 |
+| 20 | git commit（7d127f00）；原仓库 git merge --ff-only fix/agent-foundation-202609252312 | 第二实现提交并快进main，保留原有未跟踪项 |
+| 21 | 原仓库 git push origin main | 失败：Connection closed，SSH443；未修改配置、未绕过hook |
+| 22 | 知识库十篇资料与历史评估提示，链接与证据复核 | 05纠正Document两条写路径和Routine锁范围；08明确进程退出尚未统一接管；历史H01未执行live重生成，与H02 live对账分开 |
 
 后续提交/推送结果继续追加。测试均无外栈；没有执行用户上传、生产写入或真实付费模型请求。
