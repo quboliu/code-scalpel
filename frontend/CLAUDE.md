@@ -22,7 +22,7 @@ npm run gen:api      # Regenerate OpenAPI types from openapi/openapi.yaml → sr
 After a fresh clone, run `npm run hooks:install`. `npm run gate` is the required pre-push quality gate; `npm run check` remains the faster local loop.
 
 Local npm scripts are BUILD-aware: when `frontend/node_modules` is intentionally absent, they mirror source into
-`/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/build/frontend-workspace/` and use dependencies/output there.
+`${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/build/frontend-workspace/` and use dependencies/output there.
 Install with `make -C .. setup`; do not create an Aranya→BUILD compatibility symlink. CI and Docker, which have
 local dependencies, execute the same package scripts directly. `npm run gen:api` intentionally copies its generated
 type file back to the authoritative source tree.

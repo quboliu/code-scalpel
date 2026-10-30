@@ -251,7 +251,7 @@ scripts/compose.sh -f frontend/docker-compose.yml up -d --build
 ```
 
 前端固定使用 `http://localhost:3000`。开发环境推荐通过 `:8000` 的 Caddy 边缘代理把 Web、API 与协同 WebSocket 收敛到同一 origin。
-本地前端命令会把依赖、镜像执行工作区、Next 输出与测试产物保存到 `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/`；Aranya 源码树不保留兼容软链接。
+本地前端命令会把依赖、镜像执行工作区、Next 输出与测试产物保存到 `${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/`；Aranya 源码树不保留兼容软链接。
 
 ### 默认本地端口
 
@@ -298,3 +298,15 @@ make frontend-gate  # lint、typecheck、OpenAPI 漂移、Vitest、build 与条�
 ## 许可证
 
 Code Scalpel 采用 [GNU Affero General Public License v3.0](LICENSE)。如果你修改本项目并通过网络向用户提供服务，需要依照 AGPLv3 向这些用户提供对应版本的完整源代码。第三方依赖与素材仍适用各自许可证。
+
+## 本地 BUILD 路径
+
+所有 Compose 创建/启动操作都通过根 `scripts/compose.sh`，前端通过 `scripts/frontend.sh`。
+默认 BUILD 根是 `${XDG_STATE_HOME:-$HOME/.local/state}/code-scalpel-build`，默认项目根是其中的 `projs/code-scalpel`。
+可在 Shell 中设置 `export CS_BUILD_ROOT=/绝对路径/BUILD`；所有后续命令继承该设置。
+也可指定 `CS_PROJECT_BUILD_ROOT`，但它必须位于 `CS_BUILD_ROOT` 内。
+BUILD 与源码工作区必须互不包含；临时文件、持久数据、seed 和密钥仍受项目 BUILD 边界约束。
+这些变量必须在调用 wrapper 前导出；不会从 Compose 的 `.env` 改写路径门禁。
+已有数据不会自动搬迁。旧环境可显式设置原 BUILD 根继续使用。
+
+源码边界 `CS_WORKSPACE_ROOT` 默认是当前仓库；若有多个相邻 worktree，可显式设为包含它们的工作区。BUILD 必须在该源码边界之外，不能相互包含。后端 `make build` 默认也输出到项目 BUILD 的 `bin/`。

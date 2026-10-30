@@ -1,7 +1,7 @@
 # Code Scalpel Makefile
 # Build and development tasks for the static analysis platform
 
-.PHONY: all build build-cli build-server build-worker test lint gate hooks clean help sync-go-version
+.PHONY: all build build-cli build-server build-worker build-runner test lint gate hooks clean help sync-go-version
 .PHONY: run-server docker-up docker-down docker-logs migrate
 .PHONY: test-unit test-integration test-e2e test-all test-coverage test-frontend
 .PHONY: bench bench-pkg bench-baseline bench-compare bench-report
@@ -14,7 +14,7 @@ BUILD_DATE ?= $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 LDFLAGS = -ldflags "-X main.version=$(VERSION) -X main.gitCommit=$(GIT_COMMIT) -X main.buildDate=$(BUILD_DATE)"
 
 # Output directory
-BIN_DIR = bin
+BIN_DIR ?= $(shell bash -c 'source "$(MONOREPO_ROOT)/scripts/deployment-paths.sh" && printf "%s/bin" "$$CS_PROJECT_BUILD_ROOT"')
 BACKEND_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 MONOREPO_ROOT := $(abspath $(BACKEND_DIR)/..)
 COMPOSE_WRAPPER := $(MONOREPO_ROOT)/scripts/compose.sh
@@ -24,7 +24,7 @@ COMPOSE_FILE := $(BACKEND_DIR)/deployments/docker-compose.yml
 all: build
 
 # Build all binaries
-build: build-cli build-server build-worker
+build: build-cli build-server build-worker build-runner
 	@echo "All binaries built successfully"
 
 # Go 版本单一来源：从 go.mod 同步到所有 Dockerfile 的 golang base 镜像。
@@ -43,20 +43,26 @@ hooks:
 # Build CLI tool
 build-cli:
 	@echo "Building CLI..."
-	@mkdir -p $(BIN_DIR)
-	go build $(LDFLAGS) -o $(BIN_DIR)/code-scalpel ./cmd/cli
+	@test -n "$(BIN_DIR)" && mkdir -p "$(BIN_DIR)"
+	go build $(LDFLAGS) -o "$(BIN_DIR)/code-scalpel" ./cmd/cli
 
 # Build API server
 build-server:
 	@echo "Building Server..."
-	@mkdir -p $(BIN_DIR)
-	go build $(LDFLAGS) -o $(BIN_DIR)/server ./cmd/server
+	@test -n "$(BIN_DIR)" && mkdir -p "$(BIN_DIR)"
+	go build $(LDFLAGS) -o "$(BIN_DIR)/server" ./cmd/server
 
 # Build multi-language worker
 build-worker:
 	@echo "Building Worker..."
-	@mkdir -p $(BIN_DIR)
-	go build $(LDFLAGS) -o $(BIN_DIR)/worker ./cmd/worker
+	@test -n "$(BIN_DIR)" && mkdir -p "$(BIN_DIR)"
+	go build $(LDFLAGS) -o "$(BIN_DIR)/worker" ./cmd/worker
+
+# Native worker runs analyses in this subprocess (Docker images build it separately).
+build-runner:
+	@echo "Building analysis runner..."
+	@test -n "$(BIN_DIR)" && mkdir -p "$(BIN_DIR)"
+	go build $(LDFLAGS) -o "$(BIN_DIR)/analyze-runner" ./cmd/analyze-runner
 
 # Run tests (unit only, no external dependencies)
 test:
@@ -229,7 +235,7 @@ lint:
 # Clean build artifacts
 clean:
 	@echo "Cleaning..."
-	rm -rf $(BIN_DIR)
+	test -n "$(BIN_DIR)" && rm -rf -- "$(BIN_DIR)"
 	go clean -cache
 
 # ===== M4: Development Commands =====

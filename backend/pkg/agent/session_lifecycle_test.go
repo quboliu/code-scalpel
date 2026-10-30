@@ -145,7 +145,7 @@ func TestRunNativeLoop_CancelledDuringProduceCannotAnnounceSuccessOrError(t *tes
 		select {
 		case event := <-ch:
 			if event.Type == "error" {
-				t.Fatalf("cancelled session announced error: %+v", event)
+				t.Fatalf("canceled session announced error: %+v", event)
 			}
 			if event.Type == "session_done" {
 				data, ok := event.Data.(SessionDoneData)
@@ -153,7 +153,7 @@ func TestRunNativeLoop_CancelledDuringProduceCannotAnnounceSuccessOrError(t *tes
 					t.Fatalf("session_done data = %T, want SessionDoneData", event.Data)
 				}
 				if data.Status != string(models.AgentStatusCancelled) {
-					t.Fatalf("cancelled session announced %q, want canceled", data.Status)
+					t.Fatalf("canceled session announced %q, want canceled", data.Status)
 				}
 			}
 		default:
@@ -178,7 +178,7 @@ func TestEngineCancelSession_CancelsInFlightProviderContext(t *testing.T) {
 		StepTimeout: time.Second,
 		MaxTimeout:  time.Minute,
 	})
-	sessionID, err := engine.RunAsk(context.Background(), uuid.New(), uuid.New(), "block until cancelled", nil)
+	sessionID, err := engine.RunAsk(context.Background(), uuid.New(), uuid.New(), "block until canceled", nil)
 	if err != nil {
 		t.Fatalf("RunAsk: %v", err)
 	}

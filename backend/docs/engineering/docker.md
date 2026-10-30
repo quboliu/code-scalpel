@@ -34,7 +34,7 @@ Docker named volume。
 **规避（推荐 → 兜底）**：
 
 1. **数据别落 worktree**（最干净）——
-   - 本仓 compose 持久化 bind mount 固定落到 `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/runtime/`，不落 Aranya 或 `deployments/.data*`；
+   - 本仓 compose 持久化 bind mount 固定落到 `${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/runtime/`，不落 Aranya 或 `deployments/.data*`；
    - 临时实验使用 `CS_PROJECT_BUILD_ROOT` 下的独立目录，worktree 只放代码；
    - 一次性验证栈**优先 `scripts/test-stack.sh`**（tmpfs，数据在内存、零落盘、零 root 文件）。
 2. **容器以宿主 UID 跑**（治「root 写」）—— compose 服务加 `user: "${UID}:${GID}"`，写出的文件归你所有。注意 postgres/minio 等需要 root 初始化或固定 uid 的镜像不一定吃这招，适合 app 容器，DB 类配合方案 1。

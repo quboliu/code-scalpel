@@ -19,7 +19,7 @@ usage() {
   cat <<'USAGE'
 用法：scripts/frontend.sh <setup|prepare|npm-script> [npm-script args...]
 
-在 Code Scalpel 的固定 BUILD 边界内安装依赖、镜像前端源码并运行 npm script。
+在 Code Scalpel 的配置的 BUILD 边界内安装依赖、镜像前端源码并运行 npm script。
 `prepare` 只刷新 BUILD 工作区，不执行 npm script。
 USAGE
 }

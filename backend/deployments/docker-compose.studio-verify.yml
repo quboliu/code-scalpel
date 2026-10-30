@@ -18,7 +18,7 @@ services:
       - "5534:5432"
     volumes:
       - type: bind
-        source: ${CS_STUDIO_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/studio}/postgres
+        source: ${CS_STUDIO_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:?Use scripts/compose.sh}/runtime/studio}/postgres
         target: /var/lib/postgresql/data
         bind:
           create_host_path: false
@@ -40,7 +40,7 @@ services:
       - "9400:9000"
     volumes:
       - type: bind
-        source: ${CS_STUDIO_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/studio}/minio
+        source: ${CS_STUDIO_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:?Use scripts/compose.sh}/runtime/studio}/minio
         target: /data
         bind:
           create_host_path: false
@@ -90,7 +90,7 @@ services:
       - EMBEDDING_DIMENSIONS=1024
     volumes:
       - type: bind
-        source: ${CS_API_KEY_FILE:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/secrets/.api_key}
+        source: ${CS_API_KEY_FILE:-${CS_PROJECT_BUILD_ROOT:?Use scripts/compose.sh}/secrets/.api_key}
         target: /app/.api_key
         read_only: true
         bind:

@@ -5,16 +5,16 @@
 
 CS_PATHS_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CS_REPO_ROOT="$(realpath "$CS_PATHS_SCRIPT_DIR/..")"
-CS_DEFAULT_BUILD_ROOT="/home/muxunting/WorkSpace/BUILD"
+CS_DEFAULT_BUILD_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/code-scalpel-build"
 
 if [ -n "${CS_WORKSPACE_ROOT:-}" ]; then
   CS_WORKSPACE_ROOT="$(realpath -m "$CS_WORKSPACE_ROOT")"
 else
-  CS_WORKSPACE_ROOT="$(realpath "$CS_REPO_ROOT/..")"
+  CS_WORKSPACE_ROOT="$CS_REPO_ROOT"
 fi
 
 case "$CS_REPO_ROOT" in
-  "$CS_WORKSPACE_ROOT"/*) ;;
+  "$CS_WORKSPACE_ROOT"|"$CS_WORKSPACE_ROOT"/*) ;;
   *)
     echo "错误：CS_WORKSPACE_ROOT 必须包含当前 Code Scalpel 仓库。" >&2
     echo "  workspace: $CS_WORKSPACE_ROOT" >&2
@@ -23,22 +23,33 @@ case "$CS_REPO_ROOT" in
     ;;
 esac
 
+# 配置必须使用绝对路径，避免因调用目录改变而写入其它位置。
+case "${CS_BUILD_ROOT:-$CS_DEFAULT_BUILD_ROOT}" in
+  /*) ;;
+  *) echo "错误：CS_BUILD_ROOT 必须是绝对路径。" >&2; return 1 2>/dev/null || exit 1 ;;
+esac
 CS_BUILD_ROOT="$(realpath -m "${CS_BUILD_ROOT:-$CS_DEFAULT_BUILD_ROOT}")"
-if [ "$CS_BUILD_ROOT" != "$CS_DEFAULT_BUILD_ROOT" ]; then
-  echo "错误：CS_BUILD_ROOT 必须是工作台统一 BUILD 根。" >&2
-  echo "  expected: $CS_DEFAULT_BUILD_ROOT" >&2
-  echo "  configured: $CS_BUILD_ROOT" >&2
+# BUILD 与整个源码工作区必须互不包含；realpath 同时处理软链接逃逸。
+case "$CS_BUILD_ROOT/" in
+  "$CS_WORKSPACE_ROOT/"*) echo "错误：BUILD 根不得位于源码工作区内。" >&2; return 1 2>/dev/null || exit 1 ;;
+esac
+case "$CS_WORKSPACE_ROOT/" in
+  "$CS_BUILD_ROOT/"*) echo "错误：BUILD 根不得包含源码工作区。" >&2; return 1 2>/dev/null || exit 1 ;;
+esac
+if [ "$CS_BUILD_ROOT" = / ]; then
+  echo "错误：BUILD 根不得是文件系统根目录。" >&2
   return 1 2>/dev/null || exit 1
 fi
-
 CS_EXPECTED_PROJECT_BUILD_ROOT="$CS_BUILD_ROOT/projs/code-scalpel"
+case "${CS_PROJECT_BUILD_ROOT:-$CS_EXPECTED_PROJECT_BUILD_ROOT}" in
+  /*) ;;
+  *) echo "错误：CS_PROJECT_BUILD_ROOT 必须是绝对路径。" >&2; return 1 2>/dev/null || exit 1 ;;
+esac
 CS_PROJECT_BUILD_ROOT="$(realpath -m "${CS_PROJECT_BUILD_ROOT:-$CS_EXPECTED_PROJECT_BUILD_ROOT}")"
-if [ "$CS_PROJECT_BUILD_ROOT" != "$CS_EXPECTED_PROJECT_BUILD_ROOT" ]; then
-  echo "错误：CS_PROJECT_BUILD_ROOT 必须是 Code Scalpel 的固定 BUILD 根。" >&2
-  echo "  expected: $CS_EXPECTED_PROJECT_BUILD_ROOT" >&2
-  echo "  configured: $CS_PROJECT_BUILD_ROOT" >&2
-  return 1 2>/dev/null || exit 1
-fi
+case "$CS_PROJECT_BUILD_ROOT" in
+  "$CS_BUILD_ROOT"/*) ;;
+  *) echo "错误：项目 BUILD 根必须位于 CS_BUILD_ROOT 内。" >&2; return 1 2>/dev/null || exit 1 ;;
+esac
 
 CS_TMP_DIR="$(realpath -m "${CS_TMP_DIR:-$CS_PROJECT_BUILD_ROOT/tmp}")"
 

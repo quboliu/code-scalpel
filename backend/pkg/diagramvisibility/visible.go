@@ -82,8 +82,8 @@ func ProjectPublicRows(ctx context.Context, db *gorm.DB, rows []models.DiagramSe
 		if err := db.WithContext(ctx).Where("id IN ?", ids).Find(&loaded).Error; err != nil {
 			return nil, err
 		}
-		for _, version := range loaded {
-			versions[version.ID] = version
+		for i := range loaded {
+			versions[loaded[i].ID] = loaded[i]
 		}
 	}
 	projected := make([]models.DiagramSet, 0, len(rows))

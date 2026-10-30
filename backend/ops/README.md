@@ -58,7 +58,7 @@ ops/backup.sh
 ops/backup-minio.sh
 ```
 
-产物默认写入 `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/backups/`：
+产物默认写入 `${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/backups/`：
 
 - `pg-<时间戳>.sql.gz`：Postgres `pg_dump`；
 - `minio-<时间戳>.tar.gz`：MinIO `codescalpel` 桶源码归档；
@@ -74,7 +74,7 @@ manifest 或其它文件。
 ops/verify-restore.sh
 
 # 显式指定备份
-ops/verify-restore.sh /home/muxunting/WorkSpace/BUILD/projs/code-scalpel/backups/pg-YYYYmmdd-HHMMSS.sql.gz /home/muxunting/WorkSpace/BUILD/projs/code-scalpel/backups/minio-YYYYmmdd-HHMMSS.tar.gz
+ops/verify-restore.sh ${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/backups/pg-YYYYmmdd-HHMMSS.sql.gz ${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/backups/minio-YYYYmmdd-HHMMSS.tar.gz
 ```
 
 `verify-restore.sh` 会起一次性 `postgres:16` 容器，使用 `--rm`、随机高端口与独立容器名。
@@ -87,7 +87,7 @@ ops/verify-restore.sh /home/muxunting/WorkSpace/BUILD/projs/code-scalpel/backups
 2. 恢复 PG 元数据：
 
    ```bash
-   ops/restore.sh /home/muxunting/WorkSpace/BUILD/projs/code-scalpel/backups/pg-YYYYmmdd-HHMMSS.sql.gz --yes
+   ops/restore.sh ${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/backups/pg-YYYYmmdd-HHMMSS.sql.gz --yes
    ```
 
 3. 恢复 MinIO 源码归档到新的空桶或灾后桶：
@@ -182,9 +182,9 @@ ops/reset-redeploy.sh
   用空目录占位触发在线下载。
 - 样例 seed **完全本地化**：源自 BUILD 的只读测试语料 `fixtures/seed-assets/`，不依赖 GitHub、
   不进 Git；每次 reset 都从该受控目录重 seed + 重分析。
-- 主栈持久化数据默认落在 `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/runtime/main/`。
-  `CS_BUILD_ROOT` 与 `CS_PROJECT_BUILD_ROOT` 是固定边界；需要区分栈时只可在该项目根内设置
+- 主栈持久化数据默认落在 `${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/runtime/main/`。
+  `CS_BUILD_ROOT` 可通过 shell 环境自定义，`CS_PROJECT_BUILD_ROOT` 必须在该根内；区分栈时在项目根内设置
   `CS_DATA_DIR` 或对应栈变量，`scripts/compose.sh` 会规范化并拒绝越界。
 - 容器文件型凭证默认只读挂载
-  `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/secrets/.api_key`；Aranya 内不得保留
+  `${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/secrets/.api_key`；Aranya 内不得保留
   `backend/.api_key`，也不得通过 `CS_API_KEY_FILE` 指回源码工作区。

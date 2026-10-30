@@ -81,6 +81,7 @@ deployment-path-check:
 	./scripts/check-deployment-paths.sh
 
 deployment-path-test:
+	bash scripts/test-build-root.sh
 	./scripts/test-deployment-paths.sh
 
 frontend-workspace-test:

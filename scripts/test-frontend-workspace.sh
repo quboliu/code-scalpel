@@ -5,6 +5,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/deployment-paths.sh
 source "$script_dir/deployment-paths.sh"
 
+mkdir -p "$CS_TMP_DIR"
 test_root="$(mktemp -d "$CS_TMP_DIR/frontend-workspace-test.XXXXXX")"
 source_root="$test_root/source"
 workspace_root="$test_root/workspace"

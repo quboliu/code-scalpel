@@ -5,12 +5,12 @@ Code Scalpel 的 Web 前端（Next.js 14 App Router，单 SPA 容纳全部模块
 ## 快速开始
 
 ```bash
-make -C .. setup       # 依赖安装到固定 BUILD 边界
+make -C .. setup       # 依赖安装到配置的 BUILD 边界
 npm run dev          # http://localhost:3000，默认以同源相对路径 /api/v1 调后端
 ```
 
 本地 npm scripts 会把权威源码镜像到
-`/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/build/frontend-workspace/`，并把
+`${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/build/frontend-workspace/`，并把
 `node_modules`、Next 输出和测试产物作为该 BUILD 工作区内的实体目录；不会在 Aranya 源码树建立兼容链接。CI 与 Docker
 存在自身依赖时仍直接执行相同 npm Interface。`npm run gen:api` 是有意的源码生成入口，
 会将新类型回写到 `src/lib/api-types.gen.ts`。

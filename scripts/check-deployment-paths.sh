@@ -15,7 +15,7 @@ if [ "$#" -ne 0 ]; then
   exit 2
 fi
 
-if rg -n '/home/[^/]+/WorkSpace/Aranya/|/opt/code-scalpel' \
+if rg -n '/home/[^/]+/WorkSpace/(Aranya|BUILD)/|/opt/code-scalpel' \
   "$CS_REPO_ROOT/Makefile" \
   "$CS_REPO_ROOT/backend/deployments" \
   "$CS_REPO_ROOT/backend/ops" \

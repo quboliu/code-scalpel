@@ -56,7 +56,7 @@ services:
       - DEEPSEEK_BASE_URL=http://127.0.0.1:1
     volumes:
       - type: bind
-        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/fixtures/seed-assets}
+        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_PROJECT_BUILD_ROOT:?Use scripts/compose.sh}/fixtures/seed-assets}
         target: /app/seed-assets
         read_only: true
         bind:

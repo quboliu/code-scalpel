@@ -251,7 +251,7 @@ scripts/compose.sh -f frontend/docker-compose.yml up -d --build
 ```
 
 The frontend always uses `http://localhost:3000`. For local development, the recommended setup uses the Caddy edge proxy on `:8000` to place Web, API, and the collaborative WebSocket on one origin.
-Local frontend commands keep dependencies, the mirrored execution workspace, Next output, and test artifacts under `/home/muxunting/WorkSpace/BUILD/projs/code-scalpel/`; the Aranya source tree contains no compatibility symlink.
+Local frontend commands keep dependencies, the mirrored execution workspace, Next output, and test artifacts under `${HOME}/.local/state/code-scalpel-build/projs/code-scalpel/`; the Aranya source tree contains no compatibility symlink.
 
 ### Default Local Ports
 

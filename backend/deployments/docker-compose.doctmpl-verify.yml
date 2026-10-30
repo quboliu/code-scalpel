@@ -31,7 +31,7 @@ services:
       - "5733:5432"
     volumes:
       - type: bind
-        source: ${CS_DOCTMPL_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/doctmpl}/postgres
+        source: ${CS_DOCTMPL_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:?Use scripts/compose.sh}/runtime/doctmpl}/postgres
         target: /var/lib/postgresql/data
         bind:
           create_host_path: false
@@ -55,7 +55,7 @@ services:
       - "9301:9001"
     volumes:
       - type: bind
-        source: ${CS_DOCTMPL_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/runtime/doctmpl}/minio
+        source: ${CS_DOCTMPL_DATA_DIR:-${CS_PROJECT_BUILD_ROOT:?Use scripts/compose.sh}/runtime/doctmpl}/minio
         target: /data
         bind:
           create_host_path: false
@@ -107,13 +107,13 @@ services:
       - EMBEDDING_DIMENSIONS=1024
     volumes:
       - type: bind
-        source: ${CS_API_KEY_FILE:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/secrets/.api_key}
+        source: ${CS_API_KEY_FILE:-${CS_PROJECT_BUILD_ROOT:?Use scripts/compose.sh}/secrets/.api_key}
         target: /app/.api_key
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_PROJECT_BUILD_ROOT:-/home/muxunting/WorkSpace/BUILD/projs/code-scalpel}/fixtures/seed-assets}
+        source: ${CS_SEED_ASSETS_HOST_DIR:-${CS_PROJECT_BUILD_ROOT:?Use scripts/compose.sh}/fixtures/seed-assets}
         target: /app/seed-assets
         read_only: true
         bind:

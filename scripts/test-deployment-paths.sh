@@ -13,12 +13,16 @@ named_volume_compose="$CS_REPO_ROOT/scripts/fixtures/docker-compose.named-volume
 probe_data_root="$CS_PROJECT_BUILD_ROOT/runtime/.deployment-path-test"
 probe_scratch_root="$CS_TMP_DIR/deployment-path-test"
 escape_link="$probe_scratch_root/escape"
+# 路径测试只验证目录边界，不要求预装生产 seed/Joern 引擎。
+export CS_SEED_ASSETS_HOST_DIR="$probe_scratch_root/seed"
+export CS_JOERN_CACHE_DIR="$probe_scratch_root/joern"
 missing_seed="$CS_PROJECT_BUILD_ROOT/fixtures/.deployment-path-missing-seed"
 
 cleanup() {
   if [ -L "$escape_link" ]; then
     unlink -- "$escape_link"
   fi
+  rmdir -- "$CS_SEED_ASSETS_HOST_DIR" "$CS_JOERN_CACHE_DIR" 2>/dev/null || true
   rmdir -- "$probe_scratch_root" 2>/dev/null || true
   rmdir -- \
     "$probe_data_root/neo4j/data" \
@@ -36,18 +40,18 @@ cleanup() {
 trap cleanup EXIT
 
 [ ! -e "$probe_data_root" ]
-mkdir -p "$probe_scratch_root"
+mkdir -p "$probe_scratch_root" "$CS_SEED_ASSETS_HOST_DIR" "$CS_JOERN_CACHE_DIR"
 ln -s /var/lib "$escape_link"
 
 set +e
 wrong_build_root_output="$(
-  CS_BUILD_ROOT=/var/lib/code-scalpel-build \
+  CS_BUILD_ROOT="$CS_REPO_ROOT/build" \
     CS_COMPOSE_AUDIT_ONLY=1 \
     "$SCRIPT_DIR/compose.sh" -f "$compose_file" config 2>&1
 )"
 wrong_build_root_status=$?
 wrong_project_root_output="$(
-  CS_PROJECT_BUILD_ROOT="$CS_BUILD_ROOT/projs/not-code-scalpel" \
+  CS_PROJECT_BUILD_ROOT=/var/lib/code-scalpel-outside \
     CS_COMPOSE_AUDIT_ONLY=1 \
     "$SCRIPT_DIR/compose.sh" -f "$compose_file" config 2>&1
 )"
@@ -93,12 +97,12 @@ missing_seed_output="$(
 missing_seed_status=$?
 set -e
 
-if [ "$wrong_build_root_status" -eq 0 ] || ! printf '%s' "$wrong_build_root_output" | rg -q '统一 BUILD 根'; then
-  echo "错误：非标准 BUILD 根未被 fail-closed 拒绝。" >&2
+if [ "$wrong_build_root_status" -eq 0 ] || ! printf '%s' "$wrong_build_root_output" | rg -q 'BUILD 根不得位于源码工作区内'; then
+  echo "错误：源码内 BUILD 根未被 fail-closed 拒绝。" >&2
   exit 1
 fi
-if [ "$wrong_project_root_status" -eq 0 ] || ! printf '%s' "$wrong_project_root_output" | rg -q '固定 BUILD 根'; then
-  echo "错误：其它项目 BUILD 根未被 fail-closed 拒绝。" >&2
+if [ "$wrong_project_root_status" -eq 0 ] || ! printf '%s' "$wrong_project_root_output" | rg -q '项目 BUILD 根必须位于 CS_BUILD_ROOT 内'; then
+  echo "错误：越界项目 BUILD 根未被 fail-closed 拒绝。" >&2
   exit 1
 fi
 if [ "$mutable_workspace_status" -eq 0 ] || ! printf '%s' "$mutable_workspace_output" | rg -q 'Aranya 源码 bind 必须只读'; then
