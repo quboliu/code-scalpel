@@ -1,9 +1,10 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package*.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --fetch-retries=5 --fetch-timeout=900000 --maxsockets=4
 
 FROM node:22-alpine AS builder
+RUN apk add --no-cache bash
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .

@@ -451,7 +451,22 @@ func (w *Worker) computeFingerprintsForIR(ctx context.Context, sourceDir string,
 		globalLanguage = w.language
 	}
 
-	for _, node := range ir.GetNodes() {
+	nodes := ir.GetNodes()
+	if strings.EqualFold(globalLanguage, analyzerpkg.LanguageGo) {
+		// Go aliases and promoted members can point to declarations in dependencies.
+		// The FILE nodes identify the uploaded source files that need fingerprints.
+		var sourceFiles []*irv1.Node
+		for _, node := range nodes {
+			if node.GetType() == irv1.NodeType_NODE_TYPE_FILE {
+				sourceFiles = append(sourceFiles, node)
+			}
+		}
+		if len(sourceFiles) > 0 {
+			nodes = sourceFiles
+		}
+	}
+
+	for _, node := range nodes {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

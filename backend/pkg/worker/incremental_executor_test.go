@@ -418,3 +418,40 @@ func TestAnalyzeWithFingerprintDeferLIFOHeartbeatReleaseClose(t *testing.T) {
 		t.Fatalf("unmet expectations: %v", err)
 	}
 }
+
+// Go named types may expose fields whose declarations live in the standard library.
+func TestComputeFingerprintsForIRUsesGoSourceFiles(t *testing.T) {
+	sourceDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(sourceDir, "form.go"), []byte("package demo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := &Worker{language: "go"}
+	got, err := w.computeFingerprintsForIR(context.Background(), sourceDir, &irv1.AnalysisResult{
+		Language: "go",
+		Nodes: []*irv1.Node{
+			{Id: "file:demo/form.go", Type: irv1.NodeType_NODE_TYPE_FILE, Location: &irv1.Location{FilePath: "form.go"}},
+			{Id: "field:demo.multipartRequest.Method", Type: irv1.NodeType_NODE_TYPE_FIELD, Location: &irv1.Location{FilePath: "/usr/local/go/src/net/http/request.go"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("project source fingerprint failed on external field: %v", err)
+	}
+	if len(got) != 1 || got["form.go"] == nil {
+		t.Fatalf("fingerprints = %#v, want only form.go", got)
+	}
+}
+
+func TestComputeFingerprintsForIRRejectsUnsafeGoSourceFiles(t *testing.T) {
+	for _, filePath := range []string{"/usr/local/go/src/net/http/request.go", "../outside.go"} {
+		t.Run(filePath, func(t *testing.T) {
+			w := &Worker{language: "go"}
+			_, err := w.computeFingerprintsForIR(context.Background(), t.TempDir(), &irv1.AnalysisResult{
+				Language: "go",
+				Nodes:    []*irv1.Node{{Type: irv1.NodeType_NODE_TYPE_FILE, Location: &irv1.Location{FilePath: filePath}}},
+			})
+			if err == nil {
+				t.Fatal("unsafe source FILE path was accepted")
+			}
+		})
+	}
+}

@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { Server } from '@hocuspocus/server'
 import { Database } from '@hocuspocus/extension-database'
 import pino from 'pino'
+import * as Y from 'yjs'
 
 const config = {
   port: parseIntegerEnv('HOCUSPOCUS_PORT', 1234),
@@ -191,8 +192,9 @@ async function flushRevision(data) {
   const itemId = data.documentName
   pendingRevisionBytes.set(itemId, 0)
 
-  const response = await postJson('/internal/space/collab/revision', {
+  const response = await postJson('/internal/space/collab/snapshot', {
     item_id: itemId,
+    ydoc_base64: Buffer.from(Y.encodeStateAsUpdate(data.document)).toString('base64'),
     markdown: deriveMarkdown(data.document),
     snapshot_revision_id: snapshotRevisionIds.get(itemId) || null,
   })

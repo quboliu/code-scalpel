@@ -9,7 +9,7 @@
  * - HomeStyles 输出不含远端 @import，且含 prefers-reduced-motion 动画关闭规则；
  * - ProductPreviewFrame 保持可访问标签，并且不依赖样例截图或图片 payload；
  * - homeTokens 为稳定导出；首页 main 维持亮色基调；
- * - 字体经 next/font/google 在 server 边界自托管，不经客户端 effect/运行时注入。
+ * - 字体在 server 边界使用完整的本地 WOFF2 资源自托管，不经客户端 effect/运行时注入。
  */
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -142,14 +142,22 @@ describe('P01 #1 homeTokens 与亮色基调', () => {
 })
 
 describe('P01 #2 字体自托管边界', () => {
-    it('layout.tsx 以 next/font/google 提供三种字体，且不是客户端组件', () => {
+    it('三种本地字体完整且附带许可证，layout 保持 server 边界', () => {
         const layoutSrc = readFileSync(path.resolve(process.cwd(), 'src/app/layout.tsx'), 'utf8')
-        expect(layoutSrc).toContain("from 'next/font/google'")
-        expect(layoutSrc).toContain('Space_Grotesk')
-        expect(layoutSrc).toContain('Noto_Sans_SC')
-        expect(layoutSrc).toContain('JetBrains_Mono')
+        expect(layoutSrc).not.toContain('next/font/google')
         expect(layoutSrc).not.toContain("'use client'")
         expect(layoutSrc).not.toContain('useEffect')
+        for (const [family, license] of [
+            ['SpaceGrotesk', 'spacegrotesk'],
+            ['NotoSansSC', 'notosanssc'],
+            ['JetBrainsMono', 'jetbrainsmono'],
+        ]) {
+            const font = readFileSync(path.resolve(process.cwd(), `src/assets/fonts/${family}[wght].woff2`))
+            expect(font.subarray(0, 4).toString('ascii')).toBe('wOF2')
+            expect(font.readUInt32BE(8)).toBe(font.length)
+            const text = readFileSync(path.resolve(process.cwd(), `src/assets/fonts/${license}-OFL.txt`), 'utf8')
+            expect(text).toContain('SIL OPEN FONT LICENSE')
+        }
     })
 
     it('FONT_* 常量消费 .cs-font-* 类，类规则引用 --font-* 变量', () => {

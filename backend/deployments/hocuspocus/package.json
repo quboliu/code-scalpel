@@ -13,6 +13,7 @@
     "@hocuspocus/extension-database": "^2.15.2",
     "@hocuspocus/extension-webhook": "^2.15.2",
     "@hocuspocus/server": "^2.15.2",
-    "pino": "^9.0.0"
+    "pino": "^9.0.0",
+    "yjs": "13.6.30"
   }
 }

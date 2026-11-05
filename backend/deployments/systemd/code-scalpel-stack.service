@@ -1,0 +1,25 @@
+[Unit]
+Description=Code Scalpel persistent application stack
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+RequiresMountsFor=/mnt/ironfleet/workspace
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=admin
+Group=admin
+SupplementaryGroups=docker
+Environment=HOME=/home/admin
+Environment=CS_BUILD_ROOT=/home/admin/BUILD
+WorkingDirectory=/workspace/projects/code-scalpel
+ExecStart=/bin/bash /workspace/projects/code-scalpel/scripts/vm-service-start.sh
+ExecStop=/bin/bash /workspace/projects/code-scalpel/scripts/vm-deploy.sh down --timeout 30
+TimeoutStartSec=600
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target

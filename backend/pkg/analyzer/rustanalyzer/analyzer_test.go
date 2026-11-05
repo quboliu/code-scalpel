@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -245,7 +246,11 @@ func writeMockLSPCommand(t *testing.T) (string, string) {
 	}
 	logPath := filepath.Join(dir, "mock_lsp.log")
 	script := filepath.Join(dir, "mock-lsp")
-	content := fmt.Sprintf("#!/bin/sh\nMOCK_LSP_LOG=%q exec /usr/local/go/bin/go run %q \"$@\"\n", logPath, server)
+	goCmd, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatalf("find Go for mock LSP: %v", err)
+	}
+	content := fmt.Sprintf("#!/bin/sh\nMOCK_LSP_LOG=%q exec %q run %q \"$@\"\n", logPath, goCmd, server)
 	if err := os.WriteFile(script, []byte(content), 0o700); err != nil {
 		t.Fatalf("write mock command: %v", err)
 	}
