@@ -310,3 +310,38 @@ BUILD 与源码工作区必须互不包含；临时文件、持久数据、seed 
 已有数据不会自动搬迁。旧环境可显式设置原 BUILD 根继续使用。
 
 源码边界 `CS_WORKSPACE_ROOT` 默认是当前仓库；若有多个相邻 worktree，可显式设为包含它们的工作区。BUILD 必须在该源码边界之外，不能相互包含。后端 `make build` 默认也输出到项目 BUILD 的 `bin/`。
+
+## 图谱项目致谢
+
+- **CodeGraph** 为 Code Scalpel 的符号与关系建模，以及 Agent 先查调用关系、再读源码的检索方式提供了设计参考。图谱由 Code Scalpel 的分析 Worker 构建，Agent 通过 Neo4j 查询。© 2026 Colby Mchenry。[CodeGraph 上游仓库](https://github.com/colbymchenry/codegraph) · [MIT 许可证](https://github.com/colbymchenry/codegraph/blob/main/LICENSE)
+- **Understand-Anything** 的部分源码已改编到 Cards 卡片视图，包括主题预设和模糊搜索的字段权重。Cards 将这些仪表盘功能用于展示 Code Scalpel 自己的代码图谱、知识图谱和领域图谱。© 2026 Yuxiang Lin、Infinite Universe, Inc.。[Understand-Anything 上游仓库](https://github.com/Egonex-AI/Understand-Anything) · [MIT 许可证](https://github.com/Egonex-AI/Understand-Anything/blob/main/LICENSE)
+
+<details>
+<summary>改编自 Understand-Anything 的代码所适用的 MIT 许可声明</summary>
+
+```text
+MIT License
+
+Copyright (c) 2026 Yuxiang Lin
+Copyright (c) 2026 Infinite Universe, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+</details>

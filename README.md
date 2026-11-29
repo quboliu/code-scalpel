@@ -298,3 +298,38 @@ Key constraints:
 ## License
 
 Code Scalpel is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you modify this project and make it available to users over a network, the AGPLv3 requires you to offer those users the complete corresponding source code for that version. Third-party dependencies and assets remain subject to their respective licenses.
+
+## Graph project credits
+
+- **CodeGraph** informed how Code Scalpel models symbols and relationships and how its agents look up callers and callees before reading source files. Code Scalpel’s analysis workers build the graph and its agents query it in Neo4j. © 2026 Colby Mchenry. [CodeGraph repository](https://github.com/colbymchenry/codegraph) · [MIT license](https://github.com/colbymchenry/codegraph/blob/main/LICENSE)
+- **Understand-Anything** is the source of code adapted for the Cards view, including the theme presets and fuzzy-search field weights. Cards uses these dashboard features with Code Scalpel’s own code, knowledge, and domain graphs. © 2026 Yuxiang Lin and Infinite Universe, Inc. [Understand-Anything repository](https://github.com/Egonex-AI/Understand-Anything) · [MIT license](https://github.com/Egonex-AI/Understand-Anything/blob/main/LICENSE)
+
+<details>
+<summary>MIT notice for code adapted from Understand-Anything</summary>
+
+```text
+MIT License
+
+Copyright (c) 2026 Yuxiang Lin
+Copyright (c) 2026 Infinite Universe, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+</details>
