@@ -40,6 +40,7 @@ export type HomeLandingCopy = {
         title: string
         subtitle: string
         sections: readonly {
+            previewAlt: string
             kicker: string
             title: string
             description: string
@@ -47,9 +48,11 @@ export type HomeLandingCopy = {
         }[]
     }
     diagrams: {
+        previewAlt: string
         description: string
     }
     tack: {
+        previewAlt: string
         title: string
         description: string
         cards: readonly {

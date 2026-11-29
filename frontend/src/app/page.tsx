@@ -78,18 +78,21 @@ export default async function Home() {
             sections: [
                 {
                     kicker: t('cap1Kicker'),
+                    previewAlt: t('cap1PreviewAlt'),
                     title: t('cap1Title'),
                     description: t('cap1Desc'),
                     features: [t('cap1F1'), t('cap1F2'), t('cap1F3')],
                 },
                 {
                     kicker: t('cap2Kicker'),
+                    previewAlt: t('cap2PreviewAlt'),
                     title: t('cap2Title'),
                     description: t('cap2Desc'),
                     features: [t('cap2F1'), t('cap2F2'), t('cap2F3')],
                 },
                 {
                     kicker: t('cap3Kicker'),
+                    previewAlt: t('cap3PreviewAlt'),
                     title: t('cap3Title'),
                     description: t('cap3Desc'),
                     features: [t('cap3F1'), t('cap3F2'), t('cap3F3')],
@@ -98,9 +101,11 @@ export default async function Home() {
         },
         diagrams: {
             description: t('diaDesc'),
+            previewAlt: t('diagramPreviewAlt'),
         },
         tack: {
             title: t('tackTitle'),
+            previewAlt: t('skillPreviewAlt'),
             description: t('tackDesc'),
             cards: [
                 { title: 'Skills', description: t('tackSkills') },

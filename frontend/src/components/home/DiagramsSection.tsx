@@ -25,7 +25,7 @@ export function DiagramsSection({ copy }: { copy: HomeLandingCopy['diagrams'] })
                             opacity: 0.7,
                         }}
                     />
-                    <ProductPreviewFrame label="Diagram workspace preview" accent="#8B5CF6" />
+                    <ProductPreviewFrame preview="diagrams" label={copy.previewAlt} />
                 </div>
                 <div>
                     <div className="mb-4 flex items-center gap-3">

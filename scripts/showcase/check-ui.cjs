@@ -35,9 +35,44 @@ async function main() {
         if(new URL(page.url()).pathname==='/login') throw Error('Session returned to login')
     }
     try {
+        for (const width of [1440, 390]) {
+            await page.setViewport({width,height:width===390?844:1020,deviceScaleFactor:1})
+            await page.goto(origin+'/',options)
+            for (const name of ['architecture','graph','studio','diagrams','skills']) {
+                await test('public home '+width+' '+name,async()=>{
+                    const frame=await page.waitForSelector('[data-product-preview="'+name+'"] img')
+                    const image=await frame.evaluate(async img=>{
+                        img.scrollIntoView({block:'center'})
+                        await img.decode()
+                        const rect=img.getBoundingClientRect()
+                        const canvas=document.createElement('canvas')
+                        canvas.width=216
+                        canvas.height=140
+                        const ctx=canvas.getContext('2d')
+                        ctx.drawImage(img,0,0,canvas.width,canvas.height)
+                        const {data:pixels}=ctx.getImageData(0,0,canvas.width,canvas.height)
+                        const tones=new Set()
+                        let ink=0
+                        for(let i=0;i<pixels.length;i+=4){
+                            const r=pixels[i],g=pixels[i+1],b=pixels[i+2]
+                            tones.add((r>>4)*256+(g>>4)*16+(b>>4))
+                            if(Math.min(r,g,b)<202) ink++
+                        }
+                        return {src:new URL(img.currentSrc).pathname,alt:img.alt,width:img.naturalWidth,
+                            height:img.naturalHeight,visible:rect.width>180 && rect.left>=0 && rect.right<=innerWidth+1,
+                            tones:tones.size,inkRatio:ink/(canvas.width*canvas.height)}
+                    })
+                    if(image.src!=='/home-previews/'+name+'.webp' || !image.alt || image.width!==1080
+                        || image.height!==700 || !image.visible || image.tones<18 || image.inkRatio<0.01){
+                        throw Error('Home preview failed image checks: '+JSON.stringify(image))
+                    }
+                })
+            }
+        }
+        await page.setViewport({width:1440,height:1020,deviceScaleFactor:1})
         await page.goto(origin+'/login',options)
-        await page.waitForSelector('input[type=email]')
-        await page.type('input[type=email]',settings.Email)
+        await page.waitForSelector('input[autocomplete=username]')
+        await page.type('input[autocomplete=username]',settings.Username || settings.Email)
         await page.type('input[type=password]',settings.Password)
         await page.click('button[type=submit]')
         await page.waitForFunction(()=>location.pathname!='/login',{timeout:40000})

@@ -7,14 +7,14 @@
  * - Hero 导航 href 集合收敛于四个真实锚点，无外部 docs 假链接；次 CTA 为
  *   #capabilities，主 CTA 保留 /codesets；
  * - HomeStyles 输出不含远端 @import，且含 prefers-reduced-motion 动画关闭规则；
- * - ProductPreviewFrame 保持可访问标签，并且不依赖样例截图或图片 payload；
+ * - ProductPreviewFrame 使用项目内的真实界面截图并提供可访问标签；
  * - homeTokens 为稳定导出；首页 main 维持亮色基调；
  * - 字体在 server 边界使用完整的本地 WOFF2 资源自托管，不经客户端 effect/运行时注入。
  */
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('next-intl/server', () => ({
@@ -27,7 +27,7 @@ vi.mock('@/lib/i18n', () => ({
 }))
 
 import Home from '@/app/page'
-import { FONT_BODY, FONT_DISPLAY, FONT_MONO, HomeStyles, homeTokens, ProductPreviewFrame } from '@/components/home/shared'
+import { FONT_BODY, FONT_DISPLAY, FONT_MONO, HomeStyles, homeTokens } from '@/components/home/shared'
 
 const REAL_ANCHORS = ['capabilities', 'diagrams', 'tack', 'platform'] as const
 
@@ -106,18 +106,17 @@ describe('P01 #2/#3 HomeStyles 全局 CSS', () => {
     })
 })
 
-describe('P01 #6 repository-neutral product preview', () => {
-    it('渲染具可访问标签的抽象预览，不包含图片 payload', () => {
-        render(<ProductPreviewFrame label="Knowledge graph preview" withBar accent="#22B8FF" />)
-        const preview = screen.getByRole('img', { name: 'Knowledge graph preview' })
-        expect(preview.getAttribute('data-product-preview')).toBe('abstract')
-        expect(preview.querySelector('img')).toBeNull()
-    })
-
-    it('shared.tsx 不引用首页样例目录或 next/image（源码静态契约）', () => {
-        const src = readFileSync(path.resolve(process.cwd(), 'src/components/home/shared.tsx'), 'utf8')
-        expect(src).not.toContain('homepage-design')
-        expect(src).not.toContain("from 'next/image'")
+describe('public product previews', () => {
+    it.each(['architecture', 'graph', 'studio', 'diagrams', 'skills'] as const)('renders the bundled %s capture on the public page', async (preview) => {
+        render(await Home())
+        const frames = document.querySelectorAll<HTMLElement>(`[data-product-preview="${preview}"]`)
+        expect(frames).toHaveLength(1)
+        const img = within(frames[0]).getByRole('img', { name: /.+/ })
+        const url = `/home-previews/${preview}.webp`
+        expect(img.getAttribute('src')).toBe(url)
+        const asset = readFileSync(path.join(process.cwd(), 'public', url))
+        expect(asset.toString('ascii', 0, 4)).toBe('RIFF')
+        expect(asset.toString('ascii', 8, 12)).toBe('WEBP')
     })
 })
 

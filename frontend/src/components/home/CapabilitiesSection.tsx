@@ -45,7 +45,7 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
                             opacity: 0.7,
                         }}
                     />
-                    <ProductPreviewFrame label="Project profile preview" withBar accent="#FFD23F" />
+                    <ProductPreviewFrame preview="architecture" label={copy.sections[0].previewAlt} withBar />
                 </div>
             </div>
 
@@ -62,7 +62,7 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
                             opacity: 0.7,
                         }}
                     />
-                    <ProductPreviewFrame label="Knowledge graph preview" withBar accent="#22B8FF" />
+                    <ProductPreviewFrame preview="graph" label={copy.sections[1].previewAlt} withBar />
                 </div>
                 <div className="order-2 max-[900px]:order-none">
                     <div className="mb-4 text-sm font-bold tracking-[0.08em] text-[#22B8FF]">
@@ -105,7 +105,7 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
                             opacity: 0.7,
                         }}
                     />
-                    <ProductPreviewFrame label="Studio workbench preview" withBar accent="#34D07A" />
+                    <ProductPreviewFrame preview="studio" label={copy.sections[2].previewAlt} withBar />
                 </div>
             </div>
         </section>

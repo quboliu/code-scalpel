@@ -38,7 +38,7 @@ export function TackSection({ copy }: { copy: HomeLandingCopy['tack'] }) {
                         opacity: 0.7,
                     }}
                 />
-                <ProductPreviewFrame label="Agent skills preview" accent="#F43F5E" />
+                <ProductPreviewFrame preview="skills" label={copy.previewAlt} />
             </div>
         </section>
     )

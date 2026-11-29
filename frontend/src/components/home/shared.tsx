@@ -169,56 +169,33 @@ export function BrowserChrome({ withBar = false }: { withBar?: boolean }) {
     )
 }
 
-/**
- * Data-free product preview used by the public landing page. The abstract
- * surfaces preserve the visual rhythm without embedding repository payloads,
- * generated documents, task statistics, or user-created content.
- */
+export type HomePreview = 'architecture' | 'graph' | 'studio' | 'diagrams' | 'skills'
+
 export function ProductPreviewFrame({
+    preview,
     label,
     withBar = false,
-    accent = homeTokens.color.accentBlue,
 }: {
+    preview: HomePreview
     label: string
     withBar?: boolean
-    accent?: string
 }) {
     return (
         <div
             className="relative z-[1] overflow-hidden border border-[#E7E9EC] bg-white"
             style={{ borderRadius: homeTokens.radius.screenshot, boxShadow: homeTokens.shadow.screenshot }}
-            role="img"
-            aria-label={label}
-            data-product-preview="abstract"
+            data-product-preview={preview}
         >
             <BrowserChrome withBar={withBar} />
-            <div className="grid aspect-[36/25] grid-cols-[0.3fr_1fr] bg-[#FBFCFD]" aria-hidden="true">
-                <div className="border-r border-[#E7E9EC] bg-white p-[7%]">
-                    <span className="mb-[12%] block aspect-square w-[22%] rounded-[30%]" style={{ background: accent }} />
-                    {[72, 88, 64, 79, 56].map((width) => (
-                        <span
-                            key={width}
-                            className="mb-[9%] block h-[3.5%] min-h-1 rounded-full bg-[#E7E9EC]"
-                            style={{ width: `${width}%` }}
-                        />
-                    ))}
-                </div>
-                <div className="grid grid-rows-[auto_1fr] gap-[5%] p-[6%]">
-                    <div className="flex items-center justify-between">
-                        <span className="block h-2.5 w-[38%] rounded-full bg-[#DCE1E7]" />
-                        <span className="block h-5 w-[18%] rounded-full" style={{ background: `${accent}22` }} />
-                    </div>
-                    <div className="grid grid-cols-2 gap-[5%]">
-                        {[0, 1, 2, 3].map((index) => (
-                            <span
-                                key={index}
-                                className="rounded-[10px] border border-[#E7E9EC] bg-white"
-                                style={index === 0 ? { borderColor: `${accent}66`, background: `${accent}0D` } : undefined}
-                            />
-                        ))}
-                    </div>
-                </div>
-            </div>
+            <img
+                src={`/home-previews/${preview}.webp`}
+                alt={label}
+                width={1080}
+                height={700}
+                loading="lazy"
+                decoding="async"
+                className="block h-auto w-full"
+            />
         </div>
     )
 }
