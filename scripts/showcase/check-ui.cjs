@@ -62,11 +62,25 @@ async function main() {
                             height:img.naturalHeight,visible:rect.width>180 && rect.left>=0 && rect.right<=innerWidth+1,
                             tones:tones.size,inkRatio:ink/(canvas.width*canvas.height)}
                     })
-                    if(image.src!=='/home-previews/'+name+'.webp' || !image.alt || image.width!==1080
-                        || image.height!==700 || !image.visible || image.tones<18 || image.inkRatio<0.01){
+                    if(image.src!=='/home-illustrations/'+name+'.webp' || !image.alt || image.width!==1080
+                        || image.height!==720 || !image.visible || image.tones<18 || image.inkRatio<0.01){
                         throw Error('Home preview failed image checks: '+JSON.stringify(image))
                     }
                 })
+                if(width===1440){
+                    await test('original product capture '+name,async()=>{
+                        const link=await page.waitForSelector('[data-product-preview="'+name+'"] figcaption a')
+                        const target=await link.evaluate(async a=>{
+                            const capture=new Image()
+                            capture.src=a.href
+                            await capture.decode()
+                            return {path:new URL(a.href).pathname,label:a.getAttribute('aria-label'),
+                                width:capture.naturalWidth,height:capture.naturalHeight}
+                        })
+                        if(target.path!=='/home-previews/'+name+'.webp' || !target.label
+                            || target.width!==1080 || target.height!==700) throw Error('Product capture link failed')
+                    })
+                }
             }
         }
         await page.setViewport({width:1440,height:1020,deviceScaleFactor:1})

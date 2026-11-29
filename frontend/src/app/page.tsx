@@ -8,7 +8,7 @@ import { TackSection } from '@/components/home/TackSection'
 import { PlatformOverview } from '@/components/home/PlatformOverview'
 import { MissionSection } from '@/components/home/MissionSection'
 import { FooterSection } from '@/components/home/FooterSection'
-import type { HomeLandingCopy } from '@/components/home/copy'
+import type { HomeIllustrationCopy, HomeLandingCopy } from '@/components/home/copy'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 
@@ -34,6 +34,8 @@ function AnchorFocusRegion({ children }: { children: ReactNode }) {
 
 export default async function Home() {
     const t = await getTranslations('home.landing')
+    const screenshotLabel = t('viewScreenshot')
+    const illustration = (alt: string, detail: string): HomeIllustrationCopy => ({ alt, detail, screenshotLabel })
     const copy: HomeLandingCopy = {
         hero: {
             navDocs: t('navDocs'),
@@ -78,21 +80,21 @@ export default async function Home() {
             sections: [
                 {
                     kicker: t('cap1Kicker'),
-                    previewAlt: t('cap1PreviewAlt'),
+                    illustration: illustration(t('cap1PreviewAlt'), 'ServeHTTP → handleHTTPRequest → Next'),
                     title: t('cap1Title'),
                     description: t('cap1Desc'),
                     features: [t('cap1F1'), t('cap1F2'), t('cap1F3')],
                 },
                 {
                     kicker: t('cap2Kicker'),
-                    previewAlt: t('cap2PreviewAlt'),
+                    illustration: illustration(t('cap2PreviewAlt'), t('graphFigureDetail')),
                     title: t('cap2Title'),
                     description: t('cap2Desc'),
                     features: [t('cap2F1'), t('cap2F2'), t('cap2F3')],
                 },
                 {
                     kicker: t('cap3Kicker'),
-                    previewAlt: t('cap3PreviewAlt'),
+                    illustration: illustration(t('cap3PreviewAlt'), t('studioFigureDetail')),
                     title: t('cap3Title'),
                     description: t('cap3Desc'),
                     features: [t('cap3F1'), t('cap3F2'), t('cap3F3')],
@@ -101,11 +103,11 @@ export default async function Home() {
         },
         diagrams: {
             description: t('diaDesc'),
-            previewAlt: t('diagramPreviewAlt'),
+            illustration: illustration(t('diagramPreviewAlt'), t('galleryFigureDetail')),
         },
         tack: {
             title: t('tackTitle'),
-            previewAlt: t('skillPreviewAlt'),
+            illustration: illustration(t('skillPreviewAlt'), 'search_in_files → search_entities → get_source_code'),
             description: t('tackDesc'),
             cards: [
                 { title: 'Skills', description: t('tackSkills') },

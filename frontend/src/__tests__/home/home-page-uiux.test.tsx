@@ -7,7 +7,7 @@
  * - Hero 导航 href 集合收敛于四个真实锚点，无外部 docs 假链接；次 CTA 为
  *   #capabilities，主 CTA 保留 /codesets；
  * - HomeStyles 输出不含远端 @import，且含 prefers-reduced-motion 动画关闭规则；
- * - ProductPreviewFrame 使用项目内的真实界面截图并提供可访问标签；
+ * - 插画使用本地 WebP，提供可访问标签，图注链接至实机截图；
  * - homeTokens 为稳定导出；首页 main 维持亮色基调；
  * - 字体在 server 边界使用完整的本地 WOFF2 资源自托管，不经客户端 effect/运行时注入。
  */
@@ -107,16 +107,20 @@ describe('P01 #2/#3 HomeStyles 全局 CSS', () => {
 })
 
 describe('public product previews', () => {
-    it.each(['architecture', 'graph', 'studio', 'diagrams', 'skills'] as const)('renders the bundled %s capture on the public page', async (preview) => {
+    it.each(['architecture', 'graph', 'studio', 'diagrams', 'skills'] as const)('shows the %s illustration and links to the original product capture', async (preview) => {
         render(await Home())
-        const frames = document.querySelectorAll<HTMLElement>(`[data-product-preview="${preview}"]`)
+        const frames = document.querySelectorAll<HTMLElement>(`figure[data-product-preview="${preview}"]`)
         expect(frames).toHaveLength(1)
-        const img = within(frames[0]).getByRole('img', { name: /.+/ })
-        const url = `/home-previews/${preview}.webp`
-        expect(img.getAttribute('src')).toBe(url)
-        const asset = readFileSync(path.join(process.cwd(), 'public', url))
-        expect(asset.toString('ascii', 0, 4)).toBe('RIFF')
-        expect(asset.toString('ascii', 8, 12)).toBe('WEBP')
+        const figure = within(frames[0])
+        const art = `/home-illustrations/${preview}.webp`
+        const capture = `/home-previews/${preview}.webp`
+        expect(figure.getByRole('img', { name: /.+/ }).getAttribute('src')).toBe(art)
+        expect(figure.getByRole('link', { name: /viewScreenshot/ }).getAttribute('href')).toBe(capture)
+        for (const url of [art, capture]) {
+            const file = readFileSync(path.join(process.cwd(), 'public', url))
+            expect(file.toString('ascii', 0, 4)).toBe('RIFF')
+            expect(file.toString('ascii', 8, 12)).toBe('WEBP')
+        }
     })
 })
 

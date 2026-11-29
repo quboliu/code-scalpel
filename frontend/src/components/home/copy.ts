@@ -1,3 +1,9 @@
+export interface HomeIllustrationCopy {
+    alt: string
+    detail: string
+    screenshotLabel: string
+}
+
 export type HomeLandingCopy = {
     hero: {
         navDocs: string
@@ -40,7 +46,7 @@ export type HomeLandingCopy = {
         title: string
         subtitle: string
         sections: readonly {
-            previewAlt: string
+            illustration: HomeIllustrationCopy
             kicker: string
             title: string
             description: string
@@ -48,11 +54,11 @@ export type HomeLandingCopy = {
         }[]
     }
     diagrams: {
-        previewAlt: string
+        illustration: HomeIllustrationCopy
         description: string
     }
     tack: {
-        previewAlt: string
+        illustration: HomeIllustrationCopy
         title: string
         description: string
         cards: readonly {

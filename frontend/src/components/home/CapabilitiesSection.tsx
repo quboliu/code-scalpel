@@ -1,7 +1,7 @@
 import { Code2 } from 'lucide-react'
 
 import type { HomeLandingCopy } from '@/components/home/copy'
-import { Blob, BulletList, FONT_DISPLAY, IconBlock, ProductPreviewFrame } from '@/components/home/shared'
+import { BulletList, FONT_DISPLAY, IconBlock, ProductIllustration } from '@/components/home/shared'
 
 export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilities'] }) {
     return (
@@ -19,7 +19,7 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
             </div>
             <p className="mb-16 max-w-[620px] text-[17px] text-[#5B6169]">{copy.subtitle}</p>
 
-            <div className="mb-[104px] grid grid-cols-[0.9fr_1.1fr] items-center gap-16 max-[900px]:grid-cols-1">
+            <div className="mb-[104px] max-[900px]:mb-20 grid grid-cols-[0.9fr_1.1fr] items-center gap-16 max-[900px]:grid-cols-1 max-[900px]:gap-8">
                 <div>
                     <div className="mb-4 text-sm font-bold tracking-[0.08em] text-[#3B82F6]">
                         {copy.sections[0].kicker}
@@ -33,38 +33,13 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
                         items={copy.sections[0].features}
                     />
                 </div>
-                <div className="relative">
-                    <Blob
-                        color="#FFD23F"
-                        style={{
-                            right: '-3%',
-                            top: '-6%',
-                            width: '46%',
-                            height: '60%',
-                            borderRadius: '52% 48% 60% 40% / 45% 50% 50% 55%',
-                            opacity: 0.7,
-                        }}
-                    />
-                    <ProductPreviewFrame preview="architecture" label={copy.sections[0].previewAlt} withBar />
+                <div className="min-w-0">
+                    <ProductIllustration name="architecture" copy={copy.sections[0].illustration} />
                 </div>
             </div>
 
-            <div className="mb-[104px] grid grid-cols-[1.1fr_0.9fr] items-center gap-16 max-[900px]:grid-cols-1">
-                <div className="relative order-1 max-[900px]:order-none">
-                    <Blob
-                        color="#22B8FF"
-                        style={{
-                            left: '-4%',
-                            bottom: '-6%',
-                            width: '46%',
-                            height: '58%',
-                            borderRadius: '58% 42% 47% 53% / 52% 45% 55% 48%',
-                            opacity: 0.7,
-                        }}
-                    />
-                    <ProductPreviewFrame preview="graph" label={copy.sections[1].previewAlt} withBar />
-                </div>
-                <div className="order-2 max-[900px]:order-none">
+            <div className="mb-[104px] max-[900px]:mb-20 grid grid-cols-[1.1fr_0.9fr] items-center gap-16 max-[900px]:grid-cols-1 max-[900px]:gap-8">
+                <div className="min-[901px]:col-start-2 min-[901px]:row-start-1">
                     <div className="mb-4 text-sm font-bold tracking-[0.08em] text-[#22B8FF]">
                         {copy.sections[1].kicker}
                     </div>
@@ -77,9 +52,12 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
                         items={copy.sections[1].features}
                     />
                 </div>
+                <div className="min-w-0 min-[901px]:col-start-1 min-[901px]:row-start-1">
+                    <ProductIllustration name="graph" copy={copy.sections[1].illustration} />
+                </div>
             </div>
 
-            <div className="grid grid-cols-[0.9fr_1.1fr] items-center gap-16 max-[900px]:grid-cols-1">
+            <div className="grid grid-cols-[0.9fr_1.1fr] items-center gap-16 max-[900px]:grid-cols-1 max-[900px]:gap-8">
                 <div>
                     <div className="mb-4 text-sm font-bold tracking-[0.08em] text-[#34C759]">
                         {copy.sections[2].kicker}
@@ -93,19 +71,8 @@ export function CapabilitiesSection({ copy }: { copy: HomeLandingCopy['capabilit
                         items={copy.sections[2].features}
                     />
                 </div>
-                <div className="relative">
-                    <Blob
-                        color="#34D07A"
-                        style={{
-                            right: '-3%',
-                            bottom: '-6%',
-                            width: '44%',
-                            height: '58%',
-                            borderRadius: '52% 48% 40% 60% / 55% 45% 55% 45%',
-                            opacity: 0.7,
-                        }}
-                    />
-                    <ProductPreviewFrame preview="studio" label={copy.sections[2].previewAlt} withBar />
+                <div className="min-w-0">
+                    <ProductIllustration name="studio" copy={copy.sections[2].illustration} />
                 </div>
             </div>
         </section>

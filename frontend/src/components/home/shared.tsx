@@ -1,7 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 
 import type { CSSProperties, ReactNode } from 'react'
-import type { LucideIcon } from 'lucide-react'
+import { ArrowUpRight, type LucideIcon } from 'lucide-react'
+
+import type { HomeIllustrationCopy } from '@/components/home/copy'
 
 import { cn } from '@/lib/utils'
 
@@ -158,45 +160,46 @@ export function NavLink({
     )
 }
 
-export function BrowserChrome({ withBar = false }: { withBar?: boolean }) {
-    return (
-        <div className="flex h-10 items-center gap-[7px] border-b border-[#EDEFF2] bg-white px-4">
-            <span className="h-[11px] w-[11px] rounded-full bg-[#FF5F57]" />
-            <span className="h-[11px] w-[11px] rounded-full bg-[#FEBC2E]" />
-            <span className="h-[11px] w-[11px] rounded-full bg-[#28C840]" />
-            {withBar ? <span className="ml-3 h-[22px] max-w-[260px] flex-1 rounded-md bg-[#F4F5F7]" /> : null}
-        </div>
-    )
-}
+const illustrationSubjects = {
+    architecture: 'Gin v1.12.0',
+    graph: 'google/uuid · ParseBytes',
+    studio: 'flowchart TD',
+    diagrams: 'HTTP · ETag',
+    skills: 'uuid.go:120',
+} as const
 
-export type HomePreview = 'architecture' | 'graph' | 'studio' | 'diagrams' | 'skills'
-
-export function ProductPreviewFrame({
-    preview,
-    label,
-    withBar = false,
-}: {
-    preview: HomePreview
-    label: string
-    withBar?: boolean
-}) {
+export function ProductIllustration({ name, copy }: { name: keyof typeof illustrationSubjects; copy: HomeIllustrationCopy }) {
+    const subject = illustrationSubjects[name]
     return (
-        <div
-            className="relative z-[1] overflow-hidden border border-[#E7E9EC] bg-white"
-            style={{ borderRadius: homeTokens.radius.screenshot, boxShadow: homeTokens.shadow.screenshot }}
-            data-product-preview={preview}
-        >
-            <BrowserChrome withBar={withBar} />
+        <figure data-product-preview={name} className="m-0 min-w-0">
             <img
-                src={`/home-previews/${preview}.webp`}
-                alt={label}
+                src={`/home-illustrations/${name}.webp`}
+                alt={copy.alt}
                 width={1080}
-                height={700}
+                height={720}
                 loading="lazy"
                 decoding="async"
-                className="block h-auto w-full"
+                className="block h-auto w-full rounded-[16px] bg-[#F5F3EF]"
             />
-        </div>
+            <figcaption className="mt-3.5 flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 px-0.5 leading-snug">
+                <div className="min-w-0 flex-1 basis-[185px]">
+                    <div className={cn(FONT_MONO, 'text-[15px] font-bold tracking-[-0.035em] text-[#202527]')}>
+                        {subject}
+                    </div>
+                    <p className="mt-1 text-[13px] leading-[1.5] text-[#4F565B]">{copy.detail}</p>
+                </div>
+                <a
+                    href={`/home-previews/${name}.webp`}
+                    target="_blank"
+                    rel="noopener"
+                    aria-label={`${copy.screenshotLabel} · ${subject}`}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-1 text-[13px] font-semibold text-[#41484B] underline decoration-[#A4AAAD] underline-offset-4 hover:text-black focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                    {copy.screenshotLabel}
+                    <ArrowUpRight aria-hidden="true" size={15} />
+                </a>
+            </figcaption>
+        </figure>
     )
 }
 

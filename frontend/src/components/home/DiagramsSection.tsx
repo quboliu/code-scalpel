@@ -1,7 +1,7 @@
 import { Network } from 'lucide-react'
 
 import type { HomeLandingCopy } from '@/components/home/copy'
-import { Blob, FONT_DISPLAY, IconBlock, ProductPreviewFrame } from '@/components/home/shared'
+import { FONT_DISPLAY, IconBlock, ProductIllustration } from '@/components/home/shared'
 
 const DIAGRAM_ENGINES = ['Mermaid', 'PlantUML', 'D2', 'Graphviz', 'Markmap', 'Excalidraw', 'draw.io'] as const
 
@@ -10,24 +10,10 @@ export function DiagramsSection({ copy }: { copy: HomeLandingCopy['diagrams'] })
         <section id="diagrams" className="mt-24 border-y border-[#EDEFF2] bg-[#F7F8F9]">
             <div
                 className="mx-auto grid max-w-[1240px] grid-cols-2 items-center gap-16 px-10 py-[84px]
-                    max-[900px]:grid-cols-1 max-[900px]:px-6
+                    max-[900px]:grid-cols-1 max-[900px]:gap-8 max-[900px]:px-6
                     max-[640px]:!px-[18px]"
             >
-                <div className="relative">
-                    <Blob
-                        color="#8B5CF6"
-                        style={{
-                            left: '-4%',
-                            top: '-8%',
-                            width: '42%',
-                            height: '56%',
-                            borderRadius: '56% 44% 47% 53% / 50% 48% 52% 50%',
-                            opacity: 0.7,
-                        }}
-                    />
-                    <ProductPreviewFrame preview="diagrams" label={copy.previewAlt} />
-                </div>
-                <div>
+                <div className="min-[901px]:col-start-2 min-[901px]:row-start-1">
                     <div className="mb-4 flex items-center gap-3">
                         <IconBlock color="#8B5CF6" Icon={Network} size={34} iconSize={17} />
                         <h2 className={`${FONT_DISPLAY} text-[32px] font-bold tracking-[-0.02em]`}>Diagrams</h2>
@@ -43,6 +29,9 @@ export function DiagramsSection({ copy }: { copy: HomeLandingCopy['diagrams'] })
                             </span>
                         ))}
                     </div>
+                </div>
+                <div className="min-w-0 min-[901px]:col-start-1 min-[901px]:row-start-1">
+                    <ProductIllustration name="diagrams" copy={copy.illustration} />
                 </div>
             </div>
         </section>

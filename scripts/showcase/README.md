@@ -20,4 +20,4 @@ PYTHONDONTWRITEBYTECODE=1 uv run --script scripts/showcase/preload.py --state-di
 - 代码工作区保存两个项目的源码链接、书签、行注释、模块声明、测试和 CI 记录。分析统计直接来自实例。
 - 四篇导读和四张项目图说明 HTTP 分发与 UUID 解析。独立图集覆盖 Graphviz、Mermaid、D2、PlantUML、Markmap、Excalidraw 和 draw.io。源文件和发布版本可以从图表详情打开。
 - 文库保留三篇原文的作者、出版方许可、代码块和图片。首次导入时保存原始 HTML 哈希和转换后的 Markdown 哈希。四张 asyncio 原图随仓库提供。[Go 并发管道](https://go.dev/blog/pipelines) · [asyncio 网络爬虫](https://aosabook.org/en/500L/a-web-crawler-with-asyncio-coroutines.html) · [机器学习工程规则](https://developers.google.com/machine-learning/guides/rules-of-ml)
-- API 回读结果为状态目录下的 `verified.json`。随附的 `check-ui.cjs` 先以桌面和手机视口匿名访问首页、逐张检查五幅图的实际像素，再通过项目的 Chromium 渲染镜像登录和浏览，检查文章、原图、七个引擎的图形、证据链接和生成产物。它接受只读的 `/run/showcase-access` 凭据和 `/evidence/showcase.json`，将截图和脱敏的成功回执写入 `/evidence`。
+- API 回读结果为状态目录下的 `verified.json`。随附的 `check-ui.cjs` 先以桌面和手机视口匿名访问首页、逐张检查五幅首页插画的实际像素和图注所链接的原始产品截图，再通过项目的 Chromium 渲染镜像登录和浏览，检查文章、原图、七个引擎的图形、证据链接和生成产物。它接受只读的 `/run/showcase-access` 凭据和 `/evidence/showcase.json`，将截图和脱敏的成功回执写入 `/evidence`。

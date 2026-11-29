@@ -1,14 +1,14 @@
 import { Zap } from 'lucide-react'
 
 import type { HomeLandingCopy } from '@/components/home/copy'
-import { Blob, FONT_DISPLAY, IconBlock, ProductPreviewFrame } from '@/components/home/shared'
+import { FONT_DISPLAY, IconBlock, ProductIllustration } from '@/components/home/shared'
 
 export function TackSection({ copy }: { copy: HomeLandingCopy['tack'] }) {
     return (
         <section
             id="tack"
             className="mx-auto grid max-w-[1240px] grid-cols-2 items-center gap-16 px-10 py-[88px]
-                max-[900px]:grid-cols-1 max-[900px]:px-6
+                max-[900px]:grid-cols-1 max-[900px]:gap-8 max-[900px]:px-6
                 max-[640px]:!px-[18px]"
         >
             <div>
@@ -26,19 +26,8 @@ export function TackSection({ copy }: { copy: HomeLandingCopy['tack'] }) {
                     ))}
                 </div>
             </div>
-            <div className="relative">
-                <Blob
-                    color="#FFD23F"
-                    style={{
-                        right: '-4%',
-                        bottom: '-8%',
-                        width: '44%',
-                        height: '56%',
-                        borderRadius: '52% 48% 57% 43% / 48% 53% 47% 52%',
-                        opacity: 0.7,
-                    }}
-                />
-                <ProductPreviewFrame preview="skills" label={copy.previewAlt} />
+            <div className="min-w-0">
+                <ProductIllustration name="skills" copy={copy.illustration} />
             </div>
         </section>
     )
