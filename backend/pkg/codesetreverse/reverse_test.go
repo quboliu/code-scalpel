@@ -2,8 +2,9 @@ package codesetreverse
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -57,12 +58,12 @@ func (p *reverseTestProvider) Complete(_ context.Context, req generationruntime.
 	if req.MaxTokens == 2400 {
 		return &generationruntime.CompletionResult{Content: `{"markdown":"根据事实还原。([证据](/projects/test/space?path=README.md))"}`}, nil
 	}
-	sections := []string{"定位与理念", "架构章法", "数据与接口章法", "工程惯例", "部署运维章法", "UI·UX 章法", "适用边界"}
-	var body strings.Builder
-	for _, section := range sections {
-		fmt.Fprintf(&body, "## %s\n\n可迁移断言（[证据](/projects/test/space?path=README.md)）。\n\n", section)
+	paragraphs := map[string]string{}
+	for _, spec := range paradigmSections {
+		paragraphs[spec.Key] = "Use verified release evidence."
 	}
-	return &generationruntime.CompletionResult{Content: fmt.Sprintf(`{"title":"证据驱动工程","summary":"摘要","applicability":"适用于有明确代码证据的项目","body_markdown":%q}`, body.String())}, nil
+	response, _ := json.Marshal(map[string]any{"title": "Release review", "summary": "Evidence-backed review", "applicability": "", "sections": paragraphs})
+	return &generationruntime.CompletionResult{Content: string(response)}, nil
 }
 
 func TestReversePublishesEightFixedPathsThenPersistsSystemParadigm(t *testing.T) {
@@ -90,6 +91,14 @@ func TestReversePublishesEightFixedPathsThenPersistsSystemParadigm(t *testing.T)
 		t.Fatalf("writer calls = %d", len(writer.inputs))
 	}
 	input := writer.inputs[0]
+	if input.Applicability != "Use verified release evidence." || strings.Count(input.BodyMarkdown, "## ") != 7 {
+		t.Fatalf("unexpected rendered paradigm: %s", input.BodyMarkdown)
+	}
+	for _, source := range sections {
+		if !strings.Contains(input.BodyMarkdown, evidenceURL(project.ID, source.Path)) {
+			t.Fatalf("missing published source %s", source.Path)
+		}
+	}
 	if input.OwnerID != project.OwnerID || input.AssetID != project.ID || !strings.Contains(input.BodyMarkdown, "target_kind: codeset") || !strings.Contains(input.SourceMeta, job.ID.String()) {
 		t.Fatalf("writer input = %#v", input)
 	}
@@ -140,15 +149,18 @@ func completeFactFiles() []SourceFile {
 	}
 }
 
-// TestParadigmParseDerivesApplicabilityFromSection 回归钉子：真实 LLM 常只把适用边界写进
-// body 末节、留空顶层 applicability（2026-07-15 apache-couchdb 部署验收实测跳②必败）。
-// 与 S5a drafting 同类根治：从末节派生而非硬报错。
-func TestParadigmParseDerivesApplicabilityFromSection(t *testing.T) {
-	got := sectionBody("## 定位与理念\n以事实为锚。（[证据](/x)）\n\n## 适用边界\n适合中型服务端单体，不适合前端。", "适用边界")
-	if got != "适合中型服务端单体，不适合前端。" {
-		t.Fatalf("sectionBody derived = %q", got)
+func TestPublishedEvidenceURLsOpenTheActualProjectPage(t *testing.T) {
+	projectID := uuid.New()
+	root := "/codesets/" + projectID.String()
+	if got := evidenceURL(projectID, "图谱/架构社区"); got != root+"/graph" {
+		t.Fatal(got)
 	}
-	if sectionBody("## 定位与理念\n无末节", "适用边界") != "" {
-		t.Fatal("missing section should return empty")
+	if got := evidenceURL(projectID, "项目元数据"); got != root {
+		t.Fatal(got)
+	}
+	file := "docs/A&B + #1.md"
+	u, err := url.Parse(evidenceURL(projectID, file))
+	if err != nil || u.Path != root+"/space" || u.Query().Get("path") != file {
+		t.Fatalf("invalid Space URL %v, %v", u, err)
 	}
 }

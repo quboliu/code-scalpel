@@ -37,7 +37,7 @@ function expectDrawBaseline(r: DrawResult, engine: string) {
 /* ---------------- mermaid ---------------- */
 
 test('A-MM-1 @smoke mermaid 常见：登录时序图', async ({ page }) => {
-  const r = await runDrawTask(token, { engine: 'mermaid', message: '画一个用户登录时序图：用户→前端→后端→数据库，包含失败分支' })
+  const r = await runDrawTask(token, { engine: 'mermaid', message: 'Draw a login sequence diagram with a user, frontend, backend, and database. Include a failure branch.' })
   expectDrawBaseline(r, 'mermaid')
   expect(await validateMermaid(page, r.finalSource)).toBeNull()
 })
@@ -124,7 +124,7 @@ test('A-EX-2 excalidraw 复杂：分层架构 ≥8 元素', async () => {
 /* ---------------- drawio ---------------- */
 
 test('A-IO-1 @smoke drawio 常见：三步流程图', async () => {
-  const r = await runDrawTask(token, { engine: 'drawio', message: '画一个三步流程图：开始 → 处理 → 结束，从上到下排列' })
+  const r = await runDrawTask(token, { engine: 'drawio', message: 'Draw a three-step flowchart from top to bottom: Start, Process, End.' })
   expectDrawBaseline(r, 'drawio')
   expect(validateDrawio(r.finalSource)).toBeNull()
 })

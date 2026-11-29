@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -225,8 +227,8 @@ func boundedFile(file SourceFile) SourceFile {
 
 func (r *Reverse) synthesizeReverseDocument(ctx context.Context, project Project, spec sectionSpec, facts []SourceFile) (string, error) {
 	result, err := r.provider.Complete(ctx, generationruntime.CompletionRequest{
-		Model: r.model, MaxTokens: 2400, Temperature: 0.2,
-		SystemPrompt: "你是代码项目逆向设计还原器。只能根据输入事实写中文 Markdown；事实不足时明确写‘证据不足’，不得编造。每条事实断言都附对应的 [证据](...) 链接。只输出一个 JSON 对象：{\"markdown\":\"...\"}，正文不可含 YAML front-matter。",
+		Model: r.model, MaxTokens: 2400, Temperature: 0.2, JSONObject: true,
+		SystemPrompt: "Write a short reverse-design note in Chinese using only the supplied facts. If evidence is insufficient, say so explicitly. Cite each claim with the supplied URL in a [证据](...) link. Return a single JSON object with one string field named markdown. Omit YAML front matter. Limit your answer to a few concrete observations.",
 		UserPrompt:   reversePrompt(project, spec, facts),
 	})
 	if err != nil {
@@ -250,14 +252,14 @@ func (r *Reverse) synthesizeReverseDocument(ctx context.Context, project Project
 
 func reversePrompt(project Project, spec sectionSpec, facts []SourceFile) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "项目：%s\n语言：%s\n还原分节：%s\n", project.Name, project.Language, spec.Name)
+	fmt.Fprintf(&b, "Project: %s\nLanguage: %s\nSection: %s\n", project.Name, project.Language, spec.Name)
 	if len(facts) == 0 {
-		b.WriteString("没有足够的对应事实；请输出简短的‘证据不足’说明。\n")
+		b.WriteString("This section has no corresponding facts. Return a short statement of insufficient evidence.\n")
 		return b.String()
 	}
-	b.WriteString("事实：\n")
+	b.WriteString("Source facts:\n")
 	for _, file := range facts {
-		fmt.Fprintf(&b, "- 路径：%s\n  证据：%s\n  内容：\n%s\n", file.Path, evidenceURL(project.ID, file.Path), file.Content)
+		fmt.Fprintf(&b, "- Source: %s\n  Evidence URL: %s\n  Contents:\n%s\n", file.Path, evidenceURL(project.ID, file.Path), file.Content)
 	}
 	return b.String()
 }
@@ -274,6 +276,21 @@ type paradigmOutput struct {
 	BodyMarkdown  string `json:"body_markdown"`
 }
 
+// The prose comes from the model. Section names and links are product identifiers
+// and can be assembled from the eight Space files that were actually published.
+var paradigmSections = []struct {
+	Key, Title string
+	Sources    []int
+}{
+	{"positioning", "定位与理念", []int{1}},
+	{"architecture", "架构章法", []int{2}},
+	{"data_interfaces", "数据与接口章法", []int{3, 4}},
+	{"engineering", "工程惯例", []int{5, 7}},
+	{"operations", "部署运维章法", []int{6}},
+	{"user_experience", "UI·UX 章法", []int{8}},
+	{"limits", "适用边界", []int{1, 8}},
+}
+
 func (r *Reverse) synthesizeParadigm(ctx context.Context, project Project, docs []reverseDocument) (paradigmOutput, error) {
 	// 跳② 把八件套全文拼进单次 completion。逐份限长，否则大项目（如 doris）拼接后
 	// 超模型上下文窗口，LLM 调用失败（ErrLLMFailed）——与跳① boundedFile 同款纪律。
@@ -284,12 +301,12 @@ func (r *Reverse) synthesizeParadigm(ctx context.Context, project Project, docs 
 		if runes := []rune(body); len(runes) > perDocMaxRunes {
 			body = string(runes[:perDocMaxRunes]) + "\n[内容已截断]"
 		}
-		fmt.Fprintf(&source, "\n### %s\n%s\n", doc.Spec.Name, body)
+		fmt.Fprintf(&source, "\n### %s\nEvidence URL: %s\n%s\n", doc.Spec.Name, evidenceURL(project.ID, doc.Spec.Path), body)
 	}
 	result, err := r.provider.Complete(ctx, generationruntime.CompletionRequest{
-		Model: r.model, MaxTokens: 5000, Temperature: 0.2,
-		SystemPrompt: "你是代码范式抽取器。根据逆向设计态八件套抽掉项目专名，写可迁移的中文工程方法论。只输出 JSON：{title,summary,applicability,body_markdown}。body_markdown 不含 front-matter 或一级标题，且严格按七个二级标题：定位与理念、架构章法、数据与接口章法、工程惯例、部署运维章法、UI·UX 章法、适用边界。每节必须非空，并至少有一个 [证据](/projects/<id>/space?path=...) 链接。",
-		UserPrompt:   fmt.Sprintf("项目：%s\n项目 ID：%s\n八件套：%s", project.Name, project.ID, source.String()),
+		Model: r.model, MaxTokens: 5000, Temperature: 0.2, JSONObject: true,
+		SystemPrompt: "Extract a reusable engineering method in Chinese from the eight supplied notes. Return one JSON object with exactly these top-level fields: title (string), summary (string), applicability (short string), and sections (object). The sections object has exactly seven string fields: positioning (note 1), architecture (note 2), data_interfaces (notes 3 and 4), engineering (notes 5 and 7), operations (note 6), user_experience (note 8), limits (notes 1 and 8). For each field write one short paragraph grounded only in the indicated notes. State missing evidence explicitly. Omit Markdown headings and links; the renderer supplies the published source references.",
+		UserPrompt:   fmt.Sprintf("Project: %s\nProject ID: %s\nSource notes: %s", project.Name, project.ID, source.String()),
 	})
 	if err != nil {
 		return paradigmOutput{}, fmt.Errorf("%w: %v", ErrLLMFailed, err)
@@ -297,22 +314,38 @@ func (r *Reverse) synthesizeParadigm(ctx context.Context, project Project, docs 
 	if result == nil || strings.TrimSpace(result.Content) == "" {
 		return paradigmOutput{}, fmt.Errorf("%w: empty paradigm", ErrLLMFailed)
 	}
-	var output paradigmOutput
-	if err := decodeJSONObject(result.Content, &output); err != nil {
+	var response struct {
+		Title         string            `json:"title"`
+		Summary       string            `json:"summary"`
+		Applicability string            `json:"applicability"`
+		Sections      map[string]string `json:"sections"`
+	}
+	if err := decodeJSONObject(result.Content, &response); err != nil {
 		return paradigmOutput{}, err
 	}
-	output.Title, output.Summary, output.Applicability, output.BodyMarkdown = strings.TrimSpace(output.Title), strings.TrimSpace(output.Summary), strings.TrimSpace(output.Applicability), strings.TrimSpace(output.BodyMarkdown)
-	// applicability 顶层字段与 body 的「适用边界」末节承载同一信息，模型常只填后者；
-	// 顶层为空时从末节派生，避免冗余 schema 造成必败（与 S5a drafting 同款根治）。
+	output := paradigmOutput{Title: strings.TrimSpace(response.Title), Summary: strings.TrimSpace(response.Summary), Applicability: strings.TrimSpace(response.Applicability)}
 	if output.Applicability == "" {
-		output.Applicability = sectionBody(output.BodyMarkdown, "适用边界")
+		output.Applicability = strings.TrimSpace(response.Sections["limits"])
 	}
-	if output.Title == "" || output.Summary == "" || output.Applicability == "" || strings.HasPrefix(output.BodyMarkdown, "---") {
+	if output.Title == "" || output.Summary == "" || output.Applicability == "" || len(response.Sections) != len(paradigmSections) {
 		return paradigmOutput{}, fmt.Errorf("%w: paradigm fields are incomplete", ErrInvalidLLMOutput)
 	}
-	if err := validateParadigmSections(output.BodyMarkdown); err != nil {
-		return paradigmOutput{}, err
+	var markdown strings.Builder
+	for _, spec := range paradigmSections {
+		body := strings.TrimSpace(response.Sections[spec.Key])
+		if body == "" || strings.HasPrefix(body, "---") || strings.HasPrefix(body, "#") || strings.Contains(body, "\n#") {
+			return paradigmOutput{}, fmt.Errorf("%w: invalid paragraph for %s", ErrInvalidLLMOutput, spec.Key)
+		}
+		fmt.Fprintf(&markdown, "## %s\n\n%s\n\n", spec.Title, body)
+		for i, number := range spec.Sources {
+			if i > 0 {
+				markdown.WriteString(" · ")
+			}
+			fmt.Fprintf(&markdown, "[证据](%s)", evidenceURL(project.ID, sections[number-1].Path))
+		}
+		markdown.WriteString("\n\n")
 	}
+	output.BodyMarkdown = strings.TrimSpace(markdown.String())
 	return output, nil
 }
 
@@ -331,55 +364,8 @@ func decodeJSONObject(raw string, target any) error {
 		return fmt.Errorf("%w: decode JSON: %v", ErrInvalidLLMOutput, err)
 	}
 	var trailing any
-	if err := decoder.Decode(&trailing); err == nil {
+	if err := decoder.Decode(&trailing); err != io.EOF {
 		return fmt.Errorf("%w: trailing JSON", ErrInvalidLLMOutput)
-	}
-	return nil
-}
-
-// sectionBody 返回指定二级标题小节的正文（去空白）；未命中返回空串。
-func sectionBody(markdown, title string) string {
-	lines := strings.Split(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n")
-	var body strings.Builder
-	capturing := false
-	for _, line := range lines {
-		if heading, ok := strings.CutPrefix(line, "## "); ok {
-			capturing = strings.TrimSpace(heading) == title
-			continue
-		}
-		if capturing {
-			body.WriteString(line)
-			body.WriteByte('\n')
-		}
-	}
-	return strings.TrimSpace(body.String())
-}
-
-func validateParadigmSections(markdown string) error {
-	want := []string{"定位与理念", "架构章法", "数据与接口章法", "工程惯例", "部署运维章法", "UI·UX 章法", "适用边界"}
-	lines := strings.Split(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n")
-	got := make([]string, 0, len(want))
-	bodies := make([]strings.Builder, 0, len(want))
-	current := -1
-	for _, line := range lines {
-		if strings.HasPrefix(line, "## ") {
-			got = append(got, strings.TrimSpace(strings.TrimPrefix(line, "## ")))
-			bodies = append(bodies, strings.Builder{})
-			current = len(bodies) - 1
-			continue
-		}
-		if current >= 0 {
-			bodies[current].WriteString(line)
-			bodies[current].WriteByte('\n')
-		}
-	}
-	if len(got) != len(want) {
-		return fmt.Errorf("%w: second-level section count = %d", ErrInvalidLLMOutput, len(got))
-	}
-	for i, name := range want {
-		if got[i] != name || strings.TrimSpace(bodies[i].String()) == "" || !strings.Contains(bodies[i].String(), "[证据](") {
-			return fmt.Errorf("%w: invalid section %q", ErrInvalidLLMOutput, name)
-		}
 	}
 	return nil
 }
@@ -398,12 +384,12 @@ func reversePaths(docs []reverseDocument) []string {
 }
 
 func evidenceURL(projectID uuid.UUID, filePath string) string {
+	root := "/codesets/" + projectID.String()
 	if strings.HasPrefix(filePath, "图谱/") {
-		return "/projects/" + projectID.String() + "/visual"
+		return root + "/graph"
 	}
-	return "/projects/" + projectID.String() + "/space?path=" + pathEscape(filePath)
-}
-
-func pathEscape(value string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(value, " ", "%20"), "#", "%23")
+	if filePath == "项目元数据" {
+		return root
+	}
+	return root + "/space?path=" + url.QueryEscape(filePath)
 }

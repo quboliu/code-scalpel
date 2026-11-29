@@ -92,6 +92,7 @@ func (e *Extractor) Extract(ctx context.Context, job models.ParadigmExtractionJo
 
 	result, err := e.provider.Complete(ctx, generationruntime.CompletionRequest{
 		Model:        e.model,
+		JSONObject:   true,
 		SystemPrompt: extractionSystemPrompt(input),
 		UserPrompt:   extractionUserPrompt(input),
 		MaxTokens:    6000,

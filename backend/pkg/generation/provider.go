@@ -11,6 +11,7 @@ type Message struct {
 // CompletionRequest represents one provider completion request.
 type CompletionRequest struct {
 	Model        string
+	JSONObject   bool // Request a structured answer for extraction prompts that require a JSON object.
 	SystemPrompt string
 	UserPrompt   string
 	History      []Message // Optional conversation history (inserted between system and user prompts)

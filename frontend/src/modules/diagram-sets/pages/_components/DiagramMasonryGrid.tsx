@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCcw } from 'lucide-react'
-import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import { LibraryDiagramPreview } from '../../components/LibraryDiagramPreview'
 import type { DiagramSetRow } from '@/components/draw/hooks/useDiagramSets'
 import {
     RENDERABLE_ENGINES,
@@ -207,8 +207,8 @@ function DiagramTile({ diagram, onOpen, onReindex, selected, onToggleSelect }: {
                     <img src={thumbnailSrc} alt={diagram.name} loading="lazy" onError={() => setMode(renderable ? 'render' : 'placeholder')} className="block w-full bg-white" />
                 ) : null}
                 {mode === 'render' ? (
-                    <GraphRenderer
-                        engine={diagram.engine as GraphEngine}
+                    <LibraryDiagramPreview
+                        engine={diagram.engine}
                         source={diagram.source}
                         interactionMode="static"
                         errorMode="summary"

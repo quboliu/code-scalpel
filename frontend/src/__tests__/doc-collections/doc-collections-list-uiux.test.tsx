@@ -146,6 +146,17 @@ describe('/doc-collections 列表 UIUX（T8-G）', () => {
         expect(mocks.listTags).toHaveBeenCalledWith('col-1')
     })
 
+    it('shows documents and reads tags across every owned collection', async () => {
+        mockLibrary(1)
+        mocks.listCollections.mockResolvedValue({ collections: [{ id: 'col-1', slug: 'default' }, { id: 'review', slug: 'review' }] })
+        mocks.listDocuments.mockImplementation(async (id: string) => ({
+            documents: makeDocs(1).map(doc => ({ ...doc, id: id + '-doc', title: id + ' review' })),
+        }))
+        renderPage()
+        await waitForRows(2)
+        expect(mocks.listTags).toHaveBeenCalledWith('review')
+    })
+
     it('预览 URL 闭环：点击缩略区/行写回 ?doc=（replace + scroll:false，保留无关参数）', async () => {
         mocks.search = 'foo=bar'
         mockLibrary(2)

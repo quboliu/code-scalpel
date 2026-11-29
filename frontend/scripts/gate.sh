@@ -135,7 +135,7 @@ run_studio_st_gate() {
   echo
   echo "==> gate: studio-st smoke（真实栈症状级冒烟，~30s）"
   local api="${ST_API_URL:-http://localhost:8080/api/v1}"
-  local ui="${E2E_BASE_URL:-http://192.168.67.3:8000}"
+  local ui="${E2E_BASE_URL:-http://127.0.0.1:8000}"
   if ! curl -sf -o /dev/null --max-time 5 "${api%/api/v1}/ready" || ! curl -sf -o /dev/null --max-time 5 "$ui/studio"; then
     cat >&2 <<MSG
 gate: studio-st smoke 被触发但真实栈不可达（backend ${api} / frontend ${ui}）。

@@ -111,14 +111,20 @@ func (c *OpenAICompatibleClient) chatURL() string {
 // --- Internal types (OpenAI-compatible JSON format) ---
 
 type oaiChatRequest struct {
-	Model         string            `json:"model"`
-	Messages      []oaiOutMessage   `json:"messages"`
-	Stream        bool              `json:"stream"`
-	MaxTokens     int               `json:"max_tokens,omitempty"`
-	Temperature   float64           `json:"temperature,omitempty"`
-	Tools         []ToolDefinition  `json:"tools,omitempty"`
-	ToolChoice    any               `json:"tool_choice,omitempty"`
-	StreamOptions *oaiStreamOptions `json:"stream_options,omitempty"`
+	Model          string            `json:"model"`
+	Messages       []oaiOutMessage   `json:"messages"`
+	Stream         bool              `json:"stream"`
+	MaxTokens      int               `json:"max_tokens,omitempty"`
+	Temperature    float64           `json:"temperature,omitempty"`
+	Tools          []ToolDefinition  `json:"tools,omitempty"`
+	ToolChoice     any               `json:"tool_choice,omitempty"`
+	ResponseFormat *oaiMode          `json:"response_format,omitempty"`
+	Thinking       *oaiMode          `json:"thinking,omitempty"`
+	StreamOptions  *oaiStreamOptions `json:"stream_options,omitempty"`
+}
+
+type oaiMode struct {
+	Type string `json:"type"`
 }
 
 type oaiStreamOptions struct {
@@ -207,6 +213,13 @@ func (c *OpenAICompatibleClient) Complete(ctx context.Context, req CompletionReq
 		Temperature: temperature,
 	}
 
+	// DeepSeek reasoning shares the output budget. Structured extraction needs
+	// the final JSON body even when the per-section budget is small.
+	if req.JSONObject && c.name == "deepseek" {
+		payload.ResponseFormat = &oaiMode{Type: "json_object"}
+		payload.Thinking = &oaiMode{Type: "disabled"}
+	}
+
 	parsed, err := c.doChat(ctx, payload)
 	if err != nil {
 		return nil, err
@@ -215,6 +228,22 @@ func (c *OpenAICompatibleClient) Complete(ctx context.Context, req CompletionReq
 		return nil, fmt.Errorf("%s returned no choices", c.name)
 	}
 
+	if payload.ResponseFormat != nil {
+		choice := parsed.Choices[0]
+		if choice.Message.Content == nil || strings.TrimSpace(*choice.Message.Content) == "" || choice.FinishReason == "length" {
+			if choice.FinishReason == "length" && payload.MaxTokens > 0 && payload.MaxTokens < 8192 {
+				payload.MaxTokens = min(2*payload.MaxTokens, 8192)
+			}
+			payload.Messages = append(payload.Messages, oaiOutMessage{Role: "user", Content: "Return one complete JSON object matching the requested schema. Keep field values concise."})
+			parsed, err = c.doChat(ctx, payload)
+			if err != nil {
+				return nil, err
+			}
+			if len(parsed.Choices) == 0 || parsed.Choices[0].FinishReason == "length" {
+				return nil, fmt.Errorf("%s did not return a complete JSON object", c.name)
+			}
+		}
+	}
 	msgContent := parsed.Choices[0].Message.Content
 	if msgContent == nil || strings.TrimSpace(*msgContent) == "" {
 		return nil, fmt.Errorf("%s returned empty content", c.name)

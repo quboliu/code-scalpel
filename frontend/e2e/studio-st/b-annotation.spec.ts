@@ -77,14 +77,14 @@ test('B-IO-1 @smoke drawio 框选 cell 改颜色：必须走 cell_patches，非�
     await setDiagramSource(token, node.ref_id!, DRAWIO_FIXTURE)
     const r = await runDrawTask(token, {
       engine: 'drawio',
-      message: '把我框选的这个节点改成红色（红底深红边）',
+      message: 'Give the selected node a red fill and a dark red border.',
       source: DRAWIO_FIXTURE,
       diagram_set_id: node.ref_id!,
       annotations: [
         {
           kind: 'marquee',
           region: { x: 0.02, y: 0.2, w: 0.15, h: 0.1 },
-          comment: '把它改成红色',
+          comment: 'Change the selected node to red.',
           targets: [{ cell_id: 'n2', cell_kind: 'vertex', confidence: 0.95 }],
         },
       ],

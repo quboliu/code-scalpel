@@ -19,7 +19,7 @@ export const TAG_NOISE = new Set(
     ['mermaid', 'graphviz', 'd2', 'plantuml', 'excalidraw', 'drawio', 'markmap', 'sample', 'basic'].map((tag) => tag.toLowerCase()),
 )
 
-export const RENDERABLE_ENGINES: ReadonlySet<string> = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
+export const RENDERABLE_ENGINES: ReadonlySet<string> = new Set(['mermaid', 'graphviz', 'd2', 'plantuml', 'markmap', 'excalidraw', 'drawio'])
 
 export function colsFor(width: number) {
     return width < 520 ? 1 : width < 900 ? 2 : 3

@@ -53,11 +53,24 @@ func NewQueue(db *gorm.DB) *Queue {
 // processing row exists. A failed row is revived so attempts remain useful and
 // an unconfigured LLM does not grow one history row per backfill tick.
 func (q *Queue) Enqueue(ctx context.Context, assetKind models.ParadigmAssetKind, assetID uuid.UUID) error {
-	_, err := q.enqueue(ctx, assetKind, assetID)
+	_, err := q.enqueue(ctx, assetKind, assetID, uuid.Nil)
 	return err
 }
 
-func (q *Queue) enqueue(ctx context.Context, assetKind models.ParadigmAssetKind, assetID uuid.UUID) (bool, error) {
+// RetryExhausted starts a new history row for one specific exhausted job after
+// an operator corrects its cause. Replaying the same command cannot start a second job.
+func (q *Queue) RetryExhausted(ctx context.Context, failedID uuid.UUID) (bool, error) {
+	var job models.ParadigmExtractionJob
+	if err := q.db.WithContext(ctx).First(&job, "id = ?", failedID).Error; err != nil {
+		return false, err
+	}
+	if job.Status != models.ParadigmExtractionJobFailed || job.Attempts < MaxAttempts {
+		return false, errors.New("the selected extraction job has not exhausted its retry budget")
+	}
+	return q.enqueue(ctx, job.AssetKind, job.AssetID, failedID)
+}
+
+func (q *Queue) enqueue(ctx context.Context, assetKind models.ParadigmAssetKind, assetID, exhaustedID uuid.UUID) (bool, error) {
 	if q == nil || q.db == nil {
 		return false, errors.New("paradigm extraction queue is not configured")
 	}
@@ -97,9 +110,14 @@ func (q *Queue) enqueue(ctx context.Context, assetKind models.ParadigmAssetKind,
 		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("asset_kind = ? AND asset_id = ?", assetKind, assetID).
 			Order("created_at DESC, id DESC").First(&latest).Error
-		if err == nil && latest.Status == models.ParadigmExtractionJobFailed {
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if exhaustedID != uuid.Nil && (err != nil || latest.ID != exhaustedID) {
+			return nil
+		}
+		if err == nil && latest.Status == models.ParadigmExtractionJobFailed && exhaustedID == uuid.Nil {
 			if latest.Attempts >= MaxAttempts {
-				// 尝试额度耗尽：保留 failed 终态与错误现场，不复活。
 				return nil
 			}
 			result := tx.Model(&models.ParadigmExtractionJob{}).
@@ -115,10 +133,6 @@ func (q *Queue) enqueue(ctx context.Context, assetKind models.ParadigmAssetKind,
 			created = result.RowsAffected == 1
 			return nil
 		}
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-
 		job := &models.ParadigmExtractionJob{
 			ID:        uuid.New(),
 			AssetKind: assetKind,
@@ -317,7 +331,7 @@ func (q *Queue) EnqueueMissingSystemParadigms(ctx context.Context, limit int) (i
 
 	enqueued := 0
 	for _, asset := range missing {
-		created, err := q.enqueue(ctx, asset.AssetKind, asset.AssetID)
+		created, err := q.enqueue(ctx, asset.AssetKind, asset.AssetID, uuid.Nil)
 		if err != nil {
 			return enqueued, err
 		}
@@ -365,7 +379,7 @@ func (q *Queue) EnqueueMissingSystemCodesetParadigms(ctx context.Context, limit 
 	}
 	enqueued := 0
 	for _, asset := range missing {
-		created, err := q.enqueue(ctx, models.ParadigmAssetKindCodeset, asset.AssetID)
+		created, err := q.enqueue(ctx, models.ParadigmAssetKindCodeset, asset.AssetID, uuid.Nil)
 		if err != nil {
 			return enqueued, err
 		}

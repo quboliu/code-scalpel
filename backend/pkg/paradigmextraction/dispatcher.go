@@ -237,9 +237,13 @@ func (d *Dispatcher) recoverOnce(ctx context.Context, logger *slog.Logger) {
 
 func publicJobError(err error) error {
 	switch {
-	case errors.Is(err, ErrLLMUnavailable):
+	case errors.Is(err, ErrLLMUnavailable), errors.Is(err, codesetreverse.ErrLLMUnavailable):
 		return errors.New("LLM provider is not configured; extraction will retry")
-	case errors.Is(err, ErrInvalidLLMOutput):
+	case errors.Is(err, codesetreverse.ErrInsufficientEvidence):
+		return errors.New("too few reverse-design sections contain source evidence")
+	case errors.Is(err, codesetreverse.ErrLLMFailed):
+		return errors.New("the model could not complete reverse-design synthesis")
+	case errors.Is(err, ErrInvalidLLMOutput), errors.Is(err, codesetreverse.ErrInvalidLLMOutput):
 		return errors.New("LLM output did not satisfy the extraction contract; extraction will retry")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return errors.New("extraction was interrupted; extraction will retry")

@@ -143,7 +143,6 @@ func newPromoteTestDB(t *testing.T) *gorm.DB {
 			markdown               text,
 			framework              text,
 			attachments            text not null default '{}',
-			bound_template_version_id text,
 			current_revision_id    text,
 			published_revision_id  text,
 			forked_from_id text,

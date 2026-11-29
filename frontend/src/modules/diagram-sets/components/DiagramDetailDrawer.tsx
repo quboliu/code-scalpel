@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Globe, Loader2, Lock, Maximize2, RefreshCcw, Trash2, UploadCloud } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
+import { LibraryDiagramPreview } from './LibraryDiagramPreview'
+import { RENDERABLE_ENGINES } from '../pages/_components/diagram-sets-model'
 import { ParadigmSoulStrip } from '@/components/paradigms/ParadigmSoulStrip'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 
-const RENDERABLE_ENGINES: ReadonlySet<string> = new Set(['mermaid', 'graphviz', 'd2', 'plantuml'])
+
 import {
     deleteDiagramSet,
     reindexDiagramSet,
@@ -196,8 +197,8 @@ export function DiagramDetailDrawer({ diagram, open, onClose, onChanged, onDelet
                             否则 fallback 提示「该引擎不支持内嵌预览」。 */}
                         {RENDERABLE_ENGINES.has(diagram.engine) && diagram.source.length > 0 ? (
                             <div className="aspect-video w-full overflow-hidden rounded-md border border-border bg-white">
-                                <GraphRenderer
-                                    engine={diagram.engine as GraphEngine}
+                                <LibraryDiagramPreview
+                                    engine={diagram.engine}
                                     source={diagram.source}
                                     interactionMode="static"
                                     fit

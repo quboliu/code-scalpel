@@ -71,25 +71,35 @@ function DocCollectionsInner() {
         // 默认 collection 很少变化：十分钟内复用缓存，不做 sessionStorage 持久化。
         staleTime: 10 * 60 * 1000,
     })
-    const defaultCollectionId = useMemo(() => {
-        const list = collectionsQuery.data?.collections || []
-        return (list.find((c) => c.slug === 'default') || list[0])?.id
-    }, [collectionsQuery.data])
-
+    const collectionIds = useMemo(
+        () => (collectionsQuery.data?.collections || []).map(collection => collection.id).sort(),
+        [collectionsQuery.data],
+    )
     const documentsQuery = useQuery({
-        enabled: !!defaultCollectionId,
-        queryKey: ['doc-flat', defaultCollectionId],
-        queryFn: () => api.docCollections.listDocuments(defaultCollectionId!),
+        enabled: collectionsQuery.isSuccess,
+        queryKey: ['doc-flat', collectionIds],
+        queryFn: async () => {
+            const pages = await Promise.all(collectionIds.map(id => api.docCollections.listDocuments(id)))
+            return pages.flatMap(page => page.documents || [])
+        },
     })
-
     const tagsQuery = useQuery({
-        enabled: !!defaultCollectionId,
-        queryKey: ['doc-flat-tags', defaultCollectionId],
-        queryFn: () => api.docCollections.listTags(defaultCollectionId!),
+        enabled: collectionsQuery.isSuccess,
+        queryKey: ['doc-flat-tags', collectionIds],
+        queryFn: async () => {
+            const pages = await Promise.all(collectionIds.map(id => api.docCollections.listTags(id)))
+            const merged = new Map<string, DocumentTagCount>()
+            for (const page of pages) {
+                for (const tag of page.tags || []) {
+                    const existing = merged.get(tag.name)
+                    merged.set(tag.name, existing ? { ...existing, count: existing.count + tag.count } : tag)
+                }
+            }
+            return Array.from(merged.values())
+        },
     })
-
-    const allDocuments: DocumentItem[] = useMemo(() => documentsQuery.data?.documents || [], [documentsQuery.data?.documents])
-    const tags: DocumentTagCount[] = useMemo(() => tagsQuery.data?.tags || [], [tagsQuery.data?.tags])
+    const allDocuments: DocumentItem[] = useMemo(() => documentsQuery.data || [], [documentsQuery.data])
+    const tags: DocumentTagCount[] = useMemo(() => tagsQuery.data || [], [tagsQuery.data])
     const isLoading = collectionsQuery.isLoading || documentsQuery.isLoading || tagsQuery.isLoading
 
     const library = useDocLibrary(allDocuments, tags, locale, previewDocId)

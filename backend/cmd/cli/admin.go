@@ -4,6 +4,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/google/uuid"
+	"github.com/quboliu/code-scalpel/backend/pkg/paradigmextraction"
 	"os"
 	"time"
 
@@ -19,6 +21,8 @@ func runAdminCommand(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "retry-paradigm":
+		return runRetryParadigm(args[1:])
 	case "backfill-artifact-diagrams":
 		return runBackfillArtifactDiagramsCommand(args[1:])
 	default:
@@ -84,7 +88,37 @@ func runBackfillArtifactDiagramsCommand(args []string) error {
 	return nil
 }
 
+func runRetryParadigm(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: code-scalpel admin retry-paradigm <exhausted-job-id>")
+	}
+	id, err := uuid.Parse(args[0])
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	db, err := database.Connect(cfg.Database)
+	if err != nil {
+		return err
+	}
+	if conn, err := db.DB(); err == nil {
+		defer conn.Close()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	queued, err := paradigmextraction.NewQueue(db).RetryExhausted(ctx, id)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("previous_job=%s queued=%t\n", id, queued)
+	return nil
+}
+
 func printAdminUsage() {
 	fmt.Println(`Usage:
+  code-scalpel admin retry-paradigm <exhausted-job-id>
   code-scalpel admin backfill-artifact-diagrams [--dry-run] [--skip-neo4j] [--json] [--timeout 10m]`)
 }

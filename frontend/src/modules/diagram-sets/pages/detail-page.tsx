@@ -35,7 +35,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
 import { cn, formatDate } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
-import { GraphRenderer, ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
+import { ENGINE_META, type GraphEngine } from '@/components/graph-renderer'
+import { LibraryDiagramPreview, isNativePreview, nativePreviewLabels } from '../components/LibraryDiagramPreview'
 import { ParamPanel, serializeParams } from '@/components/graph-renderer/param-panel'
 import { CardSkeleton } from '@/components/hf/CardSkeleton'
 import { EmptyState } from '@/components/hf/EmptyState'
@@ -138,9 +139,11 @@ export default function DiagramSetDetailPage() {
     // 非 builtin 兜底，避免 owner 自己的图被误锁。
     const canEdit = diagram?.can_edit ?? !isBuiltin
 
-    const engineKey = (diagram?.engine || 'mermaid') as GraphEngine
-    const meta = ENGINE_META[engineKey] || ENGINE_META.mermaid
-    const paramPreamble = useMemo(() => serializeParams(engineKey, paramValues), [engineKey, paramValues])
+    const engine = diagram?.engine || 'mermaid'
+    const engineKey = engine as GraphEngine
+    const native = isNativePreview(engine)
+    const meta = native ? { label: nativePreviewLabels[engine], icon: '' } : ENGINE_META[engineKey] || ENGINE_META.mermaid
+    const paramPreamble = useMemo(() => native ? '' : serializeParams(engineKey, paramValues), [engineKey, native, paramValues])
     const renderedSource = paramPreamble + userSource
 
     // 初始加载完成后建立基线并播种草稿：源码 + 安全解析的 theme_config.params。
@@ -149,15 +152,15 @@ export default function DiagramSetDetailPage() {
         if (seededRef.current) return
         if (!versionsQuery.data || !diagram) return
         const latest = versionsQuery.data.versions?.[0]
-        const source = latest?.template_body ?? ''
+        const source = latest?.template_body || diagram.source || ''
         const seedParams = readThemeParams(latest?.theme_config)
         seededRef.current = true
         baselineRef.current = { source, params: seedParams }
         setUserSource(source)
         setParamValues(seedParams)
         // 初始内容立即可预览，不额外等 350ms debounce。
-        setPreviewSource(serializeParams(engineKey, seedParams) + source)
-    }, [versionsQuery.data, diagram, engineKey])
+        setPreviewSource((native ? '' : serializeParams(engineKey, seedParams)) + source)
+    }, [versionsQuery.data, diagram, engineKey, native])
 
     // #1：完整 rendered source（参数前缀 + 源码）350ms debounce 后再喂给 GraphRenderer；
     // 参数改动经由 paramPreamble 进入同一 debounce。替换/取消 timer，卸载后不再 set state。
@@ -469,15 +472,15 @@ export default function DiagramSetDetailPage() {
                                 {previewStale ? t('diagramSets.detail.previewUpdating') : ''}
                             </span>
                         </div>
-                        <GraphRenderer
-                            engine={engineKey}
+                        <LibraryDiagramPreview
+                            engine={engine}
                             source={previewSource}
                             className="min-h-[380px] flex-1 rounded-none border-0"
                         />
                     </section>
                 </div>
 
-                <div className="overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
+                {!native && <div className="overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
                     <div className="border-b border-gray-100 bg-gray-50 px-4 py-2.5 dark:border-gray-800 dark:bg-gray-900">
                         <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                             {meta.icon} {t('diagramSets.detail.paramsTitle', { engine: meta.label })}
@@ -486,7 +489,7 @@ export default function DiagramSetDetailPage() {
                     <div className="p-3">
                         <ParamPanel engine={engineKey} values={paramValues} onChange={handleParamChange} />
                     </div>
-                </div>
+                </div>}
 
 
                 <div className="overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">

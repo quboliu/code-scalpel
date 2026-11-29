@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { BookOpen, FolderGit2 } from 'lucide-react'
 
 import StudioShell from '@/components/studio/StudioShell'
@@ -36,6 +36,7 @@ function useNarrowViewport(): boolean {
 
 export function SpaceStudioView({ projectId }: { projectId: string }) {
     const router = useRouter()
+    const initialPath = useSearchParams().get('path')
     const { t } = useI18n()
     const [lexiconOpen, setLexiconOpen] = useState(false)
     const narrowViewport = useNarrowViewport()
@@ -97,6 +98,8 @@ export function SpaceStudioView({ projectId }: { projectId: string }) {
             </div>
             <div className="flex min-h-0 flex-1 overflow-hidden">
                 <StudioShell
+                    key={JSON.stringify([projectId, initialPath])}
+                    initialPath={initialPath}
                     initialScope={{ kind: 'codeset', projectId }}
                     lockScope
                     readOnly

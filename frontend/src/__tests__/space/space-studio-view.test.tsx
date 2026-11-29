@@ -138,7 +138,7 @@ describe('T5-D Lexicon 触发器（toolbarActions，桌面）', () => {
 describe('T5-D Lexicon 窄屏抽屉', () => {
     it('窄屏：trigger 仍在工具条可达，点击后 Lexicon 经 dialog/drawer 呈现', async () => {
         stubMatchMedia(true)
-        renderView()
+        const { unmount } = renderView()
         // 窄屏工具条（非资产抽屉内）承载 trigger。
         const slot = await screen.findByTestId('studio-toolbar-actions')
         const toggle = within(slot).getByTestId('space-lexicon-toggle')
@@ -149,5 +149,11 @@ describe('T5-D Lexicon 窄屏抽屉', () => {
         expect(dialog.textContent).toContain('Lexicon')
         // 抽屉内复用同一面板内容（词条类型分段开关）。
         expect(within(dialog).getByText('概念')).toBeTruthy()
+        // Radix restores focus on the next tick. Let the dialog finish in its own jsdom realm.
+        const focusRestored = new Promise<void>(resolve =>
+            dialog.addEventListener('focusScope.autoFocusOnUnmount', () => resolve(), { once: true }),
+        )
+        unmount()
+        await focusRestored
     })
 })

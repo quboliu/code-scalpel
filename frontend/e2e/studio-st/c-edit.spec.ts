@@ -26,7 +26,7 @@ test('C-MM-1 @smoke mermaid 增量：加超时分支，原节点全保留', asyn
     await setDiagramSource(token, node.ref_id!, MM_FIXTURE)
     const r = await runDrawTask(token, {
       engine: 'mermaid',
-      message: '在「支付」后加一个「支付超时」分支，超时后连到「失败」',
+      message: 'Add a payment timeout branch after the existing payment node C and connect it to the failure node D. Use the same language as the other labels and keep the existing nodes.',
       source: MM_FIXTURE,
       diagram_set_id: node.ref_id!,
     })

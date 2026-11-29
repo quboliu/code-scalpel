@@ -45,7 +45,18 @@ const (
 	ThumbnailPending DiagramThumbnailStatus = "pending"
 	ThumbnailReady   DiagramThumbnailStatus = "ready"
 	ThumbnailFailed  DiagramThumbnailStatus = "failed"
+	ThumbnailClient  DiagramThumbnailStatus = "client"
 )
+
+// ClientRenderedThumbnail identifies engines whose native preview is produced by the browser.
+func ClientRenderedThumbnail(engine string) bool {
+	switch engine {
+	case "markmap", "excalidraw", "drawio":
+		return true
+	default:
+		return false
+	}
+}
 
 // DiagramSet is one reusable diagram template, persistable user creation or
 // AI-generated artifact. The source string is the engine DSL itself.

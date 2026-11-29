@@ -127,9 +127,11 @@ func (r *ThumbnailRunner) drainOnce(ctx context.Context, logger *slog.Logger) in
 
 // reconcileOne renders, uploads and flips the status for one diagram.
 func (r *ThumbnailRunner) reconcileOne(ctx context.Context, logger *slog.Logger, row *models.DiagramSet) {
-	// Engines with no server-side render path (drawio / excalidraw): flip to
-	// `failed` once so the reconciler stops re-selecting them; the card keeps
-	// its tinted placeholder.
+	// Client-rendered diagrams are valid terminal previews.
+	if models.ClientRenderedThumbnail(row.Engine) {
+		r.terminate(logger, row.ID, models.ThumbnailClient, "")
+		return
+	}
 	if !r.cfg.Renderer.Supported(row.Engine) {
 		r.terminate(logger, row.ID, models.ThumbnailFailed, "")
 		return

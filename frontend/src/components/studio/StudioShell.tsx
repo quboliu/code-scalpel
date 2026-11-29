@@ -87,6 +87,7 @@ function useNarrowViewport(): boolean {
 export type StudioShellProps = {
   /** 初始 scope（默认个人空间）。 */
   initialScope?: StudioScope
+  initialPath?: string | null
   /** 钉死 scope：隐藏切换器（codeset Space 页用）。 */
   lockScope?: boolean
   /** 只读模式：树上无新建/重命名/移动，画布只可查看。 */
@@ -109,6 +110,7 @@ export type StudioShellProps = {
 
 export default function StudioShell({
   initialScope,
+  initialPath,
   lockScope = false,
   readOnly = false,
   allowDelete,
@@ -165,7 +167,7 @@ export default function StudioShell({
   const visualExporterRef = useRef<VisualImageExporter | null>(null)
   // 深链中的待定位目标（树加载完成后消费一次）。
   const pendingSelectRef = useRef<string | null>(
-    enableDeepLink ? searchParams.get('path') || searchParams.get('doc') : null,
+    initialPath ?? (enableDeepLink ? searchParams.get('path') || searchParams.get('doc') : null),
   )
 
   const refresh = useCallback(async () => {

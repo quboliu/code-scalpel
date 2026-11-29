@@ -1,0 +1,5 @@
+Figures from “A Web Crawler With asyncio Coroutines” by A. Jesse Jiryu Davis and Guido van Rossum, published in 500 Lines or Less.
+Original chapter and figure captions: https://aosabook.org/en/500L/a-web-crawler-with-asyncio-coroutines.html
+Publisher license: https://aosabook.org/en/index.html
+Creative Commons Attribution 3.0 Unported: https://creativecommons.org/licenses/by/3.0/
+These PNGs are unmodified copies of the chapter illustrations.

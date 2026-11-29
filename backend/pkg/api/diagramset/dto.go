@@ -161,6 +161,11 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 		s := d.PublishedVersionID.String()
 		publishedVersionID = &s
 	}
+	status := d.ThumbnailStatus
+	// Older rows recorded native browser engines as failed before local previews existed.
+	if models.ClientRenderedThumbnail(d.Engine) && status != models.ThumbnailReady {
+		status = models.ThumbnailClient
+	}
 	resp := DiagramSetResponse{
 		ID:                    d.ID.String(),
 		Name:                  d.Name,
@@ -168,7 +173,7 @@ func ToDiagramResponse(d *models.DiagramSet) DiagramSetResponse {
 		Source:                d.Source,
 		Description:           d.Description,
 		Thumbnail:             thumbnailURL,
-		ThumbnailStatus:       string(d.ThumbnailStatus),
+		ThumbnailStatus:       string(status),
 		Author:                d.Author,
 		SourceKind:            string(d.SourceKind),
 		Visibility:            string(d.Visibility),

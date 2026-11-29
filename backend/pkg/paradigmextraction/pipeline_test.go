@@ -963,3 +963,32 @@ func assertSingleJobStatus(t *testing.T, db *gorm.DB, want models.ParadigmExtrac
 		t.Fatalf("jobs = %#v, want one %s", jobs, want)
 	}
 }
+
+func TestOperatorRetryPreservesExhaustedJobAndCoalescesReplay(t *testing.T) {
+	db := newExtractionTestDB(t)
+	q := NewQueue(db)
+	first := processingJob(models.ParadigmAssetKindCodeset, uuid.New())
+	first.Status, first.Attempts, first.Error = models.ParadigmExtractionJobFailed, MaxAttempts, "original failure"
+	if err := db.Create(&first).Error; err != nil {
+		t.Fatal(err)
+	}
+	queued, err := q.RetryExhausted(t.Context(), first.ID)
+	if err != nil || !queued {
+		t.Fatalf("retry: queued=%t err=%v", queued, err)
+	}
+	queued, err = q.RetryExhausted(t.Context(), first.ID)
+	if err != nil || queued {
+		t.Fatalf("replayed retry: queued=%t err=%v", queued, err)
+	}
+	var original models.ParadigmExtractionJob
+	if err := db.First(&original, "id = ?", first.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if original.Status != first.Status || original.Attempts != first.Attempts || original.Error != first.Error {
+		t.Fatal("retry changed original evidence")
+	}
+	jobs, err := q.Dequeue(t.Context(), 2)
+	if err != nil || len(jobs) != 1 || jobs[0].ID == first.ID || jobs[0].AssetID != first.AssetID {
+		t.Fatalf("new work: %v %v", jobs, err)
+	}
+}

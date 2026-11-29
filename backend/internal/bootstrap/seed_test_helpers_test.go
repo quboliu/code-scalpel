@@ -123,7 +123,6 @@ func newGinDemoTestDB(t *testing.T) *gorm.DB {
 			markdown text,
 			framework text,
 			attachments text NOT NULL DEFAULT '{}',
-			bound_template_version_id uuid,
 			current_revision_id uuid,
 			published_revision_id uuid,
 			forked_from_id uuid,
