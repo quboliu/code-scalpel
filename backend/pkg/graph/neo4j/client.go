@@ -1825,36 +1825,36 @@ type EntityRelation struct {
 
 // GetCatalogSummary returns per-type entity counts for a project.
 func (c *Client) GetCatalogSummary(ctx context.Context, projectID string) ([]CatalogTypeCount, error) {
-	query := `
-		MATCH (n:Entity)
-		WHERE n.project_id = $projectId
-		WITH [label IN labels(n) WHERE label <> 'Entity'][0] AS type
-		RETURN type, count(*) AS count
-		ORDER BY count DESC, type ASC
+	summaries, err := c.GetCatalogSummaries(ctx, []string{projectID})
+	return summaries[projectID], err
+}
+
+// GetCatalogSummaries groups the requested projects in one index-backed read.
+func (c *Client) GetCatalogSummaries(ctx context.Context, projectIDs []string) (map[string][]CatalogTypeCount, error) {
+	const cypher = `
+		MATCH (n:Entity) WHERE n.project_id IN $projectIds
+		WITH n.project_id AS project, head([label IN labels(n) WHERE NOT label IN ['Entity', 'Deleted']]) AS kind
+		WHERE kind IS NOT NULL
+		RETURN project, kind, count(*) AS count
+		ORDER BY project, count DESC, kind
 	`
 	result, err := c.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		cursor, err := tx.Run(ctx, query, map[string]any{"projectId": projectID})
+		cursor, err := tx.Run(ctx, cypher, map[string]any{"projectIds": projectIDs})
 		if err != nil {
 			return nil, err
 		}
-		var counts []CatalogTypeCount
+		grouped := make(map[string][]CatalogTypeCount)
 		for cursor.Next(ctx) {
 			record := cursor.Record()
-			t := asString(record, "type")
-			if t == "" {
-				continue
-			}
-			counts = append(counts, CatalogTypeCount{
-				Type:  t,
-				Count: asInt(record, "count"),
-			})
+			id := asString(record, "project")
+			grouped[id] = append(grouped[id], CatalogTypeCount{Type: asString(record, "kind"), Count: asInt(record, "count")})
 		}
-		return counts, cursor.Err()
+		return grouped, cursor.Err()
 	})
 	if err != nil {
 		return nil, err
 	}
-	return result.([]CatalogTypeCount), nil
+	return result.(map[string][]CatalogTypeCount), nil
 }
 
 // GetCatalogEntities returns a paginated list of entities of a given type.

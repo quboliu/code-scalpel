@@ -30,6 +30,19 @@ var (
 	sharedTokenErr  error
 )
 
+// postAuth waits for the public auth bucket to refill when the suite shares one client IP.
+func postAuth(c *testutil.Client, path string, body map[string]string) *http.Response {
+	const refillInterval = 2 * time.Second
+	for attempt := 0; ; attempt++ {
+		resp := c.Post(path, body, 0)
+		if resp.StatusCode != http.StatusTooManyRequests || attempt == 3 {
+			return resp
+		}
+		resp.Body.Close()
+		time.Sleep(refillInterval)
+	}
+}
+
 func getSharedToken(t *testing.T) string {
 	t.Helper()
 	sharedTokenOnce.Do(func() {
@@ -39,10 +52,10 @@ func getSharedToken(t *testing.T) string {
 			HTTP: &http.Client{Timeout: 30 * time.Second},
 			T:    t,
 		}
-		resp := c.Post("/auth/login", map[string]string{
+		resp := postAuth(c, "/auth/login", map[string]string{
 			"email":    testutil.DefaultEmail,
 			"password": testutil.DefaultPassword,
-		}, 0)
+		})
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
 			sharedTokenErr = fmt.Errorf("login failed: status=%d", resp.StatusCode)
@@ -87,21 +100,21 @@ func TestAuthLogin(t *testing.T) {
 	})
 
 	t.Run("invalid credentials", func(t *testing.T) {
-		resp := c.Post("/auth/login", map[string]string{
+		resp := postAuth(c, "/auth/login", map[string]string{
 			"email":    "wrong@example.com",
 			"password": "wrong",
-		}, 0)
+		})
 		defer resp.Body.Close()
-		if resp.StatusCode == http.StatusOK {
-			t.Fatal("expected error for invalid credentials")
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("invalid credentials: got %d, want 401", resp.StatusCode)
 		}
 	})
 
 	t.Run("missing fields", func(t *testing.T) {
-		resp := c.Post("/auth/login", map[string]string{}, 0)
+		resp := postAuth(c, "/auth/login", map[string]string{})
 		defer resp.Body.Close()
-		if resp.StatusCode == http.StatusOK {
-			t.Fatal("expected error for missing fields")
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("missing login fields: got %d, want 400", resp.StatusCode)
 		}
 	})
 }
@@ -112,11 +125,11 @@ func TestAuthRegister(t *testing.T) {
 
 	t.Run("register new user", func(t *testing.T) {
 		email := fmt.Sprintf("test-%d@example.com", os.Getpid())
-		resp := c.Post("/auth/register", map[string]string{
+		resp := postAuth(c, "/auth/register", map[string]string{
 			"email":        email,
 			"password":     "TestPass123!",
 			"display_name": "Test User",
-		}, 0)
+		})
 		defer resp.Body.Close()
 		// Accept both 201 (created) and 409 (conflict if user already exists)
 		if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusConflict {
@@ -125,14 +138,14 @@ func TestAuthRegister(t *testing.T) {
 	})
 
 	t.Run("duplicate email rejected", func(t *testing.T) {
-		resp := c.Post("/auth/register", map[string]string{
+		resp := postAuth(c, "/auth/register", map[string]string{
 			"email":        testutil.DefaultEmail,
 			"password":     "TestPass123!",
 			"display_name": "Duplicate",
-		}, 0)
+		})
 		defer resp.Body.Close()
-		if resp.StatusCode == http.StatusCreated {
-			t.Fatal("expected rejection for duplicate email")
+		if resp.StatusCode != http.StatusConflict {
+			t.Fatalf("duplicate email: got %d, want 409", resp.StatusCode)
 		}
 	})
 }

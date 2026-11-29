@@ -19,7 +19,9 @@ services:
 
   # task 202605240923-m1-T10: distributed MinIO node 1 with two data mount points.
   minio1:
-    image: minio/minio:latest
+    extends:
+      file: docker-compose.minio-image.yml
+      service: minio-release
     container_name: codescalpel-minio1
     command: server http://minio{1...4}/data{1...2} --console-address ":9001"
     environment:
@@ -47,7 +49,9 @@ services:
 
   # task 202605240923-m1-T10: distributed MinIO node 2 with two data mount points.
   minio2:
-    image: minio/minio:latest
+    extends:
+      file: docker-compose.minio-image.yml
+      service: minio-release
     container_name: codescalpel-minio2
     command: server http://minio{1...4}/data{1...2} --console-address ":9001"
     environment:
@@ -75,7 +79,9 @@ services:
 
   # task 202605240923-m1-T10: distributed MinIO node 3 with two data mount points.
   minio3:
-    image: minio/minio:latest
+    extends:
+      file: docker-compose.minio-image.yml
+      service: minio-release
     container_name: codescalpel-minio3
     command: server http://minio{1...4}/data{1...2} --console-address ":9001"
     environment:
@@ -103,7 +109,9 @@ services:
 
   # task 202605240923-m1-T10: distributed MinIO node 4 with two data mount points.
   minio4:
-    image: minio/minio:latest
+    extends:
+      file: docker-compose.minio-image.yml
+      service: minio-release
     container_name: codescalpel-minio4
     command: server http://minio{1...4}/data{1...2} --console-address ":9001"
     environment:

@@ -27,8 +27,6 @@ export const STATUS_TEXT: Record<string, string> = {
     none: 'Not analyzed',
 }
 export const STATUS_ORDER = ['analyzed', 'analyzing', 'failed', 'none']
-export const KINDS = ['Library', 'Application', 'Framework', 'CLI Tool']
-export const LICENSES = ['MIT', 'Apache-2.0', 'BSD-3-Clause', 'GPL-3.0', 'ISC', 'MPL-2.0', 'Unknown']
 export const PROP_TEXT: Record<string, string> = {
     'has-tests': 'Has tests',
     cyclic: 'Has circular deps',
@@ -43,19 +41,6 @@ export const VIS_TEXT: Record<string, string> = {
 }
 
 // 语言色点 langColor / LANG_COLORS 已抽到 @/lib/lang-color（便于单测，task 202606051346）
-
-function hashText(value: string): number {
-    let hash = 2166136261
-    for (let index = 0; index < value.length; index += 1) {
-        hash ^= value.charCodeAt(index)
-        hash = Math.imul(hash, 16777619)
-    }
-    return hash >>> 0
-}
-
-function pickByHash<T>(values: T[], hash: number): T {
-    return values[hash % values.length]
-}
 
 const STDLIB = new Set([
     'bufio', 'bytes', 'context', 'encoding', 'errors', 'fmt', 'flag', 'io', 'strconv', 'strings', 'compress', 'fs', 'path',
@@ -118,38 +103,9 @@ export function propValues(project: CodesetProject): string[] {
 
 export function enrichProject(project: Project): CodesetProject {
     const raw = project as CodesetProject
-    const hash = hashText(raw.id)
-    const entities = raw.stats?.entities_total ?? 50 + (hash % 14000)
-    const files = raw.file_count ?? raw.stats?.files ?? Math.max(1, Math.round(entities / 25))
-    const language = (raw.language || 'text').toLowerCase()
-    const statusRoll = hash % 20
-
     return {
         ...raw,
-        kind: raw.kind || pickByHash(KINDS, hash),
-        analysis_status: raw.analysis_status || (statusRoll === 0 ? 'failed' : statusRoll === 1 ? 'analyzing' : statusRoll === 2 ? 'none' : 'analyzed'),
-        analyzed_at: raw.analyzed_at || raw.updated_at,
-        stats: {
-            ...raw.stats,
-            entities_total: entities,
-            files,
-            packages: raw.stats?.packages ?? Math.max(1, Math.round(entities / 60)),
-            loc: raw.stats?.loc ?? entities * 6,
-        },
-        file_count: files,
-        languages: raw.languages || {
-            [language]: Math.max(1, Math.round(files * 0.78)),
-            ...(hash % 3 === 0 ? { json: 2 + (hash % 12) } : {}),
-            ...(hash % 2 === 0 ? { markdown: 1 + (hash % 6) } : {}),
-            ...(hash % 5 === 0 ? { yaml: 1 + (hash % 4) } : {}),
-        },
         frameworks: cleanFrameworks(raw.frameworks || []),
-        has_tests: raw.has_tests ?? hash % 10 < 6,
-        license: raw.license ?? pickByHash(LICENSES, hash >> 3),
-        architecture: raw.architecture || {
-            has_cyclic_packages: hash % 4 === 0,
-            cyclic_count: hash % 4 === 0 ? 1 + (hash % 4) : 0,
-        },
     }
 }
 

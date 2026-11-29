@@ -64,8 +64,10 @@ export function CodesetCard({ project, noDesc, selected = false, onToggleSelect 
                 <span>{t('workbench.picker.entities')}</span>
                 <span className="text-gray-300">•</span>
                 <span>{formatCompactCount(filesOf(project))} {t('workbench.picker.files')}</span>
-                <span className="text-gray-300">•</span>
-                <span className="truncate">{project.kind}</span>
+                {project.kind && <>
+                    <span className="text-gray-300">•</span>
+                    <span className="truncate">{project.kind}</span>
+                </>}
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-1">
                 {frameworks.map((framework) => {

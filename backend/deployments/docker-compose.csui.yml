@@ -61,7 +61,9 @@ services:
     restart: unless-stopped
 
   minio:
-    image: minio/minio:latest
+    extends:
+      file: docker-compose.minio-image.yml
+      service: minio-release
     container_name: csui-minio
     command: server /data --console-address ":9001"
     environment:
@@ -85,7 +87,9 @@ services:
     restart: unless-stopped
 
   minio-init:
-    image: minio/mc:latest
+    extends:
+      file: docker-compose.minio-image.yml
+      service: minio-release
     container_name: csui-minio-init
     depends_on:
       minio:

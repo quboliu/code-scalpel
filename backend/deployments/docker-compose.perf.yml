@@ -72,7 +72,9 @@ services:
   # MinIO 不设容器内 healthcheck（image 不保证含 curl/mc）；
   # 由 perf-stack.sh 在宿主轮询 /minio/health/live。
   minio:
-    image: minio/minio:latest
+    extends:
+      file: docker-compose.minio-image.yml
+      service: minio-release
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: admin

@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import type { AbstractIntlMessages } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enrichProject } from '@/app/(dashboard)/codesets/_components/codeset-model'
 import ProjectsPage from '@/app/(dashboard)/codesets/page'
 import { CODESETS_ANALYSIS_POLL_INTERVAL_MS, shouldPollCodesetsList } from '@/lib/codesets-list-refresh'
 import { I18nProvider } from '@/lib/i18n'
@@ -74,6 +75,20 @@ function renderPage() {
 }
 
 describe('codesets list i18n', () => {
+    it('preserves supplied metadata and leaves missing project facts absent', () => {
+        const project: Project = {
+            id: '83afa9c7-5cc6-49f5-9256-6a7475587431',
+            name: 'Gin', description: '', owner_id: 'owner', language: 'go', visibility: 'private',
+            source_type: 'zip_upload', created_at: '2026-07-03', updated_at: '2026-07-03',
+        }
+        const view = enrichProject(project)
+        for (const field of ['kind', 'license', 'stats', 'has_tests', 'analysis_status', 'architecture', 'analyzed_at']) {
+            expect(view).not.toHaveProperty(field)
+        }
+        const reported = { ...project, license: 'MIT', has_tests: false, stats: { entities_total: 0 } }
+        expect(enrichProject(reported)).toMatchObject(reported)
+    })
+
     it('polls project metadata while any analysis is still running', () => {
         expect(shouldPollCodesetsList({
             projects: [

@@ -62,7 +62,7 @@ export function useCodesetFilters(projects: CodesetProject[]): CodesetFiltersSta
     const [sizeRange, setSizeRange] = useState<[number, number]>([0, 1])
     const [filtersOpen, setFiltersOpen] = useState(false) // 窄屏 facet 折叠
 
-    const kindFacets = useMemo(() => countFacet(projects, (p) => [p.kind || 'Library']), [projects])
+    const kindFacets = useMemo(() => countFacet(projects, (p) => p.kind ? [p.kind] : []), [projects])
     const frameworkFacets = useMemo(() => countFacet(projects, (p) => (p.frameworks || []).map((f) => f.name)), [projects])
     const langFacets = useMemo(() => countFacet(projects, languageValues), [projects])
     const statusFacets = useMemo(() => countFacet(projects, (p) => [p.analysis_status || 'none'], STATUS_ORDER), [projects])
@@ -91,7 +91,7 @@ export function useCodesetFilters(projects: CodesetProject[]): CodesetFiltersSta
                 const hay = [p.name, p.description || '', p.language || ''].join(' ').toLowerCase()
                 if (!hay.includes(q)) return false
             }
-            if (selectedKinds.size > 0 && !selectedKinds.has(p.kind || 'Library')) return false
+            if (selectedKinds.size > 0 && !selectedKinds.has(p.kind || '')) return false
             if (selectedFrameworks.size > 0 && !(p.frameworks || []).some((f) => selectedFrameworks.has(f.name))) return false
             if (selectedLangs.size > 0 && !languageValues(p).some((v) => selectedLangs.has(v))) return false
             if (selectedStatus.size > 0 && !selectedStatus.has(p.analysis_status || 'none')) return false

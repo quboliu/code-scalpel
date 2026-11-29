@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"testing"
@@ -14,6 +15,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/memstore"
 )
 
 // mockProjectRepository is an in-memory Repository implementation. It exists
@@ -466,4 +469,33 @@ func TestListWithFilter_Facets(t *testing.T) {
 	require.Equal(t, int64(1), analyzedTotal)
 	require.Len(t, analyzedOnly, 1)
 	assert.Equal(t, analyzed.ID, analyzedOnly[0].Project.ID)
+}
+
+func TestCatalogCountsCorrectLegacyProjectMetadata(t *testing.T) {
+	repo := newMockProjectRepository()
+	item := models.Project{OwnerID: uuid.New(), Visibility: models.VisibilityPrivate}
+	require.NoError(t, repo.Create(context.Background(), &item))
+	repo.snapshots = []models.GraphInsightSnapshot{{
+		ProjectID: item.ID, Payload: `{"summary":{"functions":2,"calls":7,"loc":50}}`,
+	}}
+	id := item.ID.String()
+	catalog := &memstore.CatalogFake{Summaries: map[string][]query.CatalogTypeCount{
+		id: {{Type: "Function", Count: 2}, {Type: "Struct", Count: 3}, {Type: "Interface", Count: 1}, {Type: "Field", Count: 4}, {Type: "BasicBlock", Count: 5}},
+	}}
+	svc := NewService(repo).WithCatalogReader(catalog)
+	items, total, err := svc.ListWithFilter(item.OwnerID, ListProjectsQuery{MinEntities: 15})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, total)
+	require.Len(t, items, 1)
+	stats := items[0].Metadata.Stats
+	require.Equal(t, ProjectStatsResponse{EntitiesTotal: 15, Functions: 2, Structs: 3, Interfaces: 1, Fields: 4, Calls: 7, Loc: 50}, stats)
+	detail, err := svc.GetItemByID(item.ID, item.OwnerID)
+	require.NoError(t, err)
+	require.Equal(t, stats, detail.Metadata.Stats)
+
+	catalog.SummaryErrors = map[string]error{id: errors.New("catalog unavailable")}
+	detail, err = svc.GetItemByID(item.ID, item.OwnerID)
+	require.NoError(t, err)
+	require.Equal(t, 2, detail.Metadata.Stats.EntitiesTotal)
+	require.Equal(t, 7, detail.Metadata.Stats.Calls)
 }

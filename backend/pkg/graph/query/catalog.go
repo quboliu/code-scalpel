@@ -44,6 +44,7 @@ type EntityRelation struct {
 
 // CatalogReader is the graph entity catalog seam.
 type CatalogReader interface {
+	CatalogSummaries(ctx context.Context, projectIDs []string) (map[string][]CatalogTypeCount, error)
 	CatalogSummary(ctx context.Context, projectID string) ([]CatalogTypeCount, error)
 	CatalogEntities(ctx context.Context, projectID, entityType string, page, pageSize int, search string) ([]CatalogEntity, int, error)
 	EntityRelations(ctx context.Context, projectID, elementID string, limit int) (*CatalogEntityDetail, []EntityRelation, error)

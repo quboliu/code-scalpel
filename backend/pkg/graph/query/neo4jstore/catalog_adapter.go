@@ -26,6 +26,18 @@ func (a *CatalogAdapter) CatalogSummary(ctx context.Context, projectID string) (
 	return mapCatalogTypeCounts(counts), nil
 }
 
+func (a *CatalogAdapter) CatalogSummaries(ctx context.Context, projectIDs []string) (map[string][]query.CatalogTypeCount, error) {
+	summaries, err := a.client.GetCatalogSummaries(ctx, projectIDs)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string][]query.CatalogTypeCount, len(summaries))
+	for id, counts := range summaries {
+		result[id] = mapCatalogTypeCounts(counts)
+	}
+	return result, nil
+}
+
 func (a *CatalogAdapter) CatalogEntities(ctx context.Context, projectID, entityType string, page, pageSize int, search string) ([]query.CatalogEntity, int, error) {
 	entities, total, err := a.client.GetCatalogEntities(ctx, projectID, entityType, page, pageSize, search)
 	if err != nil {

@@ -1,0 +1,7 @@
+# Shared image for the server and mc client, built from the pinned upstream release.
+services:
+  minio-release:
+    image: code-scalpel-minio:RELEASE.2025-10-15T17-29-55Z
+    build:
+      context: ./docker/minio
+      dockerfile: Dockerfile

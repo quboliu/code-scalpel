@@ -10,7 +10,9 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	neo4jclient "github.com/quboliu/code-scalpel/backend/pkg/graph/neo4j"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query/neo4jstore"
 	"github.com/quboliu/code-scalpel/backend/tests/testutil"
+	"github.com/stretchr/testify/require"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -52,6 +54,28 @@ func TestGraphLayer_Integration(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed graph: %v", err)
 	}
+
+	t.Run("SemanticTypesInStatisticsAndPaths", func(t *testing.T) {
+		stats, err := neo4jstore.NewInsightAdapter(client).GraphStatistics(ctx, pid)
+		require.NoError(t, err)
+		require.Equal(t, 2, stats.TotalNodes)
+		require.Equal(t, 1, stats.TotalEdges)
+		require.Len(t, stats.NodesByType, 1)
+		require.Equal(t, "Function", stats.NodesByType[0].Type)
+		require.Equal(t, 2, stats.NodesByType[0].Count)
+
+		paths, err := neo4jstore.NewTraversalAdapter(client).FindAllPaths(ctx, pid, pid+":main", pid+":helper", 1, 1)
+		require.NoError(t, err)
+		require.Len(t, paths, 1)
+		require.Len(t, paths[0].Nodes, 2)
+		for _, node := range paths[0].Nodes {
+			require.Equal(t, "Function", node.Type)
+		}
+		summaries, err := client.GetCatalogSummaries(ctx, []string{pid, pid + "-empty"})
+		require.NoError(t, err)
+		require.Equal(t, []neo4jclient.CatalogTypeCount{{Type: "Function", Count: 2}}, summaries[pid])
+		require.Empty(t, summaries[pid+"-empty"])
+	})
 
 	t.Run("CountNodesByLabel", func(t *testing.T) {
 		AssertNodeCountAtLeast(t, ctx, client, pid, "Function", 2)

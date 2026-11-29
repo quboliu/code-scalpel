@@ -70,7 +70,9 @@ services:
       - codescalpel
 
   minio:
-    image: minio/minio:latest
+    extends:
+      file: docker-compose.minio-image.yml
+      service: minio-release
     container_name: codescalpel-minio
     command: server /data --console-address ":9001"
     environment:
@@ -95,7 +97,9 @@ services:
       - codescalpel
 
   minio-init:
-    image: minio/mc:latest
+    extends:
+      file: docker-compose.minio-image.yml
+      service: minio-release
     container_name: codescalpel-minio-init
     depends_on:
       minio:

@@ -294,7 +294,7 @@ func (r *Router) buildInfra() apiInfra {
 
 func (r *Router) buildServices(infra apiInfra) *apiServices {
 	svc := &apiServices{}
-	r.buildCoreServices(svc)
+	r.buildCoreServices(infra, svc)
 	r.buildGraphFilesServices(infra, svc)
 	r.buildDiagramServices(infra, svc)
 	r.buildDocStudioServices(infra, svc)
@@ -304,10 +304,11 @@ func (r *Router) buildServices(infra apiInfra) *apiServices {
 	return svc
 }
 
-func (r *Router) buildCoreServices(svc *apiServices) {
+func (r *Router) buildCoreServices(infra apiInfra, svc *apiServices) {
 	// Create services
 	svc.authService = auth.NewService(auth.NewGormRepository(r.db), r.cfg.JWT)
-	svc.projectService = project.NewService(project.NewGormRepository(r.db), project.NewGitHubSourceImporter(r.s3Client))
+	svc.projectService = project.NewService(project.NewGormRepository(r.db), project.NewGitHubSourceImporter(r.s3Client)).
+		WithCatalogReader(infra.graphReadModel.CatalogReader())
 	svc.jobService = job.NewService(job.NewGormRepository(r.db), job.NewS3SourceArchiveFingerprinter(r.s3Client))
 	svc.observabilityService = observability.NewService(observability.NewGormRepository(r.db), r.cfg.Observability, r.neo4jClient, r.s3Client)
 	// 布局重建已改为「server 入队 layout_rebuild job → worker 执行」（方案二）。

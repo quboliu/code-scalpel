@@ -23,12 +23,15 @@ func NewInsightAdapter(client *neo4jclient.Client) *InsightAdapter {
 
 var _ query.InsightReader = (*InsightAdapter)(nil)
 
+// Code entities carry an Entity marker in addition to their semantic label.
+const nodeKindExpr = `coalesce(head([label IN labels(n) WHERE NOT label IN ['Entity', 'Deleted']]), CASE WHEN n:Entity THEN 'Entity' ELSE head(labels(n)) END, 'Unknown')`
+
 func (a *InsightAdapter) GraphStatistics(ctx context.Context, projectID string) (query.GraphStats, error) {
 	var stats query.GraphStats
 
 	nodesByType, err := a.countByKey(ctx, projectID,
 		`MATCH (n {project_id: $pid})
-		 RETURN labels(n)[0] AS key, count(n) AS cnt
+		 RETURN `+nodeKindExpr+` AS key, count(n) AS cnt
 		 ORDER BY cnt DESC`)
 	if err != nil {
 		return stats, fmt.Errorf("node stats query failed: %w", err)
@@ -41,32 +44,14 @@ func (a *InsightAdapter) GraphStatistics(ctx context.Context, projectID string) 
 		return stats, fmt.Errorf("edge stats query failed: %w", err)
 	}
 
-	totals, err := a.client.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		res, err := tx.Run(ctx,
-			`MATCH (n {project_id: $pid})
-			 OPTIONAL MATCH (n)-[r]->({project_id: $pid})
-			 RETURN count(DISTINCT n) AS nodes, count(r) AS edges`,
-			map[string]any{"pid": projectID})
-		if err != nil {
-			return nil, err
-		}
-		if res.Next(ctx) {
-			rec := res.Record()
-			nodes, _ := rec.Get("nodes")
-			edges, _ := rec.Get("edges")
-			return [2]int{toInt(nodes), toInt(edges)}, nil
-		}
-		return [2]int{0, 0}, nil
-	})
-	if err != nil {
-		return stats, err
-	}
-	t := totals.([2]int)
-
 	stats.NodesByType = nodesByType
 	stats.EdgesByType = edgesByType
-	stats.TotalNodes = t[0]
-	stats.TotalEdges = t[1]
+	for _, group := range nodesByType {
+		stats.TotalNodes += group.Count
+	}
+	for _, group := range edgesByType {
+		stats.TotalEdges += group.Count
+	}
 	return stats, nil
 }
 
@@ -222,7 +207,7 @@ func (a *InsightAdapter) countByKey(ctx context.Context, projectID, cypher strin
 			cnt, _ := rec.Get("cnt")
 			out = append(out, query.TypeCount{Type: asString(key), Count: toInt(cnt)})
 		}
-		return out, nil
+		return out, res.Err()
 	})
 	if err != nil {
 		return nil, err

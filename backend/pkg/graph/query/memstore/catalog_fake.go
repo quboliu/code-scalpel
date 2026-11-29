@@ -47,6 +47,20 @@ func (f *CatalogFake) CatalogSummary(_ context.Context, projectID string) ([]que
 	return f.Summaries[projectID], nil
 }
 
+func (f *CatalogFake) CatalogSummaries(ctx context.Context, projectIDs []string) (map[string][]query.CatalogTypeCount, error) {
+	result := make(map[string][]query.CatalogTypeCount, len(projectIDs))
+	for _, id := range projectIDs {
+		counts, err := f.CatalogSummary(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if counts != nil {
+			result[id] = counts
+		}
+	}
+	return result, nil
+}
+
 func (f *CatalogFake) CatalogEntities(_ context.Context, projectID, entityType string, page, pageSize int, search string) ([]query.CatalogEntity, int, error) {
 	if f == nil {
 		return nil, 0, nil

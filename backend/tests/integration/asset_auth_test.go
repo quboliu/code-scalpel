@@ -36,6 +36,7 @@ type authProjectList struct {
 }
 
 type authSkill struct {
+	Slug       string `json:"slug"`
 	ID         string `json:"id"`
 	OwnerID    string `json:"owner_id"`
 	Visibility string `json:"visibility"`
@@ -75,13 +76,13 @@ func user2Client(t *testing.T) *testutil.Client {
 	t.Helper()
 	c := testutil.NewClient(t)
 	user2TokenOnce.Do(func() {
-		st := statusOnly(c.Post("/auth/register",
-			map[string]string{"email": user2Email, "password": user2Pw, "display_name": "Auth Probe"}, 0))
+		st := statusOnly(postAuth(c, "/auth/register",
+			map[string]string{"email": user2Email, "password": user2Pw, "display_name": "Auth Probe"}))
 		if st != http.StatusCreated && st != http.StatusConflict {
 			user2TokenErr = fmt.Errorf("register user2: unexpected status %d", st)
 			return
 		}
-		login := c.Post("/auth/login", map[string]string{"email": user2Email, "password": user2Pw}, 0)
+		login := postAuth(c, "/auth/login", map[string]string{"email": user2Email, "password": user2Pw})
 		defer login.Body.Close()
 		if login.StatusCode != http.StatusOK {
 			user2TokenErr = fmt.Errorf("login user2: status %d", login.StatusCode)
@@ -136,7 +137,7 @@ func TestAssetReadAuthorization(t *testing.T) {
 }
 
 // TestSkillMutateIDOR 锁定 Slice 2a IDOR 修复：非 owner 不能改/删他人 skill；owner 可改自有；
-// 平台 skill（owner=NULL）任何人不可改。
+// 平台账户拥有的内置 skill 只能由其 owner 管理。
 func TestSkillMutateIDOR(t *testing.T) {
 	admin := adminClient(t)
 	user2 := user2Client(t)
@@ -145,13 +146,13 @@ func TestSkillMutateIDOR(t *testing.T) {
 	admin.DecodeJSON(admin.Get("/agent/skills?page=1&page_size=100"), &sl)
 	var platformSkillID string
 	for _, s := range sl.Skills {
-		if s.OwnerID == "" { // 平台 skill = public + owner NULL（omitempty → 空串）
+		if s.Slug == "architecture_review" && s.Visibility == "public" && s.OwnerID != "" {
 			platformSkillID = s.ID
 			break
 		}
 	}
 	if platformSkillID == "" {
-		t.Skip("seed 无平台 skill，跳过")
+		t.Fatal("missing seeded public architecture_review skill owned by the platform account")
 	}
 
 	slug := fmt.Sprintf("e2e-idor-probe-%d", time.Now().UnixNano())

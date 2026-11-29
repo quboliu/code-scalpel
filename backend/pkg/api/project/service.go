@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/url"
 	"sort"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/pkg/assets"
+	"github.com/quboliu/code-scalpel/backend/pkg/graph/query"
 )
 
 var (
@@ -27,6 +29,7 @@ var (
 type Service struct {
 	repo           Repository
 	sourceImporter SourceImporter
+	catalog        query.CatalogReader
 }
 
 type ListProjectsQuery struct {
@@ -53,6 +56,12 @@ func NewService(repo Repository, importers ...SourceImporter) *Service {
 		importer = importers[0]
 	}
 	return &Service{repo: repo, sourceImporter: importer}
+}
+
+// WithCatalogReader supplies entity counts for the list and detail views.
+func (s *Service) WithCatalogReader(reader query.CatalogReader) *Service {
+	s.catalog = reader
+	return s
 }
 
 // SourceImportError wraps failures that happen after the project row has been
@@ -260,6 +269,7 @@ func (s *Service) loadProjectListMetadata(ctx context.Context, projects []models
 	if err := s.addInsightMetadata(ctx, result, ids); err != nil {
 		return nil, err
 	}
+	s.addCatalogMetadata(ctx, result)
 	for id := range result {
 		meta := result[id]
 		if meta.Stats.Files == 0 && meta.FileCount > 0 {
@@ -271,6 +281,53 @@ func (s *Service) loadProjectListMetadata(ctx context.Context, projects []models
 		result[id] = meta
 	}
 	return result, nil
+}
+
+// Insight snapshots contain call statistics but older snapshots omit most entity kinds.
+func (s *Service) addCatalogMetadata(ctx context.Context, result map[uuid.UUID]ProjectListMetadata) {
+	if s.catalog == nil {
+		return
+	}
+	var ids []string
+	for id := range result {
+		if result[id].AnalysisStatus == "analyzed" || result[id].FileCount > 0 || result[id].Stats.EntitiesTotal > 0 {
+			ids = append(ids, id.String())
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	summaries, err := s.catalog.CatalogSummaries(ctx, ids)
+	if err != nil {
+		slog.WarnContext(ctx, "project catalog counts unavailable, using persisted metadata", "error", err)
+		return
+	}
+	for id := range result {
+		counts, ok := summaries[id.String()]
+		if !ok {
+			continue
+		}
+		byKind := make(map[string]int, len(counts))
+		total := 0
+		for _, item := range counts {
+			byKind[item.Type] = item.Count
+			total += item.Count
+		}
+		meta := result[id]
+		stats := &meta.Stats
+		stats.EntitiesTotal = total
+		stats.Functions = byKind["Function"]
+		stats.Methods = byKind["Method"]
+		stats.Classes = byKind["Class"]
+		stats.Structs = byKind["Struct"]
+		stats.Interfaces = byKind["Interface"]
+		stats.Enums = byKind["Enum"]
+		stats.TypeAliases = byKind["TypeAlias"]
+		stats.Fields = byKind["Field"]
+		stats.Files = byKind["File"]
+		stats.Packages = byKind["Package"]
+		result[id] = meta
+	}
 }
 
 func (s *Service) addJobMetadata(ctx context.Context, result map[uuid.UUID]ProjectListMetadata, ids []uuid.UUID) error {

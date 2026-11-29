@@ -52,7 +52,7 @@ func (a *TraversalAdapter) FindAllPaths(ctx context.Context, projectID, from, to
 			 WHERE (from.id = $from OR from.qualified_name = $from)
 			   AND (to.id = $to OR to.qualified_name = $to)
 			 MATCH path = (from)-[*1..%d]->(to)
-			 RETURN [n IN nodes(path) | {id: n.id, element_id: elementId(n), name: n.name, type: labels(n)[0], qualified_name: n.qualified_name}] AS nodes,
+			 RETURN [n IN nodes(path) | {id: n.id, element_id: elementId(n), name: n.name, type: `+nodeKindExpr+`, qualified_name: n.qualified_name}] AS nodes,
 			        [r IN relationships(path) | type(r)] AS edge_types,
 			        length(path) AS depth
 			 ORDER BY depth ASC
@@ -75,7 +75,7 @@ func (a *TraversalAdapter) FindAllPaths(ctx context.Context, projectID, from, to
 				Depth:     toInt(depth),
 			})
 		}
-		return paths, nil
+		return paths, rec.Err()
 	})
 	if err != nil {
 		return nil, fmt.Errorf("path query failed: %w", err)

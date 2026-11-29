@@ -88,6 +88,7 @@ EOF
 
 cmd_env_full() {
   cmd_env
+  echo "export TEST_INTEGRATION=1"
   echo "export TEST_API_BASE=http://localhost:18080/api/v1"
 }
 

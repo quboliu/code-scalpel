@@ -1,20 +1,5 @@
 //go:build integration
 
-// Postgres schema source audit:
-//
-// Production server startup does not run internal/database/migrations/*.sql.
-// The real Postgres schema chain is cmd/server/main.go -> database.Connect ->
-// pre-AutoMigrate bootstrap migrations -> GORM AutoMigrate over internal/models
-// -> post-AutoMigrate bootstrap migrations -> vector dimension alignment.
-//
-// rg audit for internal/database/migrations/v1.1_fingerprints.sql and
-// internal/database/migrations/v1.1_benchmark_runs.sql found no Go runner,
-// embed, import, or server startup call site. References are documentation,
-// scripts, or tests. They are orphan migration files today. Because their
-// tables are still referenced by worker/perf paths, the safe product decision
-// is to wire them into an explicit production migration path or move their
-// schema into the Go migration chain; do not let this test execute them
-// implicitly, and do not delete them until those consumers are retired.
 package integration
 
 import (
@@ -23,33 +8,39 @@ import (
 	"testing"
 	"time"
 
-	"github.com/quboliu/code-scalpel/backend/internal/bootstrap"
 	"github.com/quboliu/code-scalpel/backend/internal/config"
 	appdatabase "github.com/quboliu/code-scalpel/backend/internal/database"
+	"github.com/quboliu/code-scalpel/backend/internal/migrate"
 	"github.com/quboliu/code-scalpel/backend/internal/models"
 	"github.com/quboliu/code-scalpel/backend/tests/testutil"
 
 	"gorm.io/gorm"
 )
 
-// testEmbeddingDimensions 仅用于验证 vector 维度对齐逻辑能把 diagram_embeddings.vector
-// 列改成目标宽度（align 后 assert 同值，自洽）。取值等于 config 默认（EMBEDDING_DIMENSIONS
-// envDefault 1536）。注意：生产实际宽度由 cfg.Embedding.Dimensions 决定，不同部署可能不同
-// （例如 Draw V3 钉为 1024）；本测试不断言「生产维度就是 1536」，只断言对齐逻辑有效。
+// Exercise a configured vector width independently of the deployed stack.
 const testEmbeddingDimensions = 1536
 
 func TestMigration_RealSchemaChain(t *testing.T) {
 	testutil.RequireTestStack(t)
 
 	db := connectMigrationTestDB(t)
+	migrations := migrate.AllMigrations(migrate.RegistryOptions{
+		DiagramEmbeddingDimensions: testEmbeddingDimensions,
+		LegacyMemoryBasePath:       t.TempDir(),
+	})
+	runner := migrate.NewRunner(db, migrations)
 
-	if err := runProductionPostgresSchemaChain(db); err != nil {
+	if err := runner.Run(context.Background()); err != nil {
 		t.Fatalf("first production schema chain run failed: %v", err)
 	}
-	if err := runProductionPostgresSchemaChain(db); err != nil {
+	if err := runner.Run(context.Background()); err != nil {
 		t.Fatalf("second production schema chain run failed; schema chain is not idempotent: %v", err)
 	}
 
+	var applied int64
+	if err := db.Table("schema_migrations").Count(&applied).Error; err != nil || applied != int64(len(migrations)) {
+		t.Fatalf("migration ledger has %d rows, want %d (error %v)", applied, len(migrations), err)
+	}
 	assertExtensionsAvailable(t, db, "vector", "ltree")
 	assertProductionTablesExist(t, db)
 	assertIndexExists(t, db, "idx_project_space_items_path_ltree")
@@ -73,80 +64,32 @@ func connectMigrationTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("refusing to connect to main-stack Postgres port 5433; use TEST_DB_PORT=15432 for the disposable integration stack")
 	}
 
-	db, err := appdatabase.Connect(cfg)
-	if err != nil {
-		t.Fatalf("connect test Postgres failed: %v", err)
+	open := func(cfg config.DatabaseConfig) *gorm.DB {
+		db, err := appdatabase.Connect(cfg)
+		if err != nil {
+			t.Fatalf("connect test Postgres: %v", err)
+		}
+		pool, err := db.DB()
+		if err != nil {
+			t.Fatalf("get test connection pool: %v", err)
+		}
+		t.Cleanup(func() { _ = pool.Close() })
+		return db
 	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatalf("get sql.DB failed: %v", err)
+	admin := open(cfg)
+	// A full integration stack may already have migrated its application database.
+	// Replaying in our own database also permits running the test more than once.
+	name := fmt.Sprintf("scalpel_migration_%d", time.Now().UnixNano())
+	if err := admin.Exec("CREATE DATABASE " + name).Error; err != nil {
+		t.Fatalf("create migration test database: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = sqlDB.Close()
+		if err := admin.Exec("DROP DATABASE " + name).Error; err != nil {
+			t.Errorf("drop migration test database: %v", err)
+		}
 	})
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := sqlDB.PingContext(ctx); err != nil {
-		t.Fatalf("ping test Postgres failed: %v", err)
-	}
-
-	return db
-}
-
-func runProductionPostgresSchemaChain(db *gorm.DB) error {
-	if err := db.Exec("DROP INDEX IF EXISTS idx_document_collections_slug").Error; err != nil {
-		return fmt.Errorf("drop legacy document_collections.slug index: %w", err)
-	}
-	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
-		return fmt.Errorf("create pgvector extension: %w", err)
-	}
-	if err := bootstrap.EnsureLtreeExtension(db); err != nil {
-		return fmt.Errorf("ensure ltree extension: %w", err)
-	}
-	if err := bootstrap.RenameBlobETagColumn(db); err != nil {
-		return fmt.Errorf("rename blob object_etag column: %w", err)
-	}
-	if err := bootstrap.MigrateTemplateColumnsToDiagramSet(db); err != nil {
-		return fmt.Errorf("migrate template columns to diagram_set columns: %w", err)
-	}
-	if err := bootstrap.RenameTemplateCategoriesTable(db); err != nil {
-		return fmt.Errorf("rename template_categories table: %w", err)
-	}
-	if err := bootstrap.MigrateCardDeckToSkill(db); err != nil {
-		return fmt.Errorf("migrate card_decks to skills: %w", err)
-	}
-	if err := db.AutoMigrate(productionSchemaModels()...); err != nil {
-		return fmt.Errorf("gorm automigrate production models: %w", err)
-	}
-	if err := bootstrap.MigrateDiagramSetPublishedVersion(db); err != nil {
-		return fmt.Errorf("migrate diagram set published version: %w", err)
-	}
-	if err := bootstrap.MigrateDocumentPublishedRevision(db); err != nil {
-		return fmt.Errorf("migrate document published revision: %w", err)
-	}
-	if err := bootstrap.MigrateStudioLabels(db); err != nil {
-		return fmt.Errorf("migrate studio labels: %w", err)
-	}
-	if err := bootstrap.MigrateProfileCardJobs(db); err != nil {
-		return fmt.Errorf("migrate profile card jobs: %w", err)
-	}
-	if err := bootstrap.MigrateSpaceItemPathIndex(db); err != nil {
-		return fmt.Errorf("migrate project space item path index: %w", err)
-	}
-	if err := bootstrap.MigrateSpaceLtreeIndex(db); err != nil {
-		return fmt.Errorf("migrate project space ltree index: %w", err)
-	}
-	if err := bootstrap.MigrateSpaceBlobStatePartialIndex(db); err != nil {
-		return fmt.Errorf("migrate project space blob state indexes: %w", err)
-	}
-	if err := bootstrap.DropLegacyTemplateTables(db); err != nil {
-		return fmt.Errorf("drop legacy template tables: %w", err)
-	}
-	if err := ensureVectorDimForMigrationTest(db, "diagram_embeddings", "vector", testEmbeddingDimensions); err != nil {
-		return fmt.Errorf("align vector dimension: %w", err)
-	}
-	return nil
+	cfg.DBName = name
+	return open(cfg)
 }
 
 func productionSchemaModels() []any {
@@ -170,8 +113,8 @@ func productionSchemaModels() []any {
 		&models.DLPFinding{},
 		&models.DocumentCollection{},
 		&models.Document{},
-		&models.DocumentTemplate{},
-		&models.DocumentTemplateVersion{},
+		&models.Paradigm{},
+		&models.ParadigmVersion{},
 		&models.DocumentRevision{},
 		&models.DocumentChangeProposal{},
 		&models.DocumentCollaborator{},
@@ -257,33 +200,6 @@ func assertVectorDimension(t *testing.T, db *gorm.DB, table, column string, want
 	if got != want {
 		t.Fatalf("%s.%s vector dimension = %d, want %d", table, column, got, want)
 	}
-}
-
-func ensureVectorDimForMigrationTest(db *gorm.DB, table, column string, want int) error {
-	cur, err := vectorDimension(db, table, column)
-	if err != nil {
-		return err
-	}
-	if cur == want {
-		return nil
-	}
-
-	var rows int64
-	if err := db.Table(table).Count(&rows).Error; err != nil {
-		return fmt.Errorf("count rows in %s: %w", table, err)
-	}
-	if rows > 0 {
-		return fmt.Errorf(
-			"vector dim mismatch in %s.%s (current=%d, want=%d) but table has %d rows; refusing to ALTER",
-			table, column, cur, want, rows,
-		)
-	}
-
-	sql := fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s TYPE vector(%d)", table, column, want)
-	if err := db.Exec(sql).Error; err != nil {
-		return fmt.Errorf("alter %s.%s to vector(%d): %w", table, column, want, err)
-	}
-	return nil
 }
 
 func vectorDimension(db *gorm.DB, table, column string) (int, error) {
