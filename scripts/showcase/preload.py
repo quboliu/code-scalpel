@@ -18,7 +18,7 @@ def main():
     parser.add_argument('--access', type=Path, default=root/'secrets/access.txt')
     parser.add_argument('--state-dir', type=Path, default=root/'verification/showcase')
     parser.add_argument('--uuid-archive', type=Path, default=root/'cache/go-gate/modules/cache/download/github.com/google/uuid/@v/v1.6.0.zip')
-    parser.add_argument('--phase', choices=('all','sources','library','workspace','operations','gallery','readings','verify'), default='all')
+    parser.add_argument('--phase', choices=('all','sources','library','workspace','operations','gallery','readings','studio','studio-reading','verify'), default='all')
     args = parser.parse_args()
     app = Showcase(args.access, args.state_dir)
     if args.phase in ('all','sources'):
@@ -37,6 +37,12 @@ def main():
     if args.phase in ('all','readings'):
         from import_readings import readings
         readings(app,args.state_dir/'articles')
+    if args.phase in ('all','studio'):
+        from studio_materials import studio_materials
+        studio_materials(app)
+    if args.phase in ('all','studio-reading'):
+        from prompt_caching import import_article
+        import_article(app, args.state_dir/'articles')
     if args.phase in ('all','verify'):
         from verify import verify
         verify(app)

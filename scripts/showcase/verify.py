@@ -80,7 +80,16 @@ def verify(app):
     for key in ('code_method','doc_method','diagram_method'):
         p='/paradigms/'+app.id(key)
         check(key+' linked and versioned',app.api(p+'/links')['links'] and app.api(p+'/versions')['versions'])
-    check('studio folder and working drafts',len([n for n in app.api('/studio/nodes')['nodes'] if n.get('parent_id')==app.id('studio_folder')])==2)
+    nodes = {n['id']:n for n in app.api('/studio/nodes')['nodes']}
+    for key in ('studio_note','studio_diagram'):
+        check(key+' original folder',nodes[app.id(key)]['parent_id']==app.id('studio_folder'))
+    for slug,_,engine,_,_ in ART:
+        n = nodes[app.id('desk_'+slug)]
+        draft = app.api('/diagrams/'+n['ref_id'])
+        check('Studio working copy '+engine,n['parent_id']==app.id('desk_systems') and draft['engine']==engine and draft['source'])
+    article = nodes[app.id('desk_prompt_caching')]
+    saved = app.api('/documents/'+article['ref_id'])
+    check('Studio and library share the published prompt caching article',bool(saved['published_revision_id']) and bool(saved['markdown']))
     check('studio handoff revision',app.api('/doc-creation/drafts/'+app.items['studio_note']['ref_id']+'/revisions')['revisions'])
     check('source review skill',any(s['id']==app.id('evidence_skill') for s in app.api('/agent/skills')['skills']))
     check('saved strategy skill replay',app.items['evidence_skill_result']['tools'] and app.api('/agent/sessions/'+app.items['evidence_skill_result']['id'])['status'] in ('completed','success','succeeded'))

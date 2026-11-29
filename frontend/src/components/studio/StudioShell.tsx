@@ -614,6 +614,20 @@ export default function StudioShell({
     aiPanelRef.current?.expand()
   }, [])
 
+  const helpButton = (
+    <button
+      type="button"
+      data-testid="studio-help-button"
+      aria-keyshortcuts="?"
+      aria-label={t('studio.help.title')}
+      title={t('studio.help.title')}
+      onClick={() => setHelpOpen(true)}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 hover:text-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:text-blue-400"
+    >
+      <CircleHelp size={17} />
+    </button>
+  )
+
   const fileTree = (
     <FileTree
       nodes={nodes}
@@ -648,8 +662,15 @@ export default function StudioShell({
       onUpload={uploadEnabled ? onUpload : undefined}
       uploadDisabledReason={uploadDisabledReason}
       showReference={showAi}
+      footerAction={narrowViewport ? undefined : helpButton}
     />
   )
+  const recentFiles = useMemo(() => {
+    if (scope.kind !== 'personal') return []
+    return nodes.filter((item) => item.kind !== 'folder')
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.name.localeCompare(b.name))
+      .slice(0, 4)
+  }, [nodes, scope.kind])
   const canvas = (
     // G5 视图级 ErrorBoundary：canvas 崩溃不带垮 FileTree/AI 区；resetKeys 含
     // scope + 当前文件，切文件/切空间后自动恢复。写路径（commit/persistContent）
@@ -657,6 +678,9 @@ export default function StudioShell({
     <ErrorBoundary resetKeys={[currentScopeKey, leafId]} testId="studio-canvas-error" className="h-full min-h-0 flex-1">
       <CanvasPane
         node={selectedLeaf}
+        recentFiles={recentFiles}
+        canUploadFiles={uploadEnabled}
+        onOpenFile={setSelectedId}
         value={content}
         commitMeta={contentMeta}
         onChange={onContentChange}
@@ -704,14 +728,19 @@ export default function StudioShell({
   // 折叠轨迁共享件 PaneRailChrome（T5-C #3）：只用于 collapsed rail——完整包裹会在
   // 展开态叠出第二个面板头（FileTree/AiPanel 各自已有 header），详见 T5-C 报告。
   const assetsRail = (
-    <PaneRailChrome
-      side="left"
-      title={t('studio.shell.drawerAssetsTitle')}
-      expanded={false}
-      onToggle={() => expandAssets()}
-      aria-controls="studio-assets-pane"
-      toggleLabel={t('studio.shell.expandAssets')}
-    />
+    <div className="flex h-full flex-col items-center">
+      <div className="min-h-0 flex-1">
+        <PaneRailChrome
+          side="left"
+          title={t('studio.shell.drawerAssetsTitle')}
+          expanded={false}
+          onToggle={() => expandAssets()}
+          aria-controls="studio-assets-pane"
+          toggleLabel={t('studio.shell.expandAssets')}
+        />
+      </div>
+      {helpButton}
+    </div>
   )
   const aiRail = (
     <PaneRailChrome
@@ -732,60 +761,47 @@ export default function StudioShell({
 
   // `?` 帮助浮层（T5-C #7）：可点击按钮（aria-keyshortcuts）+ Radix Dialog
   // （role/标题/关闭按钮/ESC 关闭均由 Dialog 语义承担），文案走 messages。
-  const helpUi = (
-    <>
-      <button
-        type="button"
-        data-testid="studio-help-button"
-        aria-keyshortcuts="?"
-        aria-label={t('studio.help.title')}
-        title={t('studio.help.title')}
-        onClick={() => setHelpOpen(true)}
-        className="fixed bottom-4 right-4 z-40 flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-md hover:text-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:text-blue-400"
-      >
-        <CircleHelp size={17} />
-      </button>
-      <Dialog.Root open={helpOpen} onOpenChange={setHelpOpen}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px]" />
-          <Dialog.Content
-            aria-describedby={undefined}
-            className="fixed left-1/2 top-[16%] z-50 w-[min(520px,92vw)] -translate-x-1/2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900"
-          >
-            <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-gray-800">
-              <Dialog.Title className="text-[14px] font-semibold">{t('studio.help.title')}</Dialog.Title>
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  aria-label={t('studio.help.close')}
-                  className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-                >
-                  <X size={15} />
-                </button>
-              </Dialog.Close>
-            </div>
-            <div className="max-h-[60vh] overflow-y-auto px-4 py-3">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                {t('studio.help.sectionShortcuts')}
-              </h3>
-              <ul className="mt-1.5 space-y-1 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
-                {list('studio.help.shortcuts').map((item) => (
-                  <li key={item}>· {item}</li>
-                ))}
-              </ul>
-              <h3 className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                {t('studio.help.sectionAi')}
-              </h3>
-              <ul className="mt-1.5 space-y-1 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
-                {list('studio.help.ai').map((item) => (
-                  <li key={item}>· {item}</li>
-                ))}
-              </ul>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-    </>
+  const helpDialog = (
+    <Dialog.Root open={helpOpen} onOpenChange={setHelpOpen}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px]" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed left-1/2 top-[16%] z-50 w-[min(520px,92vw)] -translate-x-1/2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900"
+        >
+          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+            <Dialog.Title className="text-[14px] font-semibold">{t('studio.help.title')}</Dialog.Title>
+            <Dialog.Close asChild>
+              <button
+                type="button"
+                aria-label={t('studio.help.close')}
+                className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+              >
+                <X size={15} />
+              </button>
+            </Dialog.Close>
+          </div>
+          <div className="max-h-[60vh] overflow-y-auto px-4 py-3">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+              {t('studio.help.sectionShortcuts')}
+            </h3>
+            <ul className="mt-1.5 space-y-1 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
+              {list('studio.help.shortcuts').map((item) => (
+                <li key={item}>· {item}</li>
+              ))}
+            </ul>
+            <h3 className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+              {t('studio.help.sectionAi')}
+            </h3>
+            <ul className="mt-1.5 space-y-1 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
+              {list('studio.help.ai').map((item) => (
+                <li key={item}>· {item}</li>
+              ))}
+            </ul>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 
   // —— 窄屏（<lg）：单栏画布 + 底部 tab bar；资产/AI 走 T5-A ResponsivePaneDrawer。
@@ -850,6 +866,7 @@ export default function StudioShell({
               {t('studio.shell.tabAi')}
             </button>
           )}
+          {helpButton}
         </nav>
         <ResponsivePaneDrawer
           open={mobilePane === 'assets'}
@@ -874,7 +891,7 @@ export default function StudioShell({
           </ResponsivePaneDrawer>
         )}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
-        {helpUi}
+        {helpDialog}
       </div>
     )
   }
@@ -900,7 +917,7 @@ export default function StudioShell({
           </div>
         )}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
-        {helpUi}
+        {helpDialog}
       </div>
     )
   }
@@ -958,7 +975,7 @@ export default function StudioShell({
         )}
       </Group>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nodes={nodes} onSelect={setSelectedId} />
-      {helpUi}
+      {helpDialog}
     </div>
   )
 }

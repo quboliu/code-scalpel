@@ -1003,6 +1003,7 @@ export default function AiPanel({
               disabled={!node || busy}
               className="flex-none rounded-lg bg-blue-600 px-2.5 py-1.5 text-white disabled:opacity-40"
               title={zh ? '发送' : 'Send'}
+              aria-label={zh ? '发送' : 'Send'}
             >
               ↑
             </button>

@@ -23,8 +23,7 @@ import { canMoveNode, childrenOf, pathForNode } from '@/lib/studio/tree'
 import { FileTypeIcon } from '@/components/studio/FileTypeIcon'
 import { ConfirmDialog } from '@/components/hf/ConfirmDialog'
 
-/* Left pane: the per-user Workspace tree (folders + mixed-type drafts) with a storage
-   quota footer. All naming is INLINE (no system dialogs): creating a file/folder drops you
+/* Left pane: the per-user Workspace tree (folders + mixed-type drafts) with live file and folder totals. All naming is INLINE (no system dialogs): creating a file/folder drops you
    straight into an inline rename; ✎ renames; deletion asks via the shared danger
    ConfirmDialog (T5-D, carries the node name); @ adds the file to the AI chat context (⌘L).
    Mirrors the prototype's 资产 tree, HF-native. */
@@ -45,6 +44,7 @@ type Props = {
   header?: ReactNode
   /** T5-D：资产区 header 右侧的工具动作插槽（如 Space 页 Lexicon 触发器）。 */
   headerActions?: ReactNode
+  footerAction?: ReactNode
   /** 只读模式：无新建/重命名/移动/拖拽（Space 页）。 */
   readOnly?: boolean
   /** 只读模式下是否仍允许删除（Space 页开）。 */
@@ -102,6 +102,8 @@ export default function FileTree(props: Props) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const treeRef = useRef<HTMLDivElement | null>(null)
 
+  const folderCount = nodes.filter((node) => node.kind === 'folder').length
+  const fileCount = nodes.length - folderCount
   const query = q.trim().toLowerCase()
   const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes])
   const selectedPath = pathForNode(nodes, props.selectedId).join(' / ')
@@ -113,7 +115,12 @@ export default function FileTree(props: Props) {
 
     function visit(node: StudioNode): boolean {
       const selfMatches = node.name.toLowerCase().includes(query)
-      const childMatches = node.kind === 'folder' && childrenOf(nodes, node.id).some(visit)
+      let childMatches = false
+      if (node.kind === 'folder') {
+        for (const child of childrenOf(nodes, node.id)) {
+          if (visit(child)) childMatches = true
+        }
+      }
       if (selfMatches || childMatches) visible.add(node.id)
       return selfMatches || childMatches
     }
@@ -753,14 +760,11 @@ export default function FileTree(props: Props) {
         onCancel={() => setConfirmDeleteId(null)}
       />
 
-      <div className="flex-none border-t border-gray-100 px-3.5 py-2.5 dark:border-gray-800">
-        <div className="flex items-center justify-between text-[11px] text-gray-400">
-          <span>{zh ? '存储' : 'Storage'}</span>
-          <span className="font-mono">3.2 / 10 GB</span>
-        </div>
-        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-          <div className="h-full rounded-full bg-blue-500" style={{ width: '32%' }} />
-        </div>
+      <div className="flex flex-none items-center justify-between gap-2 border-t border-gray-100 px-3.5 py-2 text-[11px] text-gray-500 dark:border-gray-800">
+        <span data-testid="studio-tree-totals">
+          {fileCount} {zh ? '个文件' : fileCount === 1 ? 'file' : 'files'} · {folderCount} {zh ? '个文件夹' : folderCount === 1 ? 'folder' : 'folders'}
+        </span>
+        {props.footerAction}
       </div>
     </section>
   )

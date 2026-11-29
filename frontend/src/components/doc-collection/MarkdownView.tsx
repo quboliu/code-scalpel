@@ -5,6 +5,9 @@ import { isValidElement, useMemo, type ComponentPropsWithoutRef, type CSSPropert
 import type { PluggableList } from 'unified'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
+import 'katex/dist/katex.min.css'
 import { Highlight, Prism, themes } from 'prism-react-renderer'
 import { GraphRenderer, type GraphEngine } from '@/components/graph-renderer'
 import { cn } from '@/lib/utils'
@@ -732,7 +735,7 @@ export function MarkdownView({
 
     const remarkPlugins = useMemo(
         () => {
-            const plugins: PluggableList = [remarkGfm]
+            const plugins: PluggableList = [remarkGfm, remarkMath]
             if (fileLinkBase) {
                 plugins.push(() => (tree: MdastNode) => transformSourceCitations(tree, fileLinkBase))
             }
@@ -789,7 +792,7 @@ export function MarkdownView({
             >
                 <div className="markdown-reading-view">
                     <div className="markdown-preview-view markdown-rendered">
-                        <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
+                        <ReactMarkdown rehypePlugins={[rehypeKatex]} remarkPlugins={remarkPlugins} components={components}>
                             {markdown}
                         </ReactMarkdown>
                     </div>
@@ -800,7 +803,7 @@ export function MarkdownView({
 
     return (
         <div className={className} style={bodyStyle}>
-            <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
+            <ReactMarkdown rehypePlugins={[rehypeKatex]} remarkPlugins={remarkPlugins} components={components}>
                 {markdown}
             </ReactMarkdown>
         </div>

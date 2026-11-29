@@ -37,7 +37,7 @@ test('B-UI-1 真实圈选端到端：mermaid 预览圈选节点 → 捕获 selec
     await setDiagramSource(token, node.ref_id!, MM_FIX)
     await uiLogin(page)
     await openDoc(page, node.id)
-    await page.getByRole('button', { name: /Preview|预览/ }).first().click()
+    await page.getByRole('tab', { name: /Preview|预览/ }).click()
     const target = page.locator('svg').getByText('业务处理').first()
     await expect(target).toBeVisible({ timeout: 15_000 })
     const box = (await target.boundingBox())!
@@ -129,7 +129,7 @@ test('D-2 先打字后标注再发送：标注必须进请求（陈旧闭包钉�
     await setDiagramSource(token, node.ref_id!, MM_FIX)
     await uiLogin(page)
     await openDoc(page, node.id)
-    await page.getByRole('button', { name: /Preview|预览/ }).first().click()
+    await page.getByRole('tab', { name: /Preview|预览/ }).click()
     const target = page.locator('svg').getByText('返回结果').first()
     await expect(target).toBeVisible({ timeout: 15_000 })
 

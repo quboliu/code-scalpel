@@ -154,7 +154,7 @@ test('C-X-1 边界：修改不存在的元素不得幻觉执行', async ({ page 
       expect(r.finalSource, '不得把不存在的元素幻觉进图').not.toContain('不存在的节点X')
       for (const kept of ['提交订单', '库存检查', '支付', '发货']) expect(r.finalSource).toContain(kept)
     } else {
-      expect(r.chatText, '应如实说明找不到目标').toMatch(/不存在|没有找到|找不到|未找到/)
+      expect(r.chatText, '应如实说明找不到目标').toMatch(/不存在|没有找到|找不到|未找到|没有(?:名为|叫作|叫做)|not found|no such node|does not exist/i)
     }
   } finally {
     await deleteNode(token, node.id)

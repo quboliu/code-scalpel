@@ -232,7 +232,8 @@ describe('T5-C G5 视图级 ErrorBoundary', () => {
         expect(await screen.findByTestId('studio-ai-error')).toBeTruthy()
         // 局部失败：树与画布（空态引导）不受影响。
         expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(0)
-        expect(screen.getByText('画布空着')).toBeTruthy()
+        const materials = await screen.findByTestId('studio-recent-files')
+        expect(materials.querySelectorAll('button')).toHaveLength(DOCS.length)
 
         aiThrow.current = false
         fireEvent.click(treeRow('doc-2')) // resetKeys（leafId）变化 → 边界复位

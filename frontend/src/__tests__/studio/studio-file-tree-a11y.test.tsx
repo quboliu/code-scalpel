@@ -78,6 +78,7 @@ describe('T5-C #6 树语义', () => {
     it('tree/treeitem/aria-level/aria-selected/aria-expanded + roving tabindex', () => {
         renderTree()
 
+        expect(screen.getByTestId('studio-tree-totals').textContent).toContain('2 个文件 · 1 个文件夹')
         const items = screen.getAllByRole('treeitem')
         // 初始未展开：只有根行（Docs 文件夹 + beta 文件）。
         expect(items.map((el) => el.getAttribute('data-node-id'))).toEqual(['fld-1', 'file-b'])
@@ -91,6 +92,15 @@ describe('T5-C #6 树语义', () => {
         expect(items.filter((el) => el.tabIndex === 0)).toHaveLength(1)
         expect(row('fld-1').tabIndex).toBe(0)
         expect(row('file-b').tabIndex).toBe(-1)
+    })
+
+    it('shows every matching sibling when searching within a collapsed folder', () => {
+        renderTree({ nodes: [...NODES, { ...NODES[1], id: 'second-alpha', name: 'alpha notes' }] })
+        fireEvent.change(screen.getByPlaceholderText('搜索文件...'), { target: { value: 'alpha' } })
+        expect(row('fld-1').getAttribute('aria-expanded')).toBe('true')
+        expect(row('file-a')).toBeTruthy()
+        expect(row('second-alpha')).toBeTruthy()
+        expect(screen.queryByRole('treeitem', { name: /beta/ })).toBeNull()
     })
 
     it('aria-selected 跟随 selectedId', () => {

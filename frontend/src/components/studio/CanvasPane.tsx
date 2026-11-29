@@ -5,6 +5,7 @@ import type { EditorView } from '@codemirror/view'
 import { ChevronsLeft, ChevronsRight, ListTree } from 'lucide-react'
 
 import MarkdownEditor from './editors/MarkdownEditor'
+import { FileTypeIcon } from './FileTypeIcon'
 import { MarkdownOutline } from './MarkdownOutline'
 import { MarkdownStyleMenu } from './MarkdownStyleMenu'
 import { extractMarkdownHeadings } from '@/lib/studio/markdownHeadings'
@@ -87,6 +88,9 @@ const CSV_MODES = [
 
 export default function CanvasPane({
   node,
+  recentFiles = [],
+  onOpenFile,
+  canUploadFiles = true,
   value,
   commitMeta,
   onChange,
@@ -104,6 +108,9 @@ export default function CanvasPane({
   onCreateDraft,
 }: {
   node: StudioNode | null
+  canUploadFiles?: boolean
+  recentFiles?: StudioNode[]
+  onOpenFile?: (id: string) => void
   value: string
   commitMeta: ContentCommitMeta
   onChange: (v: string) => void
@@ -393,6 +400,7 @@ export default function CanvasPane({
   if (!node || (!t && !spaceKind)) {
     // —— 空态增强（T5-C #4）：一句话定位 + 新建 CTA（复用 onCreateDraft，不伪造上传回调）
     // + 上传说明（不可接线就只说明，不放假按钮）+ 快捷键卡。文案全部走 messages。
+    const hasFiles = !!recentFiles.length && !!onOpenFile
     const quickTypes: { type: FileType; label: string }[] = [
       { type: 'markdown', label: i18nT('studio.canvas.emptyNewDocument') },
       { type: 'mermaid', label: i18nT('studio.canvas.emptyNewMermaid') },
@@ -404,17 +412,31 @@ export default function CanvasPane({
       { combo: '?', label: i18nT('studio.canvas.emptyShortcutHelp') },
     ]
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center px-6">
-        <div className="flex max-w-sm flex-col items-center text-center">
+      <div className="flex min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div className="m-auto flex w-full max-w-sm flex-col items-center text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gray-100/90 text-gray-400 dark:bg-gray-800">
             <ListTree className="h-5 w-5" />
           </span>
           <h2 className="mt-4 text-[15px] font-semibold text-gray-900 dark:text-gray-100">
-            {i18nT('studio.canvas.emptyTitle')}
+            {i18nT(hasFiles ? 'studio.canvas.recentFiles' : 'studio.canvas.emptyTitle')}
           </h2>
-          <p className="mt-1 text-[13px] leading-6 text-gray-500">
-            {i18nT('studio.canvas.emptyDescription')}
-          </p>
+          {hasFiles ? (
+            <div data-testid="studio-recent-files" className="mt-3 w-full divide-y divide-gray-100 rounded-lg border border-gray-200 text-left dark:divide-gray-800 dark:border-gray-700">
+              {recentFiles.map((item) => {
+                const type = fileTypeOf(item)
+                return (
+                  <button key={item.id} type="button" onClick={() => onOpenFile(item.id)}
+                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-[13px] hover:bg-gray-50 focus-visible:ring-2 dark:hover:bg-gray-800">
+                    <FileTypeIcon type={type} />
+                    <span className="min-w-0 flex-1 break-words">{item.name}</span>
+                    <span className="text-[10px] text-gray-500">{ENGINE_LABEL[type]}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="mt-1 text-[13px] leading-6 text-gray-500">{i18nT('studio.canvas.emptyDescription')}</p>
+          )}
           {!readOnly && onCreateDraft && (
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               {quickTypes.map((item, index) => (
@@ -433,9 +455,9 @@ export default function CanvasPane({
               ))}
             </div>
           )}
-          <p className="mt-3 text-[11px] leading-snug text-gray-400">
-            {i18nT('studio.canvas.emptyUploadHint')}
-          </p>
+          {canUploadFiles && (
+            <p className="mt-3 text-[11px] leading-snug text-gray-400">{i18nT('studio.canvas.emptyUploadHint')}</p>
+          )}
           <div className="mt-5 w-full" data-testid="studio-empty-shortcuts">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
               {i18nT('studio.canvas.emptyShortcutsTitle')}

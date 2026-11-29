@@ -2,6 +2,12 @@ import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { MarkdownView } from '@/components/doc-collection/MarkdownView'
 
+it('renders editable matrix notation with accessible MathML', () => {
+    const markdown = ['$$', String.raw`\begin{bmatrix}1 & 2\end{bmatrix}`, '$$'].join('\n')
+    const { container } = render(<MarkdownView markdown={markdown} />)
+    expect(container.querySelector('.katex-display annotation')?.textContent).toBe(String.raw`\begin{bmatrix}1 & 2\end{bmatrix}`)
+})
+
 describe('MarkdownView images', () => {
     it('renders standard markdown image links with lazy loading', () => {
         const { container } = render(

@@ -116,7 +116,7 @@ describe('StudioShell —— 内容加载失败时绝不覆盖真实文件（D6�
         renderShell(StudioShell)
 
         // 选中那个文件，触发加载 → 失败。
-        const file = await screen.findByText('my-precious-notes.md')
+        const file = await screen.findByRole('treeitem', { name: /my-precious-notes/ })
         fireEvent.click(file)
 
         // 必须出现明确的错误态——而不是骗人的「无改动」。
@@ -143,7 +143,7 @@ describe('StudioShell —— 内容加载失败时绝不覆盖真实文件（D6�
 
         renderShell(StudioShell)
 
-        const file = await screen.findByText('my-precious-notes.md')
+        const file = await screen.findByRole('treeitem', { name: /my-precious-notes/ })
         fireEvent.click(file)
 
         await waitFor(() => {

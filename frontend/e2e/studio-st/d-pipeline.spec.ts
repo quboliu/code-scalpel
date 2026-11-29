@@ -101,7 +101,7 @@ test('D-5 空 d2 文件预览不发渲染请求（显式空态，无 502 噪音�
     await uiLogin(page)
     await openDoc(page, node.id)
     // 新建 d2 默认空源码；切到 Preview 视图
-    await page.getByRole('button', { name: /Preview|预览/ }).first().click()
+    await page.getByRole('tab', { name: /Preview|预览/ }).click()
     await expect(page.locator('[data-testid="render-preview-empty"]')).toBeVisible()
     await page.waitForTimeout(1500)
     expect(renderCalls, '空源码不得发起渲染请求').toHaveLength(0)

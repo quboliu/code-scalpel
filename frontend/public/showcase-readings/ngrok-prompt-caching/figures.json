@@ -1,0 +1,453 @@
+{
+  "source": "https://ngrok.com/blog/prompt-caching",
+  "groups": [
+    {
+      "index": 2,
+      "slug": "latency",
+      "title": "Prompt length and time to first token",
+      "frames": [
+        {
+          "file": "latency.webp",
+          "label": "Prompt length and time to first token",
+          "sha256": "9211f2c23efbc2b31466ab70df73f0c2e3aef2a052342de4d1e40ec1e699fcda"
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "slug": "architecture",
+      "title": "LLM architecture",
+      "frames": [
+        {
+          "file": "architecture.webp",
+          "label": "LLM architecture",
+          "sha256": "b8ed5f61fe40536a3a382bc46cd605ce6656a7f36c12dcc185f572280738e0c4"
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "slug": "tokenizer",
+      "title": "Tokenizer in the architecture",
+      "frames": [
+        {
+          "file": "tokenizer.webp",
+          "label": "Tokenizer in the architecture",
+          "sha256": "5aede03074d52fb18dff1bf08913413714613fe936569f46b42df11647b5c5c3"
+        }
+      ]
+    },
+    {
+      "index": 20,
+      "slug": "tokens",
+      "title": "Tokenization of “Check out ngrok.ai”",
+      "frames": [
+        {
+          "file": "tokens.webp",
+          "label": "Tokenization of “Check out ngrok.ai”",
+          "sha256": "cc220fad9c171895ff25d52e8fcbb763a22da60b07c0ba029e073a553c8e836d"
+        }
+      ]
+    },
+    {
+      "index": 26,
+      "slug": "generation",
+      "title": "Token-by-token generation",
+      "frames": [
+        {
+          "file": "generation.webp",
+          "label": "Initial state",
+          "sha256": "0c0c7ad4384daac4cf996a7cabaab064649db83169dce4e34c02ed2b49f2aefa"
+        },
+        {
+          "file": "generation-in-progress.webp",
+          "label": "In progress",
+          "sha256": "3e014afe64815e456ea90b5736dac23756e064b54a340818952622106666c855"
+        },
+        {
+          "file": "generation-later.webp",
+          "label": "Later state",
+          "sha256": "fe6f48f74729a0cbbbb8b8c2805bd960c2d92feee3d2add8da40b3fad2b61c9a"
+        }
+      ]
+    },
+    {
+      "index": 32,
+      "slug": "embedding",
+      "title": "Embedding in the architecture",
+      "frames": [
+        {
+          "file": "embedding.webp",
+          "label": "Embedding in the architecture",
+          "sha256": "970b8af886a10ea0678ad28e09ed16a427f5226ad1c941858b5af4eb8cabb641"
+        }
+      ]
+    },
+    {
+      "index": 46,
+      "slug": "word-space",
+      "title": "Token IDs and embeddings",
+      "frames": [
+        {
+          "file": "word-space.webp",
+          "label": "Token IDs",
+          "sha256": "1efea5c554583ee5a63e18258fe1ce749102ddcd07f4415f1b24eef9fb08fc36"
+        },
+        {
+          "file": "word-space-embeddings.webp",
+          "label": "Embeddings",
+          "sha256": "a4ee3c9bce18cf702d56b4d53b3bf3f26ae47dc5facd98ecc32c61d2803decdf"
+        }
+      ]
+    },
+    {
+      "index": 50,
+      "slug": "dimensions",
+      "title": "Dimensionality of embeddings",
+      "frames": [
+        {
+          "file": "dimensions.webp",
+          "label": "1D",
+          "sha256": "ca0fe6c5e6117ac32b8cae92eb6add51609aaa59af54310c42589013e221e0ba"
+        },
+        {
+          "file": "dimensions-2.webp",
+          "label": "2D",
+          "sha256": "1049fe1a35722f28e94d3cf1615294f2470aacf8ab4fdad6f5cccf2b633a8371"
+        },
+        {
+          "file": "dimensions-3.webp",
+          "label": "3D",
+          "sha256": "aad79cd10ee25b74c8a82840ef96329ac322272c4e5d2c384e830c74adfd0dca"
+        }
+      ]
+    },
+    {
+      "index": 58,
+      "slug": "transformer",
+      "title": "Transformer in the architecture",
+      "frames": [
+        {
+          "file": "transformer.webp",
+          "label": "Transformer in the architecture",
+          "sha256": "17d4891b14e5e7887ffb0ab39c893d25ac2e65fea6fd45576ea57dc525e2b7c9"
+        }
+      ]
+    },
+    {
+      "index": 66,
+      "slug": "multiply",
+      "title": "Matrix multiplication",
+      "frames": [
+        {
+          "file": "multiply.webp",
+          "label": "Matrix multiplication",
+          "sha256": "38922c272a5c61d2846d36c01e655372c6bcb17a2bd0c9110e52bdd05296a0b9"
+        }
+      ]
+    },
+    {
+      "index": 72,
+      "slug": "queries",
+      "title": "Computing queries",
+      "frames": [
+        {
+          "file": "queries.webp",
+          "label": "Computing queries",
+          "sha256": "e7b03f29f13f7250fd0a6efa0d85503d49ae8b5586e1fb23d4c3b53246bcff81"
+        }
+      ]
+    },
+    {
+      "index": 75,
+      "slug": "keys",
+      "title": "Computing keys",
+      "frames": [
+        {
+          "file": "keys.webp",
+          "label": "Computing keys",
+          "sha256": "066de739aa5bac9a8b3ab5acb1e29030b6e24fe29012a8e01a242201a0f66d4e"
+        }
+      ]
+    },
+    {
+      "index": 78,
+      "slug": "scores",
+      "title": "Attention scores",
+      "frames": [
+        {
+          "file": "scores.webp",
+          "label": "Attention scores",
+          "sha256": "b5e357d91e50313b6c7e5c68922d19160dc6c0474c8b6e24b1414375cd2c70d8"
+        }
+      ]
+    },
+    {
+      "index": 82,
+      "slug": "mask",
+      "title": "Causal mask",
+      "frames": [
+        {
+          "file": "mask.webp",
+          "label": "Causal mask",
+          "sha256": "11afdf689aa9295339b8bda05cd68b1d226a189706cde9499d2f3b0059936f66"
+        }
+      ]
+    },
+    {
+      "index": 84,
+      "slug": "softmax",
+      "title": "Softmax weights",
+      "frames": [
+        {
+          "file": "softmax.webp",
+          "label": "Softmax weights",
+          "sha256": "ba1a513c133f16fe8fda7925ff64ffd8438925ae1bc0573a4392399cc2ddfded"
+        }
+      ]
+    },
+    {
+      "index": 89,
+      "slug": "attention",
+      "title": "Attention weights",
+      "frames": [
+        {
+          "file": "attention.webp",
+          "label": "Attention weight for Mary attending to Mary is 1",
+          "sha256": "f5a6b5553a8c2935ce22de40083b2415e3de955130b6abea4c0190328882a4d6"
+        },
+        {
+          "file": "attention-cell-2.webp",
+          "label": "Attention weight for had attending to Mary is .79",
+          "sha256": "6119cfaa3d6479cc715a227f30397480484b585163fa9184013f7734780dc598"
+        },
+        {
+          "file": "attention-cell-3.webp",
+          "label": "Attention weight for had attending to had is .21",
+          "sha256": "a6af3a3bbfb88b00212c0d1cff3b310f4a062c9a9a6ef126e269f156bd8b9f03"
+        },
+        {
+          "file": "attention-cell-4.webp",
+          "label": "Attention weight for a attending to Mary is .81",
+          "sha256": "e6d523c3eda50ac345eb1ee67f04f092d4164ad6145585c2d7e7b716083bc21a"
+        },
+        {
+          "file": "attention-cell-5.webp",
+          "label": "Attention weight for a attending to had is .13",
+          "sha256": "b5d1294cc10d7c7ed03d465e2ebe411036a419493b2f41dab2cd84e8f0ebd57c"
+        },
+        {
+          "file": "attention-cell-6.webp",
+          "label": "Attention weight for a attending to a is .06",
+          "sha256": "f3406c070380c43f7dd92af64a9fc4936855d59a7faad670dd73c3c84208c373"
+        },
+        {
+          "file": "attention-cell-7.webp",
+          "label": "Attention weight for little attending to Mary is .63",
+          "sha256": "51ef74a7994c74f437883f0e98c5def3a92ffd0761db30fa80d26b0d9d446e3a"
+        },
+        {
+          "file": "attention-cell-8.webp",
+          "label": "Attention weight for little attending to had is .16",
+          "sha256": "f336da2775c1c19517137917ad50a811e1b8a54e2f7066fa792c8b24876ca450"
+        },
+        {
+          "file": "attention-cell-9.webp",
+          "label": "Attention weight for little attending to a is .12",
+          "sha256": "dc538a82785c26b45edf41159164574931b6368f153596830f6d1c68fae30fc1"
+        },
+        {
+          "file": "attention-cell-10.webp",
+          "label": "Attention weight for little attending to little is .09",
+          "sha256": "d44799a53cc8cf6ba86f8b4da3bd923dc81b219cec78148885c393331c99870c"
+        }
+      ]
+    },
+    {
+      "index": 94,
+      "slug": "values",
+      "title": "Computing values",
+      "frames": [
+        {
+          "file": "values.webp",
+          "label": "Computing values",
+          "sha256": "d24c60ad3248614e5399bb0184ffd112b85b1b0bc42800ee9ca34a7cc21bf29b"
+        }
+      ]
+    },
+    {
+      "index": 97,
+      "slug": "output",
+      "title": "Attention output",
+      "frames": [
+        {
+          "file": "output.webp",
+          "label": "Attention output",
+          "sha256": "bf13f6297c7959169989f75a9605b535d5b7c9f83ecbe46c25a058a2ace998e7"
+        }
+      ]
+    },
+    {
+      "index": 104,
+      "slug": "rollout",
+      "title": "Attention as the prompt grows",
+      "frames": [
+        {
+          "file": "rollout.webp",
+          "label": "Initial state",
+          "sha256": "414a0e8f845f0fe52f3e5905eb2efddab3585c9a782a4520e3fc79d13e2c6128"
+        },
+        {
+          "file": "rollout-in-progress.webp",
+          "label": "In progress",
+          "sha256": "58cb498f6a270f91a7a89d774dd2d09ba4c9bc33319307455c2e1ccfb41042fc"
+        },
+        {
+          "file": "rollout-later.webp",
+          "label": "Later state",
+          "sha256": "ae00ac8af6bdf1aa042a728c42c3f173faa7474e6935b7d2b53b6f9f9fd993a0"
+        }
+      ]
+    },
+    {
+      "index": 110,
+      "slug": "new-query",
+      "title": "Query for the next token",
+      "frames": [
+        {
+          "file": "new-query.webp",
+          "label": "Query for the next token",
+          "sha256": "bfa5e92054ae5965bab7a02e3ed9e991323e3b33ae12ee66e6dfcba4a2cfe919"
+        }
+      ]
+    },
+    {
+      "index": 112,
+      "slug": "new-key",
+      "title": "Key for the next token",
+      "frames": [
+        {
+          "file": "new-key.webp",
+          "label": "Key for the next token",
+          "sha256": "3522cd50da0958c5305a902d3ad16549e006b85ad0d8dfa6c0aa04cee4a29c6a"
+        }
+      ]
+    },
+    {
+      "index": 114,
+      "slug": "append-key",
+      "title": "Appending the cached keys",
+      "frames": [
+        {
+          "file": "append-key.webp",
+          "label": "Appending the cached keys",
+          "sha256": "4490254dca27600d1e9e4e2c094f31af07b4e5da48cc1ea0c5f01fab1b457b80"
+        }
+      ]
+    },
+    {
+      "index": 117,
+      "slug": "new-scores",
+      "title": "Scores for the next token",
+      "frames": [
+        {
+          "file": "new-scores.webp",
+          "label": "Scores for the next token",
+          "sha256": "d9d87fe56e8a1f939a2f18568a838f79f58d8fa46c668b397a450623a7726e8a"
+        }
+      ]
+    },
+    {
+      "index": 119,
+      "slug": "new-weights",
+      "title": "Weights for the next token",
+      "frames": [
+        {
+          "file": "new-weights.webp",
+          "label": "Weights for the next token",
+          "sha256": "bfcfc8ac0447f0e22f924ed87f3b8cca80c88c8f3b3ffe7b9aeaf48835d9b52d"
+        }
+      ]
+    },
+    {
+      "index": 121,
+      "slug": "new-value",
+      "title": "Value for the next token",
+      "frames": [
+        {
+          "file": "new-value.webp",
+          "label": "Value for the next token",
+          "sha256": "c8759ec8a9d40fac65dda762de8e14d3f4ade957cb04c9057a80c21e96c0bce2"
+        }
+      ]
+    },
+    {
+      "index": 123,
+      "slug": "append-value",
+      "title": "Appending the cached values",
+      "frames": [
+        {
+          "file": "append-value.webp",
+          "label": "Appending the cached values",
+          "sha256": "e8d79ab75703712a4278a19a3804c12d7f0434c774a8ab29f67a45988bdb2d0b"
+        }
+      ]
+    },
+    {
+      "index": 125,
+      "slug": "new-output",
+      "title": "Embedding for the next token",
+      "frames": [
+        {
+          "file": "new-output.webp",
+          "label": "Embedding for the next token",
+          "sha256": "6347b437e1b0aa598e74c389393b8931b24443d9d44cccad1a9271f17203ede6"
+        }
+      ]
+    },
+    {
+      "index": 128,
+      "slug": "cache",
+      "title": "Key and value cache",
+      "frames": [
+        {
+          "file": "cache.webp",
+          "label": "Key and value cache",
+          "sha256": "a169f5128539b5fbc21f2cede52fb93297c4aa0727f806855bff65ef0439f103"
+        }
+      ]
+    },
+    {
+      "index": 132,
+      "slug": "cache-demo",
+      "title": "Cache hits and misses across requests",
+      "frames": [
+        {
+          "file": "cache-demo.webp",
+          "label": "Cache miss",
+          "sha256": "d7ec3ba06f0bfacdfb4c0055d1139d99a88578aa40965ec4a8a1e557ebefbee5"
+        },
+        {
+          "file": "cache-demo-hit.webp",
+          "label": "Cache hit",
+          "sha256": "8e0e0e612e0851256bc31ece9a7bac0b553afb9514f0a9d289569549d6e8f48a"
+        }
+      ]
+    }
+  ],
+  "html_sha256": "3cb51c87f17037d1997671e744c1d9a97046a0a9823cde369406f33c3dc9b97a",
+  "inline": [
+    {
+      "index": 24,
+      "file": "send-icon.webp",
+      "label": "Send",
+      "sha256": "737526f88b6b5bd0f517def8882ba362c452254204c894f1aabac3a8be900593"
+    },
+    {
+      "index": 138,
+      "file": "ngrok-ai.webp",
+      "label": "ngrok ai",
+      "sha256": "fbb7a9cec5e4912700521a69934bccd52b16326a0248c148db532d19cb867a61"
+    }
+  ]
+}
