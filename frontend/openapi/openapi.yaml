@@ -9232,12 +9232,18 @@ components:
     LoginRequest:
       type: object
       required:
-        - email
         - password
+      oneOf:
+        - required: [email]
+        - required: [username]
       properties:
         email:
           type: string
           format: email
+        username:
+          type: string
+          maxLength: 64
+          description: Optional sign-in name configured for the demo account.
         password:
           type: string
     RegisterRequest:

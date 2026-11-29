@@ -306,7 +306,7 @@ func (r *Router) buildServices(infra apiInfra) *apiServices {
 
 func (r *Router) buildCoreServices(infra apiInfra, svc *apiServices) {
 	// Create services
-	svc.authService = auth.NewService(auth.NewGormRepository(r.db), r.cfg.JWT)
+	svc.authService = auth.NewService(auth.NewGormRepository(r.db), r.cfg.JWT).WithDemoLogin(r.cfg.DemoUser)
 	svc.projectService = project.NewService(project.NewGormRepository(r.db), project.NewGitHubSourceImporter(r.s3Client)).
 		WithCatalogReader(infra.graphReadModel.CatalogReader())
 	svc.jobService = job.NewService(job.NewGormRepository(r.db), job.NewS3SourceArchiveFingerprinter(r.s3Client))

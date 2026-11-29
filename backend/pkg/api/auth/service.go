@@ -30,8 +30,10 @@ var (
 
 // Service handles authentication business logic.
 type Service struct {
-	repo      Repository
-	jwtConfig config.JWTConfig
+	repo           Repository
+	jwtConfig      config.JWTConfig
+	demoLoginName  string
+	demoLoginEmail string
 }
 
 // NewService creates a new authentication service.
@@ -40,6 +42,15 @@ func NewService(repo Repository, jwtConfig config.JWTConfig) *Service {
 		repo:      repo,
 		jwtConfig: jwtConfig,
 	}
+}
+
+// WithDemoLogin enables the configured bootstrap account's optional sign-in name.
+func (s *Service) WithDemoLogin(cfg config.DemoUserConfig) *Service {
+	if cfg.Enabled {
+		s.demoLoginName = strings.TrimSpace(cfg.LoginName)
+		s.demoLoginEmail = strings.ToLower(strings.TrimSpace(cfg.Email))
+	}
+	return s
 }
 
 type SessionMetadata struct {
@@ -82,7 +93,14 @@ func (s *Service) Register(req RegisterRequest, meta ...SessionMetadata) (*AuthR
 func (s *Service) Login(req LoginRequest, meta ...SessionMetadata) (*AuthResponse, error) {
 	ctx := context.Background()
 
-	user, err := s.repo.FindUserByEmail(ctx, req.Email)
+	email := req.Email
+	if req.Username != "" {
+		if email != "" || s.demoLoginEmail == "" || req.Username != s.demoLoginName {
+			return nil, ErrInvalidCredentials
+		}
+		email = s.demoLoginEmail
+	}
+	user, err := s.repo.FindUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrInvalidCredentials

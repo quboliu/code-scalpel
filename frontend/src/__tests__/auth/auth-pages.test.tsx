@@ -133,11 +133,11 @@ describe('契约 1：两页消费 AuthCard / TopNavbar / Cody / next/image', () 
 })
 
 describe('契约 2：登录页 autoFocus / 单一 alert / safeRedirect', () => {
-    it('email 输入框挂载即聚焦', () => {
+    it('账号输入框接受短用户名，挂载即聚焦', () => {
         render(<LoginPage />)
         const email = screen.getByLabelText('login.email')
-        expect(email.getAttribute('type')).toBe('email')
-        expect(email.getAttribute('autocomplete')).toBe('email')
+        expect(email.getAttribute('type')).toBe('text')
+        expect(email.getAttribute('autocomplete')).toBe('username')
         expect(document.activeElement).toBe(email)
     })
 

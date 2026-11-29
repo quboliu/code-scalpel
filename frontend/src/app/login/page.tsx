@@ -60,7 +60,7 @@ function LoginForm() {
     // window.location.href 跳转安全路径，不得改成未校验直跳或 router push。
     const redirect = safeRedirect(searchParams.get('redirect'))
     const { login, isLoading } = useAuthStore()
-    const [email, setEmail] = useState('')
+    const [identifier, setIdentifier] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')
 
@@ -68,7 +68,7 @@ function LoginForm() {
         event.preventDefault()
         setError('')
         try {
-            await login(email, password)
+            await login(identifier, password)
             window.location.href = redirect
         } catch (err) {
             if (err instanceof ApiError) setError(err.message)
@@ -104,14 +104,17 @@ function LoginForm() {
                             </label>
                             <input
                                 id="login-email"
-                                type="email"
+                                type="text"
+                                name="username"
+                                autoCapitalize="none"
+                                spellCheck={false}
                                 required
                                 autoFocus
-                                value={email}
-                                onChange={(event) => setEmail(event.target.value)}
+                                value={identifier}
+                                onChange={(event) => setIdentifier(event.target.value)}
                                 className="form-input mt-1"
                                 placeholder={t('login.email')}
-                                autoComplete="email"
+                                autoComplete="username"
                             />
                         </div>
 

@@ -1977,7 +1977,7 @@
     "backToOverview": "Back to Overview",
     "createAccount": "Sign Up",
     "description": "With your Code Scalpel Account",
-    "email": "Username or Email address",
+    "email": "Username or email",
     "emailPlaceholder": "you@company.com",
     "errorFallback": "Unable to sign in. Please retry.",
     "failed": "Login failed",

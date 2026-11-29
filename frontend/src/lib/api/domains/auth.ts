@@ -22,7 +22,7 @@ export const authApi = {
     register: (data: { email: string; password: string; display_name: string }) =>
         fetchSessionAuth<SessionAuthResponse>('/api/auth/register', data),
 
-    login: (data: { email: string; password: string }) =>
+    login: (data: ({ email: string } | { username: string }) & { password: string }) =>
         fetchSessionAuth<SessionAuthResponse>('/api/auth/login', data),
 
     me: () => fetchCsApi<User>('/auth/me'),

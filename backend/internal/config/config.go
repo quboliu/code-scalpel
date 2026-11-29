@@ -186,6 +186,7 @@ type GraphConfig struct {
 
 // DemoUserConfig holds optional built-in bootstrap account settings.
 type DemoUserConfig struct {
+	LoginName   string `env:"DEMO_USER_LOGIN_NAME"`
 	Enabled     bool   `env:"DEMO_USER_ENABLED" envDefault:"false"`
 	Email       string `env:"DEMO_USER_EMAIL" envDefault:"admin@codescalpel.local"`
 	Password    string `env:"DEMO_USER_PASSWORD" envDefault:"Admin123456!"`

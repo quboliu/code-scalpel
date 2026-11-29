@@ -20,7 +20,8 @@ class Showcase:
         self.lock = (directory / 'preload.lock').open('a')
         fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.path = directory / 'showcase.json'
-        auth = self.api('/auth/login', {'email': settings['Email'], 'password': settings['Password']})
+        login = {'username': settings['Username']} if settings.get('Username') else {'email': settings['Email']}
+        auth = self.api('/auth/login', {**login, 'password': settings['Password']})
         self.token = auth['token']
         self.owner = auth['user']['id']
         self.state = json.loads(self.path.read_text()) if self.path.exists() else {'owner': self.owner, 'items': {}}

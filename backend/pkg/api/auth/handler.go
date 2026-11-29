@@ -83,7 +83,7 @@ func (h *Handler) Login(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
 			c.JSON(http.StatusUnauthorized, ErrorResponse{
-				Error: "Invalid email or password",
+				Error: "Invalid account or password",
 			})
 			return
 		}

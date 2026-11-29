@@ -1801,7 +1801,7 @@
     "backToOverview": "Back to Overview",
     "createAccount": "Sign Up",
     "description": "With your Code Scalpel Account",
-    "email": "Username or Email address",
+    "email": "使用者名稱或電子郵件",
     "emailPlaceholder": "you@company.com",
     "errorFallback": "Unable to sign in. Please retry.",
     "failed": "Login failed",

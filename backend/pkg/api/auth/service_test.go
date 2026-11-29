@@ -403,3 +403,23 @@ func TestSessionLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, active)
 }
+
+func TestDemoLoginNameUsesTheOriginalAccountAndPassword(t *testing.T) {
+	svc, _ := newTestService()
+	owner := registerTestUser(t, svc, "presenter@example.org", "test-password", "Presenter")
+	login := LoginRequest{Username: "showcase", Password: "test-password"}
+	require.NoError(t, binding.Validator.ValidateStruct(login))
+	_, err := svc.Login(login)
+	require.ErrorIs(t, err, ErrInvalidCredentials)
+	svc.WithDemoLogin(config.DemoUserConfig{Enabled: true, LoginName: "showcase", Email: "presenter@example.org"})
+	signedIn, err := svc.Login(login)
+	require.NoError(t, err)
+	assert.Equal(t, owner.User.ID, signedIn.User.ID)
+	assert.Equal(t, owner.User.Email, parseTestToken(t, testJWTConfig(), signedIn.Token).Email)
+	_, err = svc.Login(LoginRequest{Username: "other", Password: login.Password})
+	require.ErrorIs(t, err, ErrInvalidCredentials)
+	_, err = svc.Login(LoginRequest{Username: login.Username, Password: "incorrect"})
+	require.ErrorIs(t, err, ErrInvalidCredentials)
+	require.Error(t, binding.Validator.ValidateStruct(LoginRequest{Email: owner.User.Email, Username: login.Username, Password: login.Password}))
+	require.Error(t, binding.Validator.ValidateStruct(LoginRequest{Password: login.Password}))
+}

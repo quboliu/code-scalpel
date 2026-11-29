@@ -10,7 +10,8 @@ type RegisterRequest struct {
 
 // LoginRequest represents a user login request.
 type LoginRequest struct {
-	Email    string `json:"email" binding:"required,email"`
+	Email    string `json:"email,omitempty" binding:"required_without=Username,excluded_with=Username,omitempty,email"`
+	Username string `json:"username,omitempty" binding:"required_without=Email,excluded_with=Email,omitempty,max=64"`
 	Password string `json:"password" binding:"required"`
 }
 

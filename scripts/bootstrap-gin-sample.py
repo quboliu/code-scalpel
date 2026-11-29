@@ -42,7 +42,7 @@ def main():
         except urllib.error.HTTPError as error:
             raise RuntimeError(f'API request failed: {path} HTTP {error.code}; sensitive bodies withheld') from None
 
-    auth = request('/auth/login', {'email': 'admin@codescalpel.local', 'password': settings['CS_ADMIN_PASSWORD']})
+    auth = request('/auth/login', {'email': 'admin@codescalpel.local', 'password': settings.get('CS_DEMO_PASSWORD') or settings['CS_ADMIN_PASSWORD']})
     token = auth['token']
     auth_path = project_build / 'secrets/acceptance-auth.json'
     auth_path.write_text(json.dumps({'token': token, 'user': auth['user']}))

@@ -4039,9 +4039,11 @@ export interface components {
         };
         LoginRequest: {
             /** Format: email */
-            email: string;
+            email?: string;
+            /** @description Optional sign-in name configured for the demo account. */
+            username?: string;
             password: string;
-        };
+        } & (unknown | unknown);
         RegisterRequest: {
             /** Format: email */
             email: string;

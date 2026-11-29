@@ -8,7 +8,7 @@ interface AuthState {
     isAuthenticated: boolean;
 
     // Actions
-    login: (email: string, password: string) => Promise<void>;
+    login: (identifier: string, password: string) => Promise<void>;
     register: (email: string, password: string, displayName: string) => Promise<void>;
     logout: () => Promise<void>;
     logoutAll: () => Promise<void>;
@@ -28,10 +28,12 @@ export const useAuthStore = create<AuthState>()(
         isLoading: false,
         isAuthenticated: false,
 
-        login: async (email: string, password: string) => {
+        login: async (identifier: string, password: string) => {
             set({ isLoading: true });
             try {
-                const response = await api.auth.login({ email, password });
+                const name = identifier.trim();
+                const credentials = name.includes('@') ? { email: name, password } : { username: name, password };
+                const response = await api.auth.login(credentials);
                 clearLegacyClientToken();
                 set({
                     user: response.user,
